@@ -1,4 +1,4 @@
-import type { Page, WebSocketRoute } from '@playwright/test';
+import { expect, type Page, type WebSocketRoute } from '@playwright/test';
 
 /** The network between one page and the server, which a test can cut, mend and slow down. */
 export class Wire {
@@ -7,6 +7,8 @@ export class Wire {
   #socketsDown = false;
   /** Every connection attempt, also the refused ones. */
   attempts = 0;
+  /** What the server said that nobody has waited for yet. */
+  #heard: string[] = [];
 
   private constructor(page: Page) {
     this.#page = page;
@@ -18,7 +20,11 @@ export class Wire {
       wire.attempts++;
       if (wire.#socketsDown) return void socket.close();
       const server = socket.connectToServer();
-      server.onMessage((message) => socket.send(typeof message === 'string' ? edit(message) : message));
+      server.onMessage((message) => {
+        if (typeof message !== 'string') return socket.send(message);
+        socket.send(edit(message));
+        wire.#heard.push(message);
+      });
       wire.#open.add(socket);
       socket.onClose(() => {
         wire.#open.delete(socket);
@@ -33,6 +39,11 @@ export class Wire {
   }
   get connections(): number {
     return this.#open.size;
+  }
+  /** Waits until the page was told this. A test that moves the page's clock has to, or the news arrives hours late. */
+  async told(news: string | RegExp): Promise<void> {
+    await expect.poll(() => this.#heard.some((message) => (typeof news === 'string' ? message.includes(news) : news.test(message)))).toBe(true);
+    this.#heard = [];
   }
   /** Only the live connection breaks. Ordinary requests still work, as behind some office networks. */
   async dropSocket(): Promise<void> {

@@ -241,6 +241,33 @@ describe('typing and presence', () => {
     await until(() => !watcher.presence!.online.includes(maya.userId) && !watcher.presence!.away.includes(maya.userId), 'offline', 8000);
   });
 
+  it('tells the last change even if the database is slow, and leaves nobody behind when a server stops', async () => {
+    const pool = server.db.pool('app');
+    const query = pool.query.bind(pool) as (...args: unknown[]) => Promise<unknown>;
+    // The first change is stuck behind other work for a moment, later ones are not.
+    const slow = [400, 0, 0];
+    const busy = new Proxy(pool, {
+      get(target, key) {
+        if (key !== 'query') return Reflect.get(target, key, target) as unknown;
+        return async (...args: unknown[]) => {
+          if (String(args[0]).includes('set_presence')) await new Promise((resolve) => setTimeout(resolve, slow.shift() ?? 400));
+          return query(...args);
+        };
+      },
+    });
+    const rows = async () => (await server.db.pool('migrator', 1).query('SELECT active FROM presence WHERE user_id = $1', [zoe.userId])).rows;
+    const other = await buildApp({ config: server.config, pool: busy });
+    const tab = await connect(zoe, studio.id, await other.listen({ port: 0, host: '127.0.0.1' }));
+    tab.socket.emit('activity', { active: false });
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(await rows()).toEqual([{ active: false }]);
+    tab.socket.emit('activity', { active: true });
+    await settle();
+    await other.close();
+    await settle();
+    expect(await rows()).toEqual([]);
+  });
+
   it('forgets a server that died without saying goodbye', async () => {
     const tab = await connect(maya);
     const db = server.db.pool('app', 1);

@@ -198,11 +198,12 @@ test('where connections cost money, an empty workspace hangs up and wakes with t
   const wire = await Wire.on(ayaan.page, (text) => text.replace('"restMs":null', '"restMs":300000').replace(/"pingTimeout":\d+/, '"pingTimeout":2000000000'));
   await ayaan.page.clock.install();
   await enter(ayaan, place);
-  await expect.poll(() => wire.connections).toBe(1);
+  await wire.told('"restMs":null');
 
   // He leaves the tab open. For the first five minutes he counts as here, and the connection stays for five more.
   await ayaan.page.clock.runFor('05:05');
-  await expect.poll(() => query('SELECT active FROM presence WHERE workspace_id = $1', [place.id])).toEqual([{ active: false }]);
+  await wire.told(/"presence".*"online":\[\]/);
+  expect(await query('SELECT active FROM presence WHERE workspace_id = $1', [place.id])).toEqual([{ active: false }]);
   await ayaan.page.clock.runFor('04:00');
   expect(wire.connections).toBe(1);
   await expect(banner(ayaan)).toHaveCount(0);
