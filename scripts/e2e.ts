@@ -35,7 +35,7 @@ const start = (file: string) => {
   children.push(child);
   return child;
 };
-let status = 1;
+let status: number;
 try {
   await seed(env, () => undefined);
   start('main.js');
