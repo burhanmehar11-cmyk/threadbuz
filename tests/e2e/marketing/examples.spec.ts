@@ -1,11 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 import { at } from './releases.ts';
-import { ready } from './support.ts';
+import { ready, visit } from './support.ts';
 
 const FIRST = 'A little sunshine in every sip. Sola is almost here.';
 const FRIDAY = 'A little sunshine in every sip. Sola arrives Friday.';
 const open = async (page: Page, path: string, part: string) => {
-  await page.goto(at('pilot', path));
+  await visit(page, at('pilot', path));
   await ready(page, part);
   return page.locator(`[data-island="${part}"]`).first();
 };
@@ -144,11 +144,25 @@ test.describe('features', () => {
     expect(requests).toEqual([]);
     expect(page.url()).toBe(at('pilot', '/features/search'));
   });
+
+  test('the search stays usable on the narrowest phone, also with wide letters', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    const search = await open(page, '/features/search', 'SearchExample');
+    await page.evaluate(() => document.body.style.setProperty('font-family', 'DejaVu Sans, Verdana'));
+    const field = search.getByLabel('Search the sample campaign');
+    // The whole word that is searched for can be read.
+    expect(await field.evaluate((node: HTMLInputElement) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(0);
+    const [frame, tabs] = await Promise.all([search.locator('.search-example'), search.getByRole('tablist')].map((part) => part.evaluate((node) => node.getBoundingClientRect().right)));
+    expect(tabs).toBeLessThan(frame! - 12);
+    await search.getByRole('button', { name: 'Clear search' }).click();
+    await expect(field).toHaveValue('');
+    await expect(field).toBeFocused();
+  });
 });
 
 test.describe('tools', () => {
   test('the plan finder answers from three numbers and explains mistakes', async ({ page }) => {
-    await page.goto(at('local', '/pricing'));
+    await visit(page, at('local', '/pricing'));
     await ready(page, 'PlanFit');
     const fit = page.locator('.fit');
     const ask = async (staff: string, projects: string, reviews: string) => {
@@ -200,7 +214,7 @@ test.describe('tools', () => {
   test('the status page reports what the service answers, and nothing it doesn’t know', async ({ page, context }) => {
     const state = async (value: string) => {
       await context.addCookies([{ name: 'stand-in', value, url: at('pilot') }]);
-      await page.goto(at('pilot', '/status'));
+      await visit(page, at('pilot', '/status'));
     };
     await state('up');
     await expect(page.getByText('The service and its database answered.')).toBeVisible();

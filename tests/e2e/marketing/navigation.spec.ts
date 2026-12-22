@@ -1,10 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 import { at } from './releases.ts';
-import { ready } from './support.ts';
+import { ready, visit } from './support.ts';
 
 const menu = (page: Page, name: string) => page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name });
 const open = async (page: Page, path = '/') => {
-  await page.goto(at('local', path));
+  await visit(page, at('local', path));
   await ready(page, 'Header');
 };
 
@@ -136,11 +136,11 @@ test.describe('moving around', () => {
   test('every page can be opened from the one above it', async ({ page }) => {
     const opened: string[] = [];
     for (const [parent, count] of [['/features', 4], ['/compare', 4], ['/blog', 3], ['/resources', 5]] as const) {
-      await page.goto(at('local', parent));
+      await visit(page, at('local', parent));
       const links = await page.locator('main .rows a').evaluateAll((list) => list.map((link) => (link as HTMLAnchorElement).pathname));
       expect(links).toHaveLength(count);
       for (const link of links) {
-        await page.goto(at('local', parent));
+        await visit(page, at('local', parent));
         await page.locator(`main .rows a[href="${link}"]`).click();
         await expect(page).toHaveURL(at('local', link));
         opened.push(link);
@@ -149,9 +149,9 @@ test.describe('moving around', () => {
     expect(new Set(opened).size).toBe(13);
   });
   test('an address with a slash or capitals leads to the one page, and an unknown one says so', async ({ page, request }) => {
-    await page.goto(at('pilot', '/Features/Threads/?ref=x'));
+    await visit(page, at('pilot', '/Features/Threads/?ref=x'));
     await expect(page).toHaveURL(at('pilot', '/features/threads?ref=x'));
-    const response = await page.goto(at('pilot', '/blog/name-creative-versions'));
+    const response = await visit(page, at('pilot', '/blog/name-creative-versions'));
     expect(response?.status()).toBe(404);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('We couldn’t find that page.');
     await expect(page.locator('main').getByRole('link')).toHaveText(['Go home', 'Try the demo']);

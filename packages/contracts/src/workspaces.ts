@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from './zod.ts';
 import { Email, Id, LIMITS, MemberStatus, Role, Timestamp } from './common.ts';
 
 /** 32 random bytes. Only its digest is stored. */

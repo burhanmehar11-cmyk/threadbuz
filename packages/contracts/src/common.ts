@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from './zod.ts';
 
 export const Id = z.uuid();
 /** Room sequences are 64-bit in PostgreSQL, so they travel as decimal strings. */

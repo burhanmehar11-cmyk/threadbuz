@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from './zod.ts';
 
 /** Stable machine-readable codes. Messages may change; codes may not. */
 export const ERROR_CODES = [

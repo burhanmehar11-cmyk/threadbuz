@@ -1,4 +1,5 @@
-import { expect, type Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { expect, type Page, type Request, type Response } from '@playwright/test';
 
 /** Everything the browser complains about while a page is open. */
 export function complaints(page: Page): string[] {
@@ -7,6 +8,27 @@ export function complaints(page: Page): string[] {
   page.on('pageerror', (error) => list.push(error.message));
   page.on('requestfailed', (request) => list.push(`${request.url()} ${request.failure()?.errorText}`));
   return list;
+}
+/** Opens a page and waits until it has loaded. If something never arrives, the failure names it. */
+export async function visit(page: Page, url: string): Promise<Response | null> {
+  const open = new Set<Request>();
+  const asked = (request: Request) => void open.add(request);
+  const answered = (request: Request) => void open.delete(request);
+  page.on('request', asked).on('requestfinished', answered).on('requestfailed', answered);
+  try {
+    return await page.goto(url, { timeout: 12_000 });
+  } catch (error) {
+    throw new Error(`${url} did not finish loading. Still open: ${[...open].map((request) => request.url()).join(', ') || 'nothing'}. ${(error as Error).message}`, { cause: error });
+  } finally {
+    page.off('request', asked).off('requestfinished', answered).off('requestfailed', answered);
+  }
+}
+/** What assistive technology would stumble over. Read from the top, where the fixed header covers nothing. */
+export async function barriers(page: Page, tags?: string[]): Promise<string[]> {
+  await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+  const audit = new AxeBuilder({ page });
+  const { violations } = await (tags ? audit.withTags(tags) : audit).analyze();
+  return violations.map((item) => `${item.id} ${item.nodes.map((node) => node.target.join(' ')).join(', ')}`);
 }
 /** Waits until a part of the page answers. Parts further down wake up when they come near. */
 export async function ready(page: Page, name: string): Promise<void> {

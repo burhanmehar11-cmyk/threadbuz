@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { ArrowRight, Copy, Icon, RefreshCw } from '../../ui/Icon.tsx';
 import { resolveActions, type Offer } from '../actions.ts';
 import { arrivedFrom, track } from '../analytics/track.ts';
@@ -26,17 +26,21 @@ export function Demo({ offer }: { offer: Offer }) {
   const run = useSyncExternalStore(store.subscribe, store.get, store.get);
   const heading = useRef<HTMLHeadingElement>(null);
   const [said, setSaid] = useState('');
+  const [turns, setTurns] = useState(0);
+  // The new step takes the focus, so a keyboard or a screen reader continues where the page does. This happens before
+  // the next key press can arrive, or a quick one would start from the old place.
+  useLayoutEffect(() => {
+    if (!turns) return;
+    heading.current?.focus({ preventScroll: true });
+    heading.current?.parentElement?.scrollIntoView({ block: 'nearest' });
+  }, [turns]);
   const send = (move: Move) => {
     const before = store.get().phase;
     if (!store.send(move)) return;
     const { phase } = store.get();
     if (phase === before && move.do !== 'reset') return;
     setSaid(move.do === 'reset' ? 'The demo starts over.' : (SAID[phase] ?? ''));
-    // The new step takes the focus, so a keyboard or a screen reader continues where the page does.
-    requestAnimationFrame(() => {
-      heading.current?.focus({ preventScroll: true });
-      heading.current?.parentElement?.scrollIntoView({ block: 'nearest' });
-    });
+    setTurns(turns + 1);
   };
   const step = stepOf(run.phase);
   return (

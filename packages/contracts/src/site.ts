@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from './zod.ts';
 
 /**
  * `preview` offers the demo only, `pilot` adds signing in, and `public` can also offer signing up. Chosen when the

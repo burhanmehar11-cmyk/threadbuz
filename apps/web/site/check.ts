@@ -179,6 +179,19 @@ export function checkSite(dir: string, drafts = draftsInSource()): Report {
   }
   if (has('/preview.html')) problems.push('preview.html: fixtures must not be released');
 
+  /* Everything built is used by something. What nobody loads was not meant to be here. */
+  const used = new Set<string>();
+  const follow = (text: string) => {
+    for (const file of files) {
+      if (!file.startsWith('assets/') || used.has(file) || !text.includes(path.basename(file))) continue;
+      used.add(file);
+      const known = texts.find((item) => item.file === file);
+      if (known) follow(known.text);
+    }
+  };
+  for (const { file, text } of texts) if (!file.startsWith('assets/')) follow(text);
+  for (const file of files) if (file.startsWith('assets/') && !used.has(file)) problems.push(`${file}: nothing loads it`);
+
   const home = documents.find((page) => page.address === '/')!;
   const scripts = home.tags.filter((tag) => (tag.name === 'link' && tag.attrs.rel === 'modulepreload') || (tag.name === 'script' && tag.attrs.src)).map((tag) => tag.attrs.src ?? tag.attrs.href!);
   const scriptBytes = scripts.reduce((sum, file) => sum + gzipSync(readFileSync(path.join(dir, file))).length, 0);

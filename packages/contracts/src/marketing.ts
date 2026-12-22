@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from './zod.ts';
 
 /**
  * Counting on the public pages. Every value is one of a fixed list, so an event has no room for an address, a name or

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from './zod.ts';
 import { Email, Id, LIMITS, Timestamp } from './common.ts';
 import { InviteToken } from './workspaces.ts';
 

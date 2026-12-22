@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from './zod.ts';
 import { Id, Seq } from './common.ts';
 
 /** Socket events carry identifiers and sequences, never message text. */

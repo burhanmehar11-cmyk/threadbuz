@@ -1,11 +1,11 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { at, type Release } from './releases.ts';
-import { ready } from './support.ts';
+import { ready, visit } from './support.ts';
 
 const names = (page: Page, selector: string) => page.locator(selector).getByRole('link').allTextContents();
 /** What the header and the first section offer. */
 async function offers(page: Page, release: Release, path = '/') {
-  await page.goto(at(release, path));
+  await visit(page, at(release, path));
   await ready(page, 'Header');
   return { header: await names(page, '.bar-actions'), hero: path === '/' ? await names(page, '.hero-copy .actions') : [] };
 }
@@ -31,14 +31,14 @@ test.describe('a visitor who isn’t signed in', () => {
     });
     const query = '/?SITE_MODE=public&ALLOW_PUBLIC_SIGNUP=true&PRICING_CONFIRMED=true&signup=true#signup';
     expect(await offers(page, 'local', query)).toEqual(await offers(page, 'local', '/x').then(() => ({ header: ['Try the demo'], hero: [] })));
-    await page.goto(at('pilot', '/pricing?PRICING_CONFIRMED=true'));
+    await visit(page, at('pilot', '/pricing?PRICING_CONFIRMED=true'));
     await expect(page.getByText('Pricing is being tested. Try the free demo.')).toBeVisible();
     await expect(page.getByText(/\$\d/)).toHaveCount(0);
   });
   test('isn’t offered the page they are on', async ({ page }) => {
     expect((await offers(page, 'pilot', '/demo')).header).toEqual(['Sign in']);
     expect((await offers(page, 'local', '/demo')).header).toEqual([]);
-    await page.goto(at('pilot', '/pricing'));
+    await visit(page, at('pilot', '/pricing'));
     expect(await names(page, 'main .actions')).toEqual(['Try the demo']);
   });
 });
@@ -47,7 +47,7 @@ test.describe('somebody who is signed in', () => {
   test('is led to their workspace, whose name the page never learns', async ({ page, context }) => {
     await signedIn(context, 'member');
     for (const release of ['pilot', 'launch'] as const) {
-      await page.goto(at(release));
+      await visit(page, at(release));
       await expect(page.locator('.bar-actions').getByRole('link')).toHaveText(['Open workspace']);
       await expect(page.locator('.hero-copy .actions').getByRole('link')).toHaveText(['Open workspace', 'View demo']);
       await expect(page.locator('.hero-copy').getByRole('link', { name: 'Open workspace' })).toHaveAttribute('href', '/open');
@@ -62,7 +62,7 @@ test.describe('somebody who is signed in', () => {
     test(`keeps the ordinary buttons if this person ${why}`, async ({ page, context }) => {
       await signedIn(context, who);
       const answered = page.waitForResponse('**/api/v1/session');
-      await page.goto(at('pilot'));
+      await visit(page, at('pilot'));
       await answered;
       await ready(page, 'Header');
       expect(await names(page, '.bar-actions')).toEqual(['Sign in', 'Try the demo']);
@@ -77,17 +77,17 @@ test.describe('somebody who is signed in', () => {
 
 test.describe('commercial terms', () => {
   test('are a labelled proposal in a local review', async ({ page }) => {
-    await page.goto(at('local', '/pricing'));
+    await visit(page, at('local', '/pricing'));
     await expect(page.getByText('Proposed plans · Prices and limits may change. No payment is collected here.')).toBeVisible();
     await expect(page.locator('.price')).toHaveText(['$0 for 14 days', '$11 per month', '$22 per month']);
   });
   test('are complete after a launch, without a badge or a checkout', async ({ page }) => {
-    await page.goto(at('launch', '/pricing'));
+    await visit(page, at('launch', '/pricing'));
     await expect(page.getByText('Proposed plans')).toHaveCount(0);
     await expect(page.locator('.price')).toHaveText(['$0 for 14 days', '$11 per month', '$22 per month']);
     await expect(page.locator('main')).toContainText('Reviewers do not take staff seats.');
     await expect(page.locator('main')).not.toContainText(/most popular|save|buy|checkout|unlimited/i);
-    await page.goto(at('launch'));
+    await visit(page, at('launch'));
     await expect(page.locator('main')).toContainText('Studio is $11 a month and Agency is $22 a month per workspace.');
     await expect(page.locator('main')).toContainText('Send your client the image and caption for review.');
   });
@@ -95,7 +95,7 @@ test.describe('commercial terms', () => {
 
 test('the header stays on one line at every width, whatever it offers', async ({ page }) => {
   for (const release of ['pilot', 'launch'] as const) {
-    await page.goto(at(release));
+    await visit(page, at(release));
     await ready(page, 'Header');
     for (const width of [320, 360, 390, 640, 768, 959, 960, 1024, 1100, 1280]) {
       await page.setViewportSize({ width, height: 700 });
@@ -108,16 +108,16 @@ test('the header stays on one line at every width, whatever it offers', async ({
 });
 
 test('support leads to the address the owner gave, and nowhere without one', async ({ page }) => {
-  await page.goto(at('launch', '/contact'));
+  await visit(page, at('launch', '/contact'));
   await expect(page.getByRole('link', { name: 'Write to help@example.com' })).toHaveAttribute('href', 'mailto:help@example.com');
-  await page.goto(at('local', '/contact'));
+  await visit(page, at('local', '/contact'));
   await expect(page.getByText('Support contact is not connected in this preview.')).toBeVisible();
   await expect(page.locator('main').getByRole('link')).toHaveText(['See the guides']);
 });
 
 test('sources of a comparison can be opened, and are dated', async ({ page }) => {
   for (const [path, sources] of [['slack', 2], ['pumble', 1], ['microsoft-teams', 1], ['planable', 1]] as const) {
-    await page.goto(at('pilot', `/compare/${path}`));
+    await visit(page, at('pilot', `/compare/${path}`));
     const links = page.locator('.sources a');
     await expect(links).toHaveCount(sources);
     for (const link of await links.all()) await expect(link).toHaveAttribute('href', /^https:\/\/(?:slack\.com|pumble\.com|www\.microsoft\.com|planable\.io)\//);

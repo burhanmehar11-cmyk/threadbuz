@@ -1,12 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { BrowserEvent } from '@threadbuz/contracts';
 import { at } from './releases.ts';
-import { ready } from './support.ts';
+import { ready, visit } from './support.ts';
 
 /** The developers' viewer in a second tab. It exists in a local test build only. */
 async function viewer(page: Page) {
   const events = await page.context().newPage();
-  await events.goto(at('local', '/dev/events'));
+  await visit(events, at('local', '/dev/events'));
   await ready(events, 'Events');
   const list = async () => (await events.locator('.event-log code').allTextContents()).map((text) => JSON.parse(text) as BrowserEvent);
   return { list, cell: (label: string) => events.getByRole('row', { name: label }).getByRole('cell') };
@@ -22,7 +22,7 @@ test('off, which is the default, means no request, no channel and no trace', asy
   });
   const requests: string[] = [];
   page.on('request', (request) => requests.push(`${request.method()} ${new URL(request.url()).pathname}`));
-  await page.goto(at('pilot'));
+  await visit(page, at('pilot'));
   await ready(page, 'HeroExample');
   await page.locator('.hero-copy').getByRole('link', { name: 'Try the demo' }).click();
   await ready(page, 'Demo');
@@ -37,13 +37,17 @@ test('off, which is the default, means no request, no channel and no trace', asy
 test('counts one visit, one deliberate click and one run, with nothing personal in them', async ({ page }) => {
   const { list, cell } = await viewer(page);
   await expect(cell('Demo completion')).toHaveText('No starts yet');
-  await page.goto(at('local', '/compare/slack?utm_source=newsletter&email=someone@example.com'));
+  await visit(page, at('local', '/compare/slack?utm_source=newsletter&email=someone@example.com'));
   await ready(page, 'Header');
-  await page.getByRole('link', { name: 'Try the review flow' }).dblclick();
+  // Both clicks reach this page. In real life the second one can land on the page that follows.
+  await page.getByRole('link', { name: 'Try the review flow' }).evaluate((link: HTMLElement) => {
+    for (const detail of [1, 2]) link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }));
+  });
   await expect(page).toHaveURL(at('local', '/demo'));
   await ready(page, 'Demo');
   await step(page, 'Preview client view').dblclick();
   // The second click of the pair landed on the next step or on nothing. Either way there is one start.
+  await expect(step(page, 'Back to the review').or(step(page, 'Request changes'))).toBeVisible();
   if (await step(page, 'Back to the review').isVisible()) await step(page, 'Back to the review').click();
   await step(page, 'Request changes').click();
   await page.getByLabel('Feedback for the team').fill('secret feedback');
@@ -73,15 +77,15 @@ test('counts one visit, one deliberate click and one run, with nothing personal 
 
 test('looking at an example is not a finished review, and a tool counts its answer', async ({ page }) => {
   const { list, cell } = await viewer(page);
-  await page.goto(at('local'));
+  await visit(page, at('local'));
   await ready(page, 'Walkthrough');
   await page.getByRole('tab', { name: /Check the decision/ }).click();
-  await page.goto(at('local', '/pricing'));
+  await visit(page, at('local', '/pricing'));
   await ready(page, 'PlanFit');
   await page.getByRole('button', { name: 'Find a plan' }).click();
   for (const [label, value] of [['Staff', '16'], ['Active projects', '20'], ['Review invitations a month', '400']]) await page.getByLabel(label!, { exact: true }).fill(value!);
   await page.getByRole('button', { name: 'Find a plan' }).click();
-  await page.goto(at('local', '/resources/approval-checklist'));
+  await visit(page, at('local', '/resources/approval-checklist'));
   await ready(page, 'Checklist');
   for (const box of await page.getByRole('checkbox').all()) await box.check();
   await page.getByRole('checkbox').first().uncheck();
@@ -101,7 +105,7 @@ test('the site works when counting fails', async ({ page }) => {
   });
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto(at('local', '/demo'));
+  await visit(page, at('local', '/demo'));
   await ready(page, 'Demo');
   for (const name of ['Preview client view', 'Approve version 1', 'Confirm sample approval']) await step(page, name).click();
   await expect(page.getByText('Version 1 approved')).toBeVisible();
@@ -111,7 +115,7 @@ test('the site works when counting fails', async ({ page }) => {
 });
 
 test('a page has no way to claim a real outcome', async ({ page }) => {
-  await page.goto(at('local'));
+  await visit(page, at('local'));
   for (const name of ['first_client_decision', 'workspace_created']) {
     const response = await page.request.post(at('local', '/api/v1/events'), { data: { name } });
     expect(response.status()).toBe(404);

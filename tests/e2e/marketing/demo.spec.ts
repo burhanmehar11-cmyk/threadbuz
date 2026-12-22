@@ -1,13 +1,13 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Request } from '@playwright/test';
 import { at, type Release } from './releases.ts';
-import { complaints, ready } from './support.ts';
+import { complaints, ready, visit } from './support.ts';
 
 const FIRST = 'A little sunshine in every sip. Sola is almost here.';
 const FRIDAY = 'A little sunshine in every sip. Sola arrives Friday.';
 const PRIVATE = /budget|Zoe|Maya|Ayaan|Can we confirm/;
 
 async function start(page: Page, release: Release = 'pilot') {
-  await page.goto(at(release, '/demo'));
+  await visit(page, at(release, '/demo'));
   await ready(page, 'Demo');
   const demo = page.locator('.demo');
   const press = (name: string) => demo.getByRole('button', { name, exact: true }).click();
@@ -157,10 +157,15 @@ test('starting over and reloading forget everything', async ({ page }) => {
 });
 
 test('it stays in this tab: no request, no storage, no address', async ({ page, context }) => {
+  const loaded = new Set<string>();
+  const requests: string[] = [];
+  const atStart = (request: Request) => void loaded.add(request.url());
+  page.on('request', atStart);
   const { press, draft } = await start(page);
   await page.waitForLoadState('networkidle');
-  const requests: string[] = [];
-  page.on('request', (request) => requests.push(request.url()));
+  page.off('request', atStart);
+  // Safari takes a picture it already has through its loader again when a new step shows it.
+  page.on('request', (request) => !loaded.has(request.url()) && requests.push(request.url()));
   await press('Preview client view');
   await press('Request changes');
   await press('Send sample feedback');

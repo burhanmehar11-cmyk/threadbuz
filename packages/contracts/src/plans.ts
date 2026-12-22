@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from './zod.ts';
 
 export const PlanId = z.enum(['trial', 'studio', 'agency']);
 export type PlanId = z.infer<typeof PlanId>;

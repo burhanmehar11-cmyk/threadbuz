@@ -229,7 +229,7 @@ main:focus, h2:focus:not(:focus-visible) { outline: none; }
 .approved { display: flex; align-items: center; gap: 8px; color: var(--send); font-weight: 700; }
 .good { color: var(--send); }
 .bad { color: var(--bad); }
-.switch { display: inline-flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--chip); }
+.switch { display: inline-flex; gap: 2px; max-width: 100%; padding: 3px; border-radius: 12px; background: var(--chip); }
 .switch button { min-height: 44px; padding: 4px 14px; border: 0; border-radius: 9px; background: none; color: #56535e; font-size: 15px; line-height: 20px; font-weight: 600; transition: background-color .16s; }
 .switch button:hover { color: var(--ink); }
 .switch [aria-selected='true'] { background: #fff; color: var(--ink); box-shadow: 0 1px 3px #32154233; }
@@ -362,6 +362,7 @@ blockquote p + p { margin-top: 12px; }
 .search-field input { flex: 1; min-width: 0; min-height: 48px; border: 0; background: none; font-size: 17px; }
 .search-field input:focus { outline: none; }
 .search-form .hint { display: flex; align-items: center; gap: 8px; margin-block: 8px 14px; }
+@media (max-width: 480px) { .search-example .switch { display: flex; } .search-example .switch button { flex: 1 1 auto; min-width: 0; padding-inline: 8px; } }
 .chip { min-height: 44px; padding: 4px 16px; border: 1px solid var(--edge); border-radius: 22px; background: #fff; font-size: 15px; font-weight: 600; color: var(--ink); }
 .chip:hover { border-color: var(--accent); background: var(--soft); }
 .search-count { margin-block: 14px 8px; color: var(--sub); font-size: 15px; line-height: 22px; }

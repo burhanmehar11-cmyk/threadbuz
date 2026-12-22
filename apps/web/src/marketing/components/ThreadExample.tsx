@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, Icon, X } from '../../ui/Icon.tsx';
 import { AYAAN, MAYA, ZOE } from '../demo/sample.ts';
 import { Artwork, Avatar, ChannelTitle, Message } from './frame.tsx';
@@ -7,14 +7,14 @@ export function ThreadExample() {
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  // On a phone the thread replaces the channel, so the focus has to come along.
-  useEffect(() => {
+  const wasOpen = useRef(false);
+  // On a phone the thread replaces the channel, so the focus has to come along, there and back.
+  useLayoutEffect(() => {
     if (open) heading.current?.focus({ preventScroll: true });
+    else if (wasOpen.current) toggle.current?.focus({ preventScroll: true });
+    wasOpen.current = open;
   }, [open]);
-  const close = () => {
-    setOpen(false);
-    requestAnimationFrame(() => toggle.current?.focus({ preventScroll: true }));
-  };
+  const close = () => setOpen(false);
   return (
     <div
       className={open ? 'frame thread-example open' : 'frame thread-example'}

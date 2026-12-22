@@ -34,7 +34,13 @@ jobs:
   # The public pages need no database and no account.
   website:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # Holds the browsers of exactly this Playwright version, so it changes together with the one in pnpm-workspace.yaml.
+    container: mcr.microsoft.com/playwright:v1.63.0-noble
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
@@ -43,14 +49,15 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium firefox webkit
       - run: pnpm test:e2e:marketing
         env:
-          SITE_BROWSERS: chromium,firefox,webkit
+          SITE_BROWSERS: ${{ matrix.browser }}
+          # Firefox starts only with a home folder that belongs to the current user.
+          HOME: /root
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: website-failures
+          name: website-failures-${{ matrix.browser }}
           path: test-results
           retention-days: 5
 

@@ -55,6 +55,11 @@ export default tseslint.config(
     },
   },
   { files: ['apps/web/vite.config.ts', 'apps/web/site/**', 'apps/web/test/**'], languageOptions: { globals: globals.node }, rules: { 'no-restricted-imports': 'off' } },
+  {
+    files: ['packages/contracts/src/**/*.ts'],
+    ignores: ['packages/contracts/src/zod.ts'],
+    rules: { 'no-restricted-imports': ['error', { paths: [{ name: 'zod', message: 'Import it from ./zod.ts, which prepares it for the content policy.' }] }] },
+  },
   // Values reach SQL only as parameters: raw query() calls stay inside the database package and tests.
   {
     files: ['apps/server/src/modules/**/*.ts'],

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from './zod.ts';
 import { Id, LIMITS, Seq, Timestamp } from './common.ts';
 import { Member, WorkspaceSummary } from './workspaces.ts';
 

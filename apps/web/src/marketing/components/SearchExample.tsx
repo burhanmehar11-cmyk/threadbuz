@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { ClipboardCheck } from 'lucide-react';
-import { Icon, Search } from '../../ui/Icon.tsx';
+import { Icon, Search, X } from '../../ui/Icon.tsx';
 import { DecisionCard } from '../demo/ClientReview.tsx';
 import { AYAAN, CAPTIONS, CHANNEL, MAYA, PEOPLE, reviewOf, ZOE, type Note } from '../demo/sample.ts';
 import { Artwork, Message } from './frame.tsx';
@@ -51,12 +51,14 @@ export function SearchExample() {
             <button
               type="button"
               className="text-button"
+              aria-label="Clear search"
               onClick={() => {
                 type('');
                 field.current?.focus();
               }}
             >
-              Clear search
+              <span className="wide-only">Clear search</span>
+              <span className="phone-only"><Icon as={X} size={20} /></span>
             </button>
           )}
         </div>

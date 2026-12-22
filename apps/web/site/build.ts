@@ -54,7 +54,8 @@ export async function buildSite({ env, out, today = new Date().toISOString().sli
       styles: (manifest[CLIENT]!.css ?? []).map((file) => `/${file}`),
       islands: Object.fromEntries((manifest[CLIENT]!.dynamicImports ?? []).map((key) => [path.basename(key, '.tsx'), scripts(manifest, key).filter((file) => file !== entry && !preload.includes(file))])),
     };
-    if (existsSync(path.join(work, 'assets'))) cpSync(path.join(work, 'assets'), path.join(out, 'assets'), { recursive: true });
+    // Pictures that only finished pages show. The renderer's own scripts lie next to them and stay behind.
+    if (existsSync(path.join(work, 'assets'))) cpSync(path.join(work, 'assets'), path.join(out, 'assets'), { recursive: true, filter: (file) => !file.endsWith('.js') });
 
     const { renderSite } = (await import(pathToFileURL(path.join(work, 'render.js')).href)) as typeof Renderer;
     const site = renderSite(settings, assets);
