@@ -34,7 +34,17 @@ const Env = z.object({
   REVIEW_AUTH_SECRET: secret,
   OUTBOX_SECRET: secret,
 
-  MAIL_DRIVER: z.enum(['mailpit', 'resend']),
+  /** Google sign-in is offered only when both are set. The secret is never sent to a browser. */
+  GOOGLE_CLIENT_ID: z.string().regex(/\.apps\.googleusercontent\.com$/, 'must end in .apps.googleusercontent.com').optional(),
+  GOOGLE_CLIENT_SECRET: z.string().min(10).optional(),
+
+  /** Sign-in, sign-up and recovery requests per minute from one address. */
+  AUTH_ATTEMPTS_PER_MINUTE: z.coerce.number().int().min(1).default(30),
+  /** Messages, edits and deletions one person can make in ten seconds. */
+  MESSAGE_BURST: z.coerce.number().int().min(1).default(20),
+
+  /** `none` turns off everything that needs a confirmation mail and leaves Google as the way in. */
+  MAIL_DRIVER: z.enum(['mailpit', 'resend', 'none']),
   SMTP_HOST: z.string().default('localhost'),
   SMTP_PORT: z.coerce.number().int().default(1025),
   MAIL_FROM: z.string().min(3).default('ThreadBuz <no-reply@threadbuz.localhost>'),
@@ -85,6 +95,8 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env) {
   const problems: string[] = [];
   const secrets = [env.BETTER_AUTH_SECRET, env.REVIEW_AUTH_SECRET, env.OUTBOX_SECRET];
   if (new Set(secrets).size !== secrets.length) problems.push('BETTER_AUTH_SECRET, REVIEW_AUTH_SECRET and OUTBOX_SECRET must all be different');
+  if (Boolean(env.GOOGLE_CLIENT_ID) !== Boolean(env.GOOGLE_CLIENT_SECRET)) problems.push('GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be set together');
+  if (env.MAIL_DRIVER === 'none' && !env.GOOGLE_CLIENT_ID) problems.push('MAIL_DRIVER=none needs Google sign-in, otherwise nobody can sign in');
   if (env.MAIL_DRIVER === 'resend' && !env.RESEND_API_KEY) problems.push('RESEND_API_KEY is required when MAIL_DRIVER=resend');
   if (env.FILE_DRIVER === 's3' && !(env.S3_ENDPOINT && env.S3_BUCKET && env.S3_ACCESS_KEY_ID && env.S3_SECRET_ACCESS_KEY)) {
     problems.push('S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY are required when FILE_DRIVER=s3');
@@ -111,6 +123,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env) {
     hosted,
     secureCookies: origin.protocol === 'https:',
     host: origin.host,
+    google: env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET } : null,
     trustProxy: env.TRUST_PROXY ? env.TRUST_PROXY.split(',').map((item) => item.trim()) : false,
   };
 }

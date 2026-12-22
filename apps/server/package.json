@@ -22,6 +22,7 @@
     "fastify": "catalog:",
     "nodemailer": "catalog:",
     "pg": "catalog:",
+    "pino": "catalog:",
     "sharp": "catalog:",
     "socket.io": "catalog:",
     "zod": "catalog:"

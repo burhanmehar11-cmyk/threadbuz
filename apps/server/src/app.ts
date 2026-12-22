@@ -1,15 +1,27 @@
 import { randomUUID } from 'node:crypto';
 import type { ErrorBody } from '@threadbuz/contracts';
 import Fastify, { LogController, type FastifyError, type FastifyInstance } from 'fastify';
+import { createPool } from '@threadbuz/db';
 import type pg from 'pg';
 import { ZodError } from 'zod';
+import { createBridge } from './auth/bridge.ts';
+import { createSessions } from './auth/session.ts';
+import { createStaffAuth } from './auth/staff.ts';
 import type { Config } from './config.ts';
 import { healthRoutes } from './http/health.ts';
+import { createRouter } from './http/route.ts';
 import { securityHeaders, site } from './http/site.ts';
+import { createSealer } from './lib/crypto.ts';
 import { AppError, fromDatabase } from './lib/errors.ts';
+import { createLimiter } from './lib/limits.ts';
+import { createGateway } from './realtime/gateway.ts';
+import { accountRoutes } from './routes/accounts.ts';
+import { roomRoutes } from './routes/rooms.ts';
+import { workspaceRoutes } from './routes/workspaces.ts';
 
 export interface AppDeps {
   config: Config;
+  /** Ordinary application role. Row security applies to every query it runs. */
   pool: pg.Pool;
 }
 
@@ -24,6 +36,9 @@ export async function buildApp({ config, pool }: AppDeps): Promise<FastifyInstan
     routerOptions: { maxParamLength: 200 },
     requestTimeout: 60_000,
   });
+
+  // JSON is the only body this API reads. A plain-text form post from another site is refused before any handler.
+  app.removeContentTypeParser('text/plain');
 
   app.addHook('onRequest', async (request, reply) => {
     reply.header('x-request-id', request.id);
@@ -67,8 +82,32 @@ export async function buildApp({ config, pool }: AppDeps): Promise<FastifyInstan
     return reply.code(known.status).send(body);
   });
 
+  /* Work that a response does not wait for, such as queueing mail. Finished before the process ends. */
+  const running = new Set<Promise<unknown>>();
+  const background = (task: Promise<unknown>) => {
+    const tracked: Promise<unknown> = task.catch((error: Error) => app.log.error({ name: error.name, code: 'code' in error ? error.code : undefined }, 'background work failed')).finally(() => running.delete(tracked));
+    running.add(tracked);
+  };
+
+  const authPool = createPool(config.DATABASE_URL, { max: Math.max(2, Math.ceil(config.DATABASE_POOL_MAX / 4)), searchPath: 'auth', dates: true, applicationName: 'threadbuz-auth' });
+  const sealer = createSealer(config.OUTBOX_SECRET);
+  const limiter = createLimiter();
+  const auth = createStaffAuth({ config, pool, authPool, sealer, log: app.log, background });
+  const sessions = createSessions(auth);
+  const route = createRouter(app, { config, pool, sessions });
+
   await securityHeaders(app, config);
   healthRoutes(app, pool);
+  accountRoutes(app, route, { config, pool, bridge: createBridge(auth, config) });
+  workspaceRoutes(route, { config, pool, sealer, limiter });
+  roomRoutes(route, { config, limiter });
+
+  const gateway = createGateway({ server: app.server, config, pool, sessions, log: app.log });
+  app.addHook('preClose', () => gateway.close());
+  app.addHook('onClose', async () => {
+    await Promise.allSettled(running);
+    await authPool.end();
+  });
 
   const page = await site(app, config);
   app.setNotFoundHandler((request, reply) => {

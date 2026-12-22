@@ -35,3 +35,4 @@ export function compareSeq(a: string, b: string): number {
 export const maxSeq = (a: string, b: string): string => (compareSeq(a, b) >= 0 ? a : b);
 
 export const Ok = z.object({ ok: z.literal(true) });
+export const OK: z.infer<typeof Ok> = { ok: true };

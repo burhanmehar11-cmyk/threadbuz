@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { Email, Id, LIMITS, MemberStatus, Role, Timestamp } from './common.ts';
 
+/** 32 random bytes. Only its digest is stored. */
+export const InviteToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+
 const DisplayName = z.string().trim().min(1, 'Enter a name.').max(LIMITS.nameChars);
 const WorkspaceName = z.string().trim().min(1, 'Enter a workspace name.').max(LIMITS.nameChars);
 export const TimeZone = z
@@ -41,8 +44,8 @@ export const CreateWorkspaceInput = z.object({
   name: WorkspaceName,
   displayName: DisplayName,
   timezone: TimeZone.default('UTC'),
-  channelName: z.string().optional(),
-  inviteToken: z.string().max(100).optional(),
+  channelName: z.string().max(200).optional(),
+  inviteToken: InviteToken.optional(),
 });
 export type CreateWorkspaceInput = z.input<typeof CreateWorkspaceInput>;
 export const CreateWorkspaceResult = z.object({ workspaceId: Id, roomId: Id });
@@ -99,8 +102,16 @@ export const Invite = z.object({
 });
 export type Invite = z.infer<typeof Invite>;
 export const InviteResult = z.object({
-  results: z.array(z.object({ email: z.string(), outcome: z.enum(['sent', 'already_member']) })),
+  results: z.array(
+    z.object({
+      email: z.string(),
+      /** `link` means this server sends no mail and the inviter passes the address on themselves. */
+      outcome: z.enum(['sent', 'link', 'already_member']),
+      link: z.string().optional(),
+    }),
+  ),
 });
+export type InviteResult = z.infer<typeof InviteResult>;
 
 export const InvitePeek = z.object({
   kind: z.enum(['member', 'owner']),
@@ -111,6 +122,5 @@ export const InvitePeek = z.object({
   hasAccount: z.boolean(),
 });
 export type InvitePeek = z.infer<typeof InvitePeek>;
-export const InviteToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 export const AcceptInviteInput = z.object({ token: InviteToken, displayName: DisplayName });
 export const AcceptInviteResult = z.object({ workspaceId: Id });

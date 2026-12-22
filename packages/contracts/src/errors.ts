@@ -5,6 +5,8 @@ export const ERROR_CODES = [
   'bad_request',
   'validation_failed',
   'unauthenticated',
+  'invalid_credentials',
+  'link_invalid',
   'unverified',
   'forbidden',
   'origin_rejected',

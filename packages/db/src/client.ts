@@ -45,7 +45,15 @@ export interface PoolOptions {
   applicationName?: string;
   /** Upper bound for one statement. Protects the pool from a runaway query. */
   statementTimeoutMs?: number;
+  /** Return timestamps as Date objects. The default is the ISO string that the API sends. */
+  dates?: boolean;
 }
+
+const TIMESTAMPTZ = 1184;
+const isoTimestamps: pg.CustomTypesConfig = {
+  getTypeParser: ((oid: number, format?: 'text' | 'binary') =>
+    oid === TIMESTAMPTZ && format !== 'binary' ? (value: string) => new Date(value).toISOString() : pg.types.getTypeParser(oid, format as 'text')) as typeof pg.types.getTypeParser,
+};
 
 export function createPool(connectionString: string, options: PoolOptions = {}): pg.Pool {
   const pool = new pg.Pool({
@@ -56,6 +64,7 @@ export function createPool(connectionString: string, options: PoolOptions = {}):
     application_name: options.applicationName ?? 'threadbuz',
     statement_timeout: options.statementTimeoutMs ?? 15_000,
     idle_in_transaction_session_timeout: 30_000,
+    ...(options.dates ? {} : { types: isoTimestamps }),
     ...(options.searchPath ? { options: `-c search_path=${options.searchPath}` } : {}),
   });
   // An idle connection dropped by the server must not crash the process.

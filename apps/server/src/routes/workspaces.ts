@@ -1,0 +1,77 @@
+import {
+  AcceptInviteInput,
+  AcceptInviteResult,
+  Bootstrap,
+  CreateWorkspaceInput,
+  CreateWorkspaceResult,
+  Id,
+  Invite,
+  InviteInput,
+  InvitePeek,
+  InviteResult,
+  InviteToken,
+  ManagedMember,
+  OK,
+  Ok,
+  UpdateMemberInput,
+  UpdateProfileInput,
+  UpdateWorkspaceInput,
+} from '@threadbuz/contracts';
+import type pg from 'pg';
+import { z } from 'zod';
+import type { Config } from '../config.ts';
+import type { Router } from '../http/route.ts';
+import type { Sealer } from '../lib/crypto.ts';
+import { takeShared, type Limiter } from '../lib/limits.ts';
+import { acceptInvite, createInvites, listInvites, peekInvite, resendInvite, revokeInvite } from '../services/invites.ts';
+import { bootstrap, changeMember, createWorkspace, managedMembers, updateProfile, updateWorkspace } from '../services/workspaces.ts';
+
+export function workspaceRoutes(route: Router, { config, pool, sealer, limiter }: { config: Config; pool: pg.Pool; sealer: Sealer; limiter: Limiter }): void {
+  const byId = z.object({ id: Id });
+  const deps = { config, sealer };
+
+  route.user('POST', '/api/v1/workspaces', { body: CreateWorkspaceInput, response: CreateWorkspaceResult, status: 201 }, async ({ me, body }) => {
+    await takeShared(pool, `workspace:${me.userId}`, 10, 86_400);
+    return createWorkspace(pool, me.userId, body, config.ALLOW_PUBLIC_SIGNUP);
+  });
+
+  // Invitation tokens travel in the body, never in an address.
+  route.open('POST', '/api/v1/invites/peek', { body: z.object({ token: InviteToken }), response: InvitePeek }, async ({ request, body }) => {
+    limiter.take(`peek:${request.ip}`, 60, 60_000);
+    return peekInvite(pool, body.token);
+  });
+  route.user('POST', '/api/v1/invites/accept', { body: AcceptInviteInput, response: AcceptInviteResult }, async ({ me, body }) => {
+    limiter.take(`accept:${me.userId}`, 20, 60_000);
+    return acceptInvite(pool, me.userId, body.token, body.displayName);
+  });
+
+  route.workspace('GET', '/bootstrap', { response: Bootstrap, tx: 'snapshot' }, ({ db, actor }) => bootstrap(db, actor));
+  route.workspace('PATCH', '', { body: UpdateWorkspaceInput, response: Ok }, async ({ db, actor, body }) => {
+    await updateWorkspace(db, actor, body);
+    return OK;
+  });
+  route.workspace('PATCH', '/me', { body: UpdateProfileInput, response: Ok }, async ({ db, actor, body }) => {
+    await updateProfile(db, actor, body);
+    return OK;
+  });
+
+  route.workspace('GET', '/members', { response: z.object({ members: z.array(ManagedMember) }) }, async ({ db, actor }) => ({ members: await managedMembers(db, actor) }));
+  route.workspace('PATCH', '/members/:id', { params: byId, body: UpdateMemberInput, response: Ok }, async ({ db, actor, params, body }) => {
+    await changeMember(db, actor, params.id, body);
+    return OK;
+  });
+  route.workspace('DELETE', '/members/:id', { params: byId, response: Ok }, async ({ db, actor, params }) => {
+    await changeMember(db, actor, params.id, { status: 'removed' });
+    return OK;
+  });
+
+  // Invitations are mail sent in someone's name, so a workspace gets a daily allowance.
+  const inviteLimit = (_me: unknown, workspaceId: string) => takeShared(pool, `invites:${workspaceId}`, 60, 86_400);
+  route.workspace('GET', '/invites', { response: z.object({ invites: z.array(Invite) }) }, async ({ db, actor }) => ({ invites: await listInvites(db, actor) }));
+  route.workspace('POST', '/invites', { body: InviteInput, response: InviteResult, before: inviteLimit }, ({ db, actor, body }) => createInvites(db, actor, deps, body));
+  route.workspace('POST', '/invites/:id/resend', { params: byId, response: InviteResult, before: inviteLimit }, ({ db, actor, params }) => resendInvite(db, actor, deps, params.id));
+  route.workspace('DELETE', '/invites/:id', { params: byId, response: Ok }, async ({ db, actor, params }) => {
+    await revokeInvite(db, actor, params.id);
+    return OK;
+  });
+}

@@ -18,7 +18,7 @@ export const ActivityInput = z.object({ active: z.boolean() });
 
 export type WatchReply =
   | { ok: true; rooms: { roomId: string; headSeq: string }[]; presence: PresenceSnapshot }
-  | { ok: false; code: 'not_found' | 'bad_request' };
+  | { ok: false; code: 'not_found' | 'bad_request' | 'unavailable' };
 
 export interface ServerEvents {
   'room.changed': (hint: RoomHint) => void;

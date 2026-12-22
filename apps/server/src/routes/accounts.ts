@@ -1,0 +1,140 @@
+import {
+  ChangePasswordInput,
+  EmailInput,
+  GoogleInput,
+  GoogleResult,
+  Id,
+  Me,
+  OK,
+  Ok,
+  PublicConfig,
+  ResetPasswordInput,
+  SessionList,
+  SignInInput,
+  SignInResult,
+  SignUpInput,
+  VerifyEmailInput,
+} from '@threadbuz/contracts';
+import { withUser } from '@threadbuz/db';
+import type { FastifyInstance } from 'fastify';
+import type pg from 'pg';
+import { z } from 'zod';
+import type { Bridge } from '../auth/bridge.ts';
+import type { Config } from '../config.ts';
+import type { Router } from '../http/route.ts';
+import { fingerprint } from '../lib/crypto.ts';
+import { AppError } from '../lib/errors.ts';
+import { takeShared } from '../lib/limits.ts';
+import { listWorkspaces } from '../services/workspaces.ts';
+
+export function accountRoutes(app: FastifyInstance, route: Router, { config, pool, bridge }: { config: Config; pool: pg.Pool; bridge: Bridge }): void {
+  const mailEnabled = config.MAIL_DRIVER !== 'none';
+  const needMail = () => {
+    if (!mailEnabled) throw new AppError('not_found');
+  };
+  /** One address can only be written to a few times an hour, whoever asks and whether or not it has an account. */
+  const takeMail = (email: string) => takeShared(pool, `mail:${fingerprint(email)}`, 6, 3600);
+
+  route.open('GET', '/api/v1/config', { response: PublicConfig }, async () => ({ google: config.google !== null, email: mailEnabled, publicSignup: config.ALLOW_PUBLIC_SIGNUP }));
+
+  route.user('GET', '/api/v1/me', { response: Me }, async ({ me }) => ({
+    user: { id: me.userId, email: me.email, name: me.name, emailVerified: me.emailVerified, mfaEnabled: me.mfaEnabled },
+    workspaces: await withUser(pool, me.userId, (db) => listWorkspaces(db, me.userId), { readOnly: true }),
+    canCreateWorkspace: config.ALLOW_PUBLIC_SIGNUP,
+  }));
+
+  route.open('POST', '/api/v1/auth/sign-in', { body: SignInInput, response: SignInResult }, async ({ request, reply, body }) => {
+    needMail();
+    // Slows guessing against one account from many addresses. High enough that a person never meets it.
+    await takeShared(pool, `signin:${fingerprint(body.email)}`, 30, 900);
+    const result = await bridge.call<{ twoFactorRedirect?: boolean }>(request, reply, 'POST', '/sign-in/email', {
+      body: { email: body.email, password: body.password, rememberMe: body.remember },
+    });
+    return { next: result.twoFactorRedirect ? ('two_factor' as const) : ('done' as const) };
+  });
+
+  // The answer never says whether the address already has an account. Its owner is told by mail.
+  route.open('POST', '/api/v1/auth/sign-up', { body: SignUpInput, response: Ok }, async ({ request, reply, body }) => {
+    needMail();
+    await takeMail(body.email);
+    await bridge.call(request, reply, 'POST', '/sign-up/email', { body: { name: body.name, email: body.email, password: body.password }, invite: body.inviteToken });
+    return OK;
+  });
+
+  route.open('POST', '/api/v1/auth/verification', { body: EmailInput, response: Ok }, async ({ request, reply, body }) => {
+    needMail();
+    await takeMail(body.email);
+    await bridge.call(request, reply, 'POST', '/send-verification-email', { body: { email: body.email } });
+    return OK;
+  });
+
+  route.open('POST', '/api/v1/auth/verify', { body: VerifyEmailInput, response: Ok }, async ({ request, reply, body }) => {
+    await bridge.call(request, reply, 'GET', `/verify-email?token=${encodeURIComponent(body.token)}`);
+    return OK;
+  });
+
+  route.open('POST', '/api/v1/auth/recovery', { body: EmailInput, response: Ok }, async ({ request, reply, body }) => {
+    needMail();
+    await takeMail(body.email);
+    await bridge.call(request, reply, 'POST', '/request-password-reset', { body: { email: body.email } });
+    return OK;
+  });
+
+  route.open('POST', '/api/v1/auth/reset', { body: ResetPasswordInput, response: Ok }, async ({ request, reply, body }) => {
+    await bridge.call(request, reply, 'POST', '/reset-password', { body: { token: body.token, newPassword: body.password } });
+    return OK;
+  });
+
+  route.open('POST', '/api/v1/auth/google', { body: GoogleInput, response: GoogleResult }, async ({ request, reply, body }) => {
+    if (!config.google) throw new AppError('not_found');
+    const { url } = await bridge.call<{ url: string }>(request, reply, 'POST', '/sign-in/social', {
+      body: { provider: 'google', callbackURL: '/', errorCallbackURL: '/signin', disableRedirect: true },
+      invite: body.inviteToken,
+    });
+    return { url };
+  });
+
+  // The one address of the sign-in library that is reachable from outside, because Google sends people to it.
+  if (config.google) {
+    app.get('/api/auth/callback/google', async (request, reply) => {
+      const query = request.url.includes('?') ? request.url.slice(request.url.indexOf('?')) : '';
+      const response = await bridge.send(request, 'GET', `/callback/google${query}`);
+      const location = response.headers.get('location');
+      const cookies = response.headers.getSetCookie();
+      if (cookies.length) reply.header('set-cookie', cookies);
+      return reply.redirect(location && new URL(location, config.APP_ORIGIN).origin === config.APP_ORIGIN ? location : '/signin?error=google_failed', 302);
+    });
+  }
+
+  route.open('POST', '/api/v1/auth/sign-out', { response: Ok }, async ({ request, reply }) => {
+    await bridge.call(request, reply, 'POST', '/sign-out');
+    return OK;
+  });
+
+  route.user('POST', '/api/v1/auth/password', { body: ChangePasswordInput, response: Ok }, async ({ request, reply, body, me }) => {
+    await takeShared(pool, `password:${me.userId}`, 10, 900);
+    await bridge.call(request, reply, 'POST', '/change-password', { body: { currentPassword: body.current, newPassword: body.password, revokeOtherSessions: true } });
+    return OK;
+  });
+
+  route.user('GET', '/api/v1/auth/sessions', { response: SessionList }, async ({ me }) => {
+    const sessions = await pool.query<{ id: string; createdAt: string; lastActiveAt: string; userAgent: string | null }>(
+      `SELECT id, "createdAt", "updatedAt" AS "lastActiveAt", "userAgent" FROM auth.session WHERE "userId" = $1 AND "expiresAt" > now() ORDER BY "updatedAt" DESC LIMIT 100`,
+      [me.userId],
+    );
+    const accounts = await pool.query<{ provider: string }>(`SELECT "providerId" AS provider FROM auth.account WHERE "userId" = $1`, [me.userId]);
+    const has = (provider: string) => accounts.rows.some((row) => row.provider === provider);
+    return { sessions: sessions.rows.map((row) => ({ ...row, current: row.id === me.sessionId })), hasPassword: has('credential'), google: has('google') };
+  });
+
+  route.user('DELETE', '/api/v1/auth/sessions/:id', { params: z.object({ id: Id }), response: Ok }, async ({ me, params }) => {
+    const { rowCount } = await pool.query(`DELETE FROM auth.session WHERE id = $1 AND "userId" = $2`, [params.id, me.userId]);
+    if (!rowCount) throw new AppError('not_found');
+    return OK;
+  });
+
+  route.user('POST', '/api/v1/auth/sessions/end-others', { response: Ok }, async ({ me }) => {
+    await pool.query(`DELETE FROM auth.session WHERE "userId" = $1 AND id <> $2`, [me.userId, me.sessionId]);
+    return OK;
+  });
+}

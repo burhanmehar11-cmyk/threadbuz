@@ -1,0 +1,42 @@
+import { z } from 'zod';
+import { Email, Id, LIMITS, Timestamp } from './common.ts';
+import { InviteToken } from './workspaces.ts';
+
+export const PASSWORD_MIN = 10;
+export const PASSWORD_MAX = 128;
+export const Password = z.string().min(PASSWORD_MIN, `Use at least ${PASSWORD_MIN} characters.`).max(PASSWORD_MAX, `Use up to ${PASSWORD_MAX} characters.`);
+const CurrentPassword = z.string().min(1, 'Enter your password.').max(PASSWORD_MAX);
+
+/** What a signed-out page may know about this server. */
+export const PublicConfig = z.object({
+  google: z.boolean(),
+  /** False when the server has no way to send confirmation mail. */
+  email: z.boolean(),
+  publicSignup: z.boolean(),
+});
+export type PublicConfig = z.infer<typeof PublicConfig>;
+
+export const SignInInput = z.object({ email: Email, password: CurrentPassword, remember: z.boolean().default(true) });
+export const SignInResult = z.object({ next: z.enum(['done', 'two_factor']) });
+export const SignUpInput = z.object({
+  name: z.string().trim().min(1, 'Enter your name.').max(LIMITS.nameChars),
+  email: Email,
+  password: Password,
+  inviteToken: InviteToken.optional(),
+});
+export const GoogleInput = z.object({ inviteToken: InviteToken.optional() });
+export const GoogleResult = z.object({ url: z.url() });
+export const EmailInput = z.object({ email: Email });
+export const VerifyEmailInput = z.object({ token: z.string().min(20).max(2000) });
+export const ResetPasswordInput = z.object({ token: z.string().min(10).max(200), password: Password });
+export const ChangePasswordInput = z.object({ current: CurrentPassword, password: Password });
+
+export const SessionInfo = z.object({
+  id: Id,
+  createdAt: Timestamp,
+  lastActiveAt: Timestamp,
+  userAgent: z.string().nullable(),
+  current: z.boolean(),
+});
+export type SessionInfo = z.infer<typeof SessionInfo>;
+export const SessionList = z.object({ sessions: z.array(SessionInfo), hasPassword: z.boolean(), google: z.boolean() });
