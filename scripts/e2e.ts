@@ -27,7 +27,9 @@ const db = await createTestDatabase();
 const files = mkdtempSync(path.join(tmpdir(), 'tb-e2e-files-'));
 const port = process.env.E2E_PORT ?? '3191';
 const origin = `http://localhost:${port}`;
-const env: NodeJS.ProcessEnv = { ...process.env, ...db.env, APP_ENV: 'test', APP_ORIGIN: origin, PORT: port, HOST: '127.0.0.1', FILE_ROOT: files, LOG_LEVEL: process.env.E2E_LOG_LEVEL ?? 'warn', WEB_ROOT: path.join(ROOT, 'apps/web/dist') };
+// Everybody may register, so a test can make the people it needs. All of them come from one address, which the limits
+// per address would stop. Both settings have their own tests on the server.
+const env: NodeJS.ProcessEnv = { ...process.env, ...db.env, APP_ENV: 'test', ALLOW_PUBLIC_SIGNUP: 'true', AUTH_ATTEMPTS_PER_MINUTE: '1000', APP_ORIGIN: origin, PORT: port, HOST: '127.0.0.1', FILE_ROOT: files, LOG_LEVEL: process.env.E2E_LOG_LEVEL ?? 'warn', WEB_ROOT: path.join(ROOT, 'apps/web/dist') };
 
 const children: ChildProcess[] = [];
 const start = (file: string) => {

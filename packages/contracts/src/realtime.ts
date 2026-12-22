@@ -17,7 +17,13 @@ export const TypingInput = z.object({ roomId: Id, rootId: Id.nullable() });
 export const ActivityInput = z.object({ active: z.boolean() });
 
 export type WatchReply =
-  | { ok: true; rooms: { roomId: string; headSeq: string }[]; presence: PresenceSnapshot }
+  | {
+      ok: true;
+      rooms: { roomId: string; headSeq: string }[];
+      presence: PresenceSnapshot;
+      /** Hang up when nobody in the workspace has been active for this long. Null where open connections cost nothing. */
+      restMs: number | null;
+    }
   | { ok: false; code: 'not_found' | 'bad_request' | 'unavailable' };
 
 export interface ServerEvents {

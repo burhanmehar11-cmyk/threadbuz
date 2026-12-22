@@ -1,4 +1,5 @@
 import { compareSeq, type Bootstrap, type Message, type Room, type RoomHint, type RoomPreferencesInput, type TypingHint } from '@threadbuz/contracts';
+import { Rest } from '../lib/rest.ts';
 import { Store } from '../lib/store.ts';
 import { apiAs, isCode, type Api } from './api.ts';
 import { Feed } from './feed.ts';
@@ -7,7 +8,8 @@ import { Outbox } from './outbox.ts';
 import { refreshMe } from './session.ts';
 import { countAfter, fresh } from './timeline.ts';
 
-export type Connection = 'online' | 'connecting' | 'polling' | 'offline';
+/** Resting: nobody has been active for a while, so this browser hung up on purpose. */
+export type Connection = 'online' | 'connecting' | 'polling' | 'offline' | 'resting';
 export interface Typist extends TypingHint {
   until: number;
 }
@@ -59,6 +61,7 @@ export class WorkspaceStore extends Store<WorkspaceState> {
   #checkedAt = 0;
   #typedAt = 0;
   #movedAt = Date.now();
+  readonly #rest = new Rest(Date.now());
   #timers: ReturnType<typeof setInterval>[] = [];
   /** Neither fails: what went wrong is in the state, and the next round asks again. */
   readonly refresh = fresh(() => this.#bootstrap().catch(() => undefined));
@@ -79,7 +82,9 @@ export class WorkspaceStore extends Store<WorkspaceState> {
         this.#liveState = state;
         this.#showConnection();
       },
-      ready: ({ rooms, presence }, again) => {
+      ready: ({ rooms, presence, restMs }, again) => {
+        // A server from before this setting, as after a rollback, doesn't send it.
+        this.#rest.after = restMs ?? null;
         this.#unreachable = false;
         this.#showConnection();
         this.set({ online: new Set(presence.online), away: new Set(presence.away) });
@@ -203,7 +208,9 @@ export class WorkspaceStore extends Store<WorkspaceState> {
   /** The open conversation knows its own state better than the list does. */
   #fromFeed(roomId: string): void {
     const room = this.room(roomId);
-    const { messages, status, hasNewer } = this.feed(roomId).state;
+    const feed = this.#feeds.get(roomId);
+    if (!feed) return;
+    const { messages, status, hasNewer } = feed.state;
     if (status === 'gone') return void this.refresh();
     if (!room || status !== 'ready' || hasNewer) return;
     const unread = room.joined ? Math.min(100, countAfter(messages, room.lastReadSeq, this.userId)) : 0;
@@ -242,6 +249,8 @@ export class WorkspaceStore extends Store<WorkspaceState> {
       const boot = await this.api.get<Bootstrap>('/bootstrap');
       this.#roomsAt = Date.now();
       this.#answered(true);
+      // Let back in while the page was still open.
+      if (this.state.status === 'gone') this.#live.start();
       this.set({ status: 'ready', error: null, boot: { ...boot, rooms: this.#keepReads(boot.rooms) } });
       this.#dropLostRooms(boot.rooms);
     } catch (error) {
@@ -290,18 +299,21 @@ export class WorkspaceStore extends Store<WorkspaceState> {
   /** A room that disappeared from the list is no longer ours to read, so its content goes too. */
   #dropLostRooms(rooms: readonly Room[]): void {
     const allowed = new Set(rooms.map((room) => room.id));
-    for (const [id, feed] of this.#feeds) {
-      if (allowed.has(id)) continue;
-      feed.purge();
-      this.#feeds.delete(id);
-    }
+    this.#forget([...this.#feeds.keys()].filter((id) => !allowed.has(id)));
   }
   #revoked(): void {
-    for (const feed of this.#feeds.values()) feed.purge();
-    this.#feeds.clear();
     this.#live.stop();
+    this.#forget([...this.#feeds.keys()]);
     this.set({ status: 'gone', boot: null, typing: [], online: NOBODY, away: NOBODY });
     void refreshMe();
+  }
+  /** Clearing a conversation tells whoever follows it, so it leaves the map before that. */
+  #forget(roomIds: readonly string[]): void {
+    for (const id of roomIds) {
+      const feed = this.#feeds.get(id);
+      this.#feeds.delete(id);
+      feed?.purge();
+    }
   }
 
   /* Connection */
@@ -312,16 +324,24 @@ export class WorkspaceStore extends Store<WorkspaceState> {
     if (reached) this.outbox.resume();
   }
   #showConnection(): void {
-    const connection: Connection = !navigator.onLine ? 'offline' : this.#liveState === 'online' ? 'online' : this.#unreachable ? 'offline' : this.#liveState === 'down' ? 'polling' : 'connecting';
+    const connection: Connection = this.#rest.resting ? 'resting' : !navigator.onLine ? 'offline' : this.#liveState === 'online' ? 'online' : this.#unreachable ? 'offline' : this.#liveState === 'down' ? 'polling' : 'connecting';
     if (connection !== this.state.connection) this.set({ connection });
   }
   #tick(): void {
     const now = Date.now();
     if (this.state.typing.some((item) => item.until <= now)) this.set({ typing: this.state.typing.filter((item) => item.until > now) });
-    this.#live.active(document.visibilityState === 'visible' && now - this.#movedAt < IDLE_MS);
-    if (this.#reads.size && !this.#readTimer && now - this.#ownReadAt > 5000) this.#flushReads();
+    const active = document.visibilityState === 'visible' && now - this.#movedAt < IDLE_MS;
     const live = this.#liveState === 'online';
-    if (this.state.status === 'gone' || (live && document.visibilityState === 'hidden')) return;
+    this.#live.active(active);
+    if (this.state.status === 'gone') return;
+    const step = this.#rest.step(now, active || (live && this.state.online.size > 0));
+    if (step === 'rest') this.#live.stop();
+    else if (step === 'wake') this.#live.start();
+    if (step === 'rest' || step === 'wake') this.#showConnection();
+    if (step === 'look' || step === 'wake') return void this.reconcile();
+    if (this.#rest.resting) return;
+    if (this.#reads.size && !this.#readTimer && now - this.#ownReadAt > 5000) this.#flushReads();
+    if (live && document.visibilityState === 'hidden') return;
     if (now - this.#checkedAt >= (live ? RECONCILE_MS : POLL_MS)) void this.reconcile();
   }
   readonly #onAttention = () => {
@@ -331,10 +351,13 @@ export class WorkspaceStore extends Store<WorkspaceState> {
   };
   readonly #onNetwork = () => {
     this.#showConnection();
-    if (navigator.onLine) this.reconnect();
+    if (navigator.onLine && !this.#rest.resting && this.state.status !== 'gone') this.reconnect();
   };
-  readonly #onInput = () => {
+  readonly #onInput = (event?: Event) => {
+    // A browser also reports a "move" when the page changes under a mouse that lies still.
+    if (event?.type === 'pointermove' && !(event as PointerEvent).movementX && !(event as PointerEvent).movementY) return;
     this.#movedAt = Date.now();
+    if (this.#rest.resting) this.#tick();
   };
   readonly #onLeave = () => this.#flushReads(true);
 

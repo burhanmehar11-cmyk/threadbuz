@@ -58,8 +58,12 @@ export class Feed extends Store<FeedState> {
     try {
       const page = await this.#api.get<MessagePage>(`/rooms/${this.roomId}/messages?limit=${PAGE}${around ? `&around=${around}` : ''}`);
       if (generation !== this.#generation) return;
+      // What was asked for meanwhile borders on the old window. It would leave a hole in this one.
+      this.#generation++;
+      // Only an open thread can still be older than this answer.
+      if (!this.state.thread) this.#position = null;
       this.#at(page.headSeq);
-      this.set({ status: 'ready', messages: page.messages, hasOlder: page.hasOlder, hasNewer: page.hasNewer });
+      this.set({ status: 'ready', messages: page.messages, hasOlder: page.hasOlder, hasNewer: page.hasNewer, loadingOlder: false, loadingNewer: false });
       this.#delivered(page.messages);
       if (this.#behind()) void this.#catchUp();
     } catch (error) {
@@ -84,6 +88,7 @@ export class Feed extends Store<FeedState> {
       if (generation !== this.#generation) return;
       this.#at(page.headSeq);
       this.set({ ...extend(this.state, page.messages, { hasOlder: page.hasOlder }), loadingOlder: false });
+      if (this.#behind()) void this.#catchUp();
     } catch (error) {
       if (generation !== this.#generation) return;
       this.set({ loadingOlder: false });
@@ -145,6 +150,7 @@ export class Feed extends Store<FeedState> {
       if (generation !== this.#threadGeneration || !this.state.thread) return;
       this.#at(page.headSeq);
       this.#patchThread({ ...extend(this.state.thread, page.replies, { hasOlder: page.hasOlder }), loadingOlder: false });
+      if (this.#behind()) void this.#catchUp();
     } catch {
       if (generation === this.#threadGeneration) this.#patchThread({ loadingOlder: false });
     }
@@ -201,13 +207,14 @@ export class Feed extends Store<FeedState> {
     const generation = this.#generation;
     try {
       do {
-        if (this.#position === null) return;
+        const from = this.#position;
+        if (from === null) return;
         const known = this.#known;
-        const page = await this.#api.get<EventPage>(`/rooms/${this.roomId}/events?after=${this.#position}`);
+        const page = await this.#api.get<EventPage>(`/rooms/${this.roomId}/events?after=${from}`);
         if (generation !== this.#generation) return;
         if (page.resyncRequired) return await this.#restart();
-        const last = page.events.at(-1);
-        this.#position = last ? last.seq : page.headSeq;
+        // An older answer that came in meanwhile moved the position back. What lies between is then still to be read.
+        if (this.#position === from) this.#position = page.events.at(-1)?.seq ?? page.headSeq;
         // The server decides how far there is to go, unless another signal came in meanwhile.
         this.#known = this.#known === known ? page.headSeq : maxSeq(this.#known, page.headSeq);
         this.apply(page.messages);
@@ -216,13 +223,11 @@ export class Feed extends Store<FeedState> {
       if (generation === this.#generation) this.#failed(error, () => undefined);
     }
   }
-  /** The log no longer reaches back to where this tab stopped. */
+  /** The log no longer reaches back to where this tab stopped. If this fails, the next check finds that out again. */
   async #restart(): Promise<void> {
-    this.#position = null;
-    this.#known = '0';
     const thread = this.state.thread?.rootId;
     if (thread) this.closeThread();
     await this.load();
-    if (thread) await this.openThread(thread);
+    if (thread && !this.state.thread) await this.openThread(thread);
   }
 }

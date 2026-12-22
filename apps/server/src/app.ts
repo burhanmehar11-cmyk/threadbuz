@@ -27,6 +27,8 @@ export interface AppDeps {
   suspends?: {
     /** How long an unused database connection may stay open. */
     idleMs: number;
+    /** How long browsers stay connected while nobody is active. */
+    restMs: number;
     /** Told about work that goes on after the response. */
     onBackground: (work: Promise<unknown>) => void;
   };
@@ -110,7 +112,7 @@ export async function buildApp({ config, pool, suspends }: AppDeps): Promise<Fas
   workspaceRoutes(route, { config, pool, sealer, limiter });
   roomRoutes(route, { config, limiter });
 
-  const gateway = createGateway({ server: app.server, config, pool, sessions, log: app.log });
+  const gateway = createGateway({ server: app.server, config, pool, sessions, log: app.log, restMs: suspends?.restMs });
   app.addHook('preClose', () => gateway.close());
   app.addHook('onClose', async () => {
     await Promise.allSettled(running);

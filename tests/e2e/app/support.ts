@@ -1,0 +1,124 @@
+import { randomUUID } from 'node:crypto';
+import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { createPool } from '@threadbuz/db';
+
+export const ORIGIN = process.env.E2E_BASE_URL!;
+/** Of every account the sample data and these tests create. */
+export const PASSWORD = 'northstar-demo';
+const db = createPool(process.env.E2E_ADMIN_URL!, { max: 2, applicationName: 'threadbuz-e2e' });
+export const query = async <T extends object>(text: string, values: unknown[] = []): Promise<T[]> => (await db.query(text, values)).rows as T[];
+
+export interface Person {
+  id: string;
+  name: string;
+  email: string;
+}
+/** A confirmed account that belongs to nobody's workspace yet. */
+export async function person(name: string): Promise<Person> {
+  const id = randomUUID();
+  const email = `${name.toLowerCase().replace(/\W+/g, '.')}.${id.slice(0, 8)}@example.com`;
+  await query(`INSERT INTO auth."user" (id, name, email, "emailVerified") VALUES ($1, $2, $3, true)`, [id, name, email]);
+  await query(
+    `INSERT INTO auth.account (id, "accountId", "providerId", "userId", password, "updatedAt")
+     SELECT $1, $2::text, 'credential', $2::uuid, a.password, now() FROM auth.account a JOIN auth."user" u ON u.id = a."userId" WHERE u.email = 'burhan@northstar.example'`,
+    [randomUUID(), id],
+  );
+  return { id, name, email };
+}
+
+/** One browser of one person. Requests share its cookies. */
+export class Seat {
+  readonly who: Person;
+  readonly context: BrowserContext;
+  readonly page: Page;
+  constructor(who: Person, context: BrowserContext, page: Page) {
+    this.who = who;
+    this.context = context;
+    this.page = page;
+  }
+  async api<T = unknown>(method: string, path: string, data?: unknown): Promise<{ status: number; body: T }> {
+    const response = await this.context.request.fetch(`${ORIGIN}/api/v1${path}`, { method, headers: { origin: ORIGIN }, ...(data === undefined ? {} : { data }) });
+    return { status: response.status(), body: (await response.json().catch(() => null)) as T };
+  }
+  async must<T = unknown>(method: string, path: string, data?: unknown): Promise<T> {
+    const { status, body } = await this.api<T>(method, path, data);
+    expect(status, `${method} ${path} ${JSON.stringify(body)}`).toBeLessThan(300);
+    return body;
+  }
+  /** The message box of the open conversation. */
+  get composer() {
+    return this.page.getByRole('textbox', { name: /^Message / });
+  }
+  get timeline() {
+    return this.page.locator('.timeline').first();
+  }
+  async say(text: string): Promise<void> {
+    await this.composer.fill(text);
+    await this.composer.press('Enter');
+  }
+  /** Signs in through the page, as a person does. */
+  async signIn(): Promise<void> {
+    await this.page.goto('/signin');
+    await this.page.getByLabel('Email').fill(this.who.email);
+    await this.page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+    await this.page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(this.page).not.toHaveURL(/\/(?:signin|open)$/);
+  }
+  async signOut(): Promise<void> {
+    await this.page.getByRole('button', { name: /Profile and status$/ }).click();
+    await this.page.getByRole('menuitem', { name: 'Sign out' }).click();
+    await this.page.getByRole('dialog').getByRole('button', { name: 'Sign out' }).click();
+    await expect(this.page).toHaveURL('/signin');
+  }
+}
+export async function sit(browser: Browser, who: Person | string, options: { signedIn?: boolean } = {}): Promise<Seat> {
+  const someone = typeof who === 'string' ? await person(who) : who;
+  const context = await browser.newContext({ baseURL: ORIGIN, locale: 'en-US' });
+  const seat = new Seat(someone, context, await context.newPage());
+  if (options.signedIn ?? true) await seat.must('POST', '/auth/sign-in', { email: someone.email, password: PASSWORD });
+  return seat;
+}
+
+export interface Studio {
+  id: string;
+  generalId: string;
+  at: (path?: string) => string;
+}
+/** A workspace on a plan with room for the people a test needs. */
+export async function studio(owner: Seat, name = 'Studio'): Promise<Studio> {
+  const made = await owner.must<{ workspaceId: string; roomId: string }>('POST', '/workspaces', { name, displayName: owner.who.name });
+  await query(`SELECT authz.apply_tier($1, 'agency', 'manual')`, [made.workspaceId]);
+  return { id: made.workspaceId, generalId: made.roomId, at: (path = '') => `/w/${made.workspaceId}${path}` };
+}
+/** Adds a person the way the database does it once an invitation is accepted. The invitation itself has its own tests. */
+export async function admit(owner: Seat, place: Studio, ...seats: Seat[]): Promise<void> {
+  for (const seat of seats) {
+    const { results } = await owner.must<{ results: { email: string; link?: string }[] }>('POST', `/workspaces/${place.id}/invites`, { emails: [seat.who.email], role: 'member' });
+    expect(results).toHaveLength(1);
+    await seat.must('POST', '/invites/accept', { token: await mailed(seat.who.email, /invited you/), displayName: seat.who.name });
+  }
+}
+
+const MAILPIT = 'http://127.0.0.1:8025/api/v1';
+interface Mail {
+  ID: string;
+  Subject: string;
+  Text: string;
+}
+/** Waits for a message in the local mail catcher. */
+export async function mailTo(email: string, subject: RegExp): Promise<Mail> {
+  let found: Mail | undefined;
+  await expect(async () => {
+    const { messages } = (await (await fetch(`${MAILPIT}/search?query=${encodeURIComponent(`to:"${email}"`)}`)).json()) as { messages: Mail[] };
+    const hit = messages.find((message) => subject.test(message.Subject));
+    expect(hit, `a message to ${email}`).toBeTruthy();
+    found = (await (await fetch(`${MAILPIT}/message/${hit!.ID}`)).json()) as Mail;
+  }).toPass({ timeout: 10_000, intervals: [50, 100, 200] });
+  return found!;
+}
+/** The link inside, which is what a person would open. */
+export async function linkIn(email: string, subject: RegExp): Promise<string> {
+  const { Text } = await mailTo(email, subject);
+  return /http:\/\/\S+#\S+/.exec(Text)![0];
+}
+export const mailed = async (email: string, subject: RegExp): Promise<string> => (await linkIn(email, subject)).split('#')[1]!;
