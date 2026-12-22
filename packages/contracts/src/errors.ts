@@ -40,6 +40,7 @@ export const ERROR_CODES = [
   'rate_limited',
   'resync_required',
   'unavailable',
+  'not_configured',
   'internal',
 ] as const;
 export const ErrorCode = z.enum(ERROR_CODES);

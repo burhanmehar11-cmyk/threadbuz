@@ -382,3 +382,13 @@ describe('Google sign-in', () => {
     }
   });
 });
+
+describe('a tab left open from another account', () => {
+  it('cannot act as the person who signed in since', async () => {
+    const [first, second] = [await server.person('First Person'), await server.person('Second Person')];
+    const as = (userId: string) => second.request('GET', '/api/v1/me', undefined, { 'x-tb-as': userId });
+    expect((await as(second.userId)).status).toBe(200);
+    expect((await as(first.userId)).code).toBe('unauthenticated');
+    expect((await second.request('POST', '/api/v1/auth/sessions/end-others', {}, { 'x-tb-as': first.userId })).code).toBe('unauthenticated');
+  });
+});

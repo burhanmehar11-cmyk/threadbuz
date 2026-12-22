@@ -6,8 +6,9 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { Config } from '../config.ts';
 
 /** Response headers for every route. The page needs no inline script or style, so none is allowed. */
-export async function securityHeaders(app: FastifyInstance, config: Config): Promise<void> {
-  const socket = config.APP_ORIGIN.replace(/^http/, 'ws');
+export async function securityHeaders(app: FastifyInstance, config: { APP_ORIGIN: string | undefined; hosted: boolean }): Promise<void> {
+  // 'self' covers sockets in current browsers. The full address is for older ones.
+  const socket = config.APP_ORIGIN ? [config.APP_ORIGIN.replace(/^http/, 'ws')] : [];
   await app.register(helmet, {
     global: true,
     contentSecurityPolicy: {
@@ -18,7 +19,7 @@ export async function securityHeaders(app: FastifyInstance, config: Config): Pro
         styleSrc: ["'self'"],
         imgSrc: ["'self'", 'blob:', 'data:'],
         fontSrc: ["'self'"],
-        connectSrc: ["'self'", socket],
+        connectSrc: ["'self'", ...socket],
         manifestSrc: ["'self'"],
         workerSrc: ["'self'"],
         formAction: ["'self'"],

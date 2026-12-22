@@ -41,6 +41,7 @@ const STATUS: Record<ErrorCode, number> = {
   rate_limited: 429,
   resync_required: 409,
   unavailable: 503,
+  not_configured: 503,
   internal: 500,
 };
 
@@ -84,6 +85,7 @@ const MESSAGE: Record<ErrorCode, string> = {
   rate_limited: 'Too many requests. Wait a moment and try again.',
   resync_required: 'This view is out of date. Reloading.',
   unavailable: 'The service is temporarily unavailable. Try again shortly.',
+  not_configured: 'ThreadBuz isn’t set up on this server yet. Its owner can see what is missing in the deployment log.',
   internal: 'Something went wrong on our side. Try again.',
 };
 

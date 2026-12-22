@@ -7,6 +7,9 @@ export const PASSWORD_MAX = 128;
 export const Password = z.string().min(PASSWORD_MIN, `Use at least ${PASSWORD_MIN} characters.`).max(PASSWORD_MAX, `Use up to ${PASSWORD_MAX} characters.`);
 const CurrentPassword = z.string().min(1, 'Enter your password.').max(PASSWORD_MAX);
 
+/** Header naming the account a page was opened for. The session decides; this only catches a stale tab. */
+export const PAGE_USER = 'x-tb-as';
+
 /** What a signed-out page may know about this server. */
 export const PublicConfig = z.object({
   google: z.boolean(),

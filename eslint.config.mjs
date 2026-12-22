@@ -4,7 +4,7 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['**/dist/**', '**/node_modules/**', 'prototype/**', 'docs/**', 'var/**', 'test-results/**', 'playwright-report/**', 'coverage/**', 'apps/web/public/**'] },
+  { ignores: ['.vercel/**', '**/dist/**', '**/node_modules/**', 'prototype/**', 'docs/**', 'var/**', 'test-results/**', 'playwright-report/**', 'coverage/**', 'apps/web/public/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
@@ -23,7 +23,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['scripts/**', 'packages/db/src/cli.ts', 'apps/server/src/{cli,seed}.ts', 'infra/**', 'tests/**', '**/build.ts'],
+    files: ['scripts/**', 'packages/db/src/cli.ts', 'apps/server/src/{cli,seed}.ts', 'infra/**', 'tests/**', '**/build*.ts'],
     languageOptions: { globals: globals.node },
     rules: { 'no-console': 'off' },
   },

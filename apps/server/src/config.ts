@@ -19,7 +19,7 @@ const Env = z.object({
   APP_ORIGIN: z.url({ protocol: /^https?$/ }).refine((value) => URL.parse(value)?.origin === value, 'must be an origin without a path or trailing slash'),
   HOST: z.string().default('127.0.0.1'),
   PORT: z.coerce.number().int().min(0).max(65_535).default(3000),
-  /** Addresses or subnets of the reverse proxy whose X-Forwarded-For header can be believed. */
+  /** Addresses or subnets of the reverse proxy whose X-Forwarded-For header can be believed. `all` when the platform always sets it. */
   TRUST_PROXY: z.string().default(''),
   LOG_LEVEL: z.enum(['silent', 'error', 'warn', 'info', 'debug']).default('info'),
   WEB_ROOT: z.string().default(path.join(REPO_ROOT, 'apps/web/dist')),
@@ -75,15 +75,17 @@ const Env = z.object({
 export type Config = ReturnType<typeof loadConfig>;
 
 export class ConfigError extends Error {
+  readonly problems: string[];
   constructor(problems: string[]) {
     super(`Configuration is not valid:\n${problems.map((problem) => `  - ${problem}`).join('\n')}`);
     this.name = 'ConfigError';
+    this.problems = problems;
   }
 }
 
-export function loadConfig(source: NodeJS.ProcessEnv = process.env) {
+export function loadConfig(source: Record<string, string | undefined> = process.env) {
   // An empty line in .env means "not set".
-  const given = Object.fromEntries(Object.entries(source).filter(([, value]) => value !== ''));
+  const given = Object.fromEntries(Object.entries(source).filter(([, value]) => value !== undefined && value !== ''));
   const parsed = Env.safeParse(given);
   // Only names and rules are printed. A rejected value could be a mistyped secret.
   if (!parsed.success) throw new ConfigError(parsed.error.issues.map((issue) => `${issue.path.join('.')} ${issue.message}`));
@@ -124,6 +126,6 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env) {
     secureCookies: origin.protocol === 'https:',
     host: origin.host,
     google: env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET } : null,
-    trustProxy: env.TRUST_PROXY ? env.TRUST_PROXY.split(',').map((item) => item.trim()) : false,
+    trustProxy: env.TRUST_PROXY === 'all' ? true : env.TRUST_PROXY ? env.TRUST_PROXY.split(',').map((item) => item.trim()) : false,
   };
 }

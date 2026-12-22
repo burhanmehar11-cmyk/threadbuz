@@ -1,4 +1,4 @@
-import { Id, type Role } from '@threadbuz/contracts';
+import { Id, PAGE_USER, type Role } from '@threadbuz/contracts';
 import { sql, withTenant, type Db, type TxOptions } from '@threadbuz/db';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type pg from 'pg';
@@ -92,7 +92,11 @@ export function createRouter(app: FastifyInstance, { config, pool, sessions }: {
   ): void {
     open(method, url, spec, async (call) => {
       const renew = (cookie: string) => void call.reply.header('set-cookie', cookie);
-      return run({ ...call, me: await sessions.require(call.request.headers, renew) });
+      const me = await sessions.require(call.request.headers, renew);
+      // Tabs share cookies. One left open from another account must not act as the person who signed in since.
+      const page = call.request.headers[PAGE_USER];
+      if (page !== undefined && page !== me.userId) throw new AppError('unauthenticated');
+      return run({ ...call, me });
     });
   }
 

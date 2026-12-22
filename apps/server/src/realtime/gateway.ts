@@ -244,14 +244,19 @@ export function createGateway({ server, config, pool, sessions, log }: GatewayDe
   let idle: NodeJS.Timeout | undefined;
   io.use((socket, next) => {
     const refuse = (code: string) => next(new Error(code));
-    try {
-      limiter.take(`handshake:${socket.handshake.address}`, 600, 60_000);
-    } catch {
-      return refuse('rate_limited');
-    }
+    // Counted per person. Behind a proxy every socket shows the proxy's address, so an address says nothing here,
+    // and a forged cookie is turned away by its signature before anything is read from the database.
     sessions.require(socket.handshake.headers).then(
       (me) => {
+        // The page says whose it is, for the same reason as in the HTTP routes.
+        const { as } = socket.handshake.auth as { as?: unknown };
+        if (as !== undefined && as !== me.userId) return refuse('unauthenticated');
         if ((byUser.get(me.userId)?.size ?? 0) >= SOCKETS_PER_USER) return refuse('rate_limited');
+        try {
+          limiter.take(`connect:${me.userId}`, 120, 60_000);
+        } catch {
+          return refuse('rate_limited');
+        }
         socket.data = { userId: me.userId, sessionId: me.sessionId, workspaceId: null, viewing: null, active: true };
         next();
       },
