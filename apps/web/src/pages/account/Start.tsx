@@ -1,7 +1,7 @@
-import { CreateWorkspaceInput, Email, InviteInput, normalizeRoomName, type CreateWorkspaceResult, type InviteResult, type Me } from '@threadbuz/contracts';
+import { CreateWorkspaceInput, Email, InviteInput, normalizeRoomName, OPEN_PATH, type CreateWorkspaceResult, type InviteResult, type Me } from '@threadbuz/contracts';
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { apiAs, messageOf } from '../../data/api.ts';
 import { refreshMe, signOut } from '../../data/session.ts';
 import { useForm } from '../../lib/form.ts';
@@ -43,7 +43,7 @@ export function Start({ me }: { me: Me }) {
   }
   const channelName = normalizeRoomName(channel);
   return (
-    <Frame title="Create a workspace" lead="A workspace is where your team talks. Clients never see inside it." footer={me.workspaces.length ? <a href="/">Back to {me.workspaces[0]!.name}</a> : `Signed in as ${me.user.email}`}>
+    <Frame title="Create a workspace" lead="A workspace is where your team talks. Clients never see inside it." footer={me.workspaces.length ? <Link to={OPEN_PATH}>Back to {me.workspaces.length > 1 ? 'your workspaces' : me.workspaces[0]!.name}</Link> : `Signed in as ${me.user.email}`}>
       <form onSubmit={form.onSubmit({ timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', ...(channelName ? { channelName } : { channelName: undefined }), ...(owner && token ? { inviteToken: token } : {}) })} noValidate>
         <Field label="Workspace name" name="name" required maxLength={80} placeholder="Northstar Studio" autoComplete="organization" error={form.fields.name} autoFocus />
         <Field label="Your name" name="displayName" required maxLength={80} defaultValue={me.user.name} autoComplete="name" error={form.fields.displayName} />

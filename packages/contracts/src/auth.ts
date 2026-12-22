@@ -23,6 +23,10 @@ export const PublicConfig = z.object({
 });
 export type PublicConfig = z.infer<typeof PublicConfig>;
 
+/** All a public page may learn about its visitor. Which person or workspace it is stays inside the application. */
+export const SiteSession = z.object({ signedIn: z.boolean(), workspace: z.boolean() });
+export type SiteSession = z.infer<typeof SiteSession>;
+
 export const SignInInput = z.object({ email: Email, password: CurrentPassword, remember: z.boolean().default(true) });
 export const SignInResult = z.object({ next: z.enum(['done', 'two_factor']) });
 export type SignInResult = z.infer<typeof SignInResult>;

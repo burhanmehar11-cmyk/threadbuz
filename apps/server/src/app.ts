@@ -106,7 +106,7 @@ export async function buildApp({ config, pool, suspends }: AppDeps): Promise<Fas
 
   await securityHeaders(app, config);
   healthRoutes(app, pool);
-  accountRoutes(app, route, { config, pool, bridge: createBridge(auth, config) });
+  accountRoutes(app, route, { config, pool, bridge: createBridge(auth, config), sessions });
   workspaceRoutes(route, { config, pool, sealer, limiter });
   roomRoutes(route, { config, limiter });
 
@@ -119,8 +119,8 @@ export async function buildApp({ config, pool, suspends }: AppDeps): Promise<Fas
 
   const page = await site(app, config);
   app.setNotFoundHandler((request, reply) => {
-    const wantsPage = (request.method === 'GET' || request.method === 'HEAD') && !/^\/(api|socket\.io)(\/|$)/.test(request.url);
-    const sent = wantsPage ? page(request.url, reply) : null;
+    const wantsPage = (request.method === 'GET' || request.method === 'HEAD') && !/^\/(?:api|socket\.io)(?:[/?]|$)/.test(request.url);
+    const sent = wantsPage ? page(request, reply) : null;
     if (sent) return sent;
     throw new AppError('not_found');
   });

@@ -1,4 +1,4 @@
-import { Id, type Bootstrap, type Me, type Room } from '@threadbuz/contracts';
+import { Id, OPEN_PATH, type Bootstrap, type Me, type Room } from '@threadbuz/contracts';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useNavigationType, useParams } from 'react-router';
 import { useStore } from '../../lib/store.ts';
@@ -31,7 +31,7 @@ export default function Workspace({ me }: { me: Me }) {
 
 const NoAccess = () => (
   <Frame title="This workspace isn’t available" lead="The address may be wrong, or you’re no longer a member. Ask a workspace owner if you think you should be.">
-    <Link className="btn primary wide" to="/">Go to ThreadBuz</Link>
+    <Link className="btn primary wide" to={OPEN_PATH}>Go to ThreadBuz</Link>
   </Frame>
 );
 

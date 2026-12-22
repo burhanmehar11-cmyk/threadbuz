@@ -25,10 +25,34 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      - run: pnpm check:marketing
       # Vercel restores node_modules from a cache without pnpm's store, so its build must not need one.
       - run: pnpm build:vercel
         env:
           npm_config_store_dir: ${{ runner.temp }}/no-store
+
+  # The public pages need no database and no account.
+  website:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium firefox webkit
+      - run: pnpm test:e2e:marketing
+        env:
+          SITE_BROWSERS: chromium,firefox,webkit
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: website-failures
+          path: test-results
+          retention-days: 5
 
   integration:
     runs-on: ubuntu-latest

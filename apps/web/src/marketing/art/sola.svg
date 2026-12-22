@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" role="img" aria-label="Sola citrus soda">
+  <defs>
+    <linearGradient id="can" x1="0" x2="1"><stop offset="0" stop-color="#e98a00"/><stop offset=".18" stop-color="#ffc62e"/><stop offset=".42" stop-color="#ffdb63"/><stop offset=".72" stop-color="#ffb81c"/><stop offset="1" stop-color="#d97700"/></linearGradient>
+    <linearGradient id="rim" x1="0" x2="1"><stop offset="0" stop-color="#9aa0a8"/><stop offset=".35" stop-color="#f4f6f8"/><stop offset=".65" stop-color="#c3c8cf"/><stop offset="1" stop-color="#7d848d"/></linearGradient>
+    <path id="wedge" d="M0-11 27-77Q29-83 22-85A91 91 0 0 0-22-85Q-29-83-27-77Z"/>
+    <g id="slice">
+      <circle r="112" fill="#ff8a1f"/><circle r="102" fill="#fff1d9"/>
+      <g fill="#f0392b"><use href="#wedge"/><use href="#wedge" transform="rotate(45)"/><use href="#wedge" transform="rotate(90)"/><use href="#wedge" transform="rotate(135)"/><use href="#wedge" transform="rotate(180)"/><use href="#wedge" transform="rotate(225)"/><use href="#wedge" transform="rotate(270)"/><use href="#wedge" transform="rotate(315)"/></g>
+      <path d="M-58-58a82 82 0 0 1 40-23" fill="none" stroke="#ff8a7a" stroke-width="7" stroke-linecap="round"/>
+    </g>
+    <path id="leaf" d="M0 0C28-46 88-62 140-44 112 2 52 22 0 0Z"/>
+    <g id="sola" fill="none" stroke-width="42" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M190 62C172 18 92 14 84 68c-8 58 112 44 108 108-4 62-100 64-128 14"/>
+      <ellipse cx="292" cy="166" rx="48" ry="53"/>
+      <path d="M394 18v164c0 28 14 40 36 36"/>
+      <ellipse cx="497" cy="168" rx="45" ry="51"/><path d="M547 114v106"/>
+    </g>
+  </defs>
+  <path fill="#f4500f" d="M0 0h960v540H0z"/>
+  <circle cx="720" cy="268" r="236" fill="#ff7a24"/>
+  <circle cx="720" cy="268" r="180" fill="#ff9a3c"/>
+  <g stroke="#ff9a3c" stroke-width="10" stroke-linecap="round"><path d="M487 134l-29-17M487 402l-29 17"/></g>
+  <use href="#leaf" transform="translate(628 92) rotate(-152)" fill="#2c7a3d"/>
+  <path d="M624 90 512 50" stroke="#5fae6c" stroke-width="4" stroke-linecap="round"/>
+  <use href="#slice" transform="translate(604 206) rotate(12)"/>
+  <ellipse cx="742" cy="488" rx="190" ry="20" fill="#c93a05" opacity=".55"/>
+  <g transform="rotate(9 742 270)">
+    <path d="M656 92q0-18 18-22h136q18 4 18 22l14 40v288l-16 34q-2 16-20 18H678q-18-2-20-18l-16-34V132Z" fill="url(#can)"/>
+    <path d="M642 132h200v14H642zM642 408h200v12H642z" fill="#fff" opacity=".28"/>
+    <path d="M656 92q0-18 18-22h136q18 4 18 22l4 12H652Z" fill="url(#rim)"/>
+    <ellipse cx="742" cy="74" rx="76" ry="13" fill="#dfe3e8"/><ellipse cx="742" cy="74" rx="60" ry="8.500" fill="#aab1ba"/><ellipse cx="748" cy="73" rx="17" ry="4" fill="#eef1f4"/>
+    <path d="M658 454q2 16 20 18h128q18-2 20-18Z" fill="url(#rim)"/>
+    <use href="#sola" stroke="#fff6e4" transform="translate(653 232) scale(.29)"/>
+    <circle cx="742" cy="346" r="30" fill="#f4500f"/><g transform="translate(742 346) scale(.25)" fill="#fff1d9"><use href="#wedge"/><use href="#wedge" transform="rotate(45)"/><use href="#wedge" transform="rotate(90)"/><use href="#wedge" transform="rotate(135)"/><use href="#wedge" transform="rotate(180)"/><use href="#wedge" transform="rotate(225)"/><use href="#wedge" transform="rotate(270)"/><use href="#wedge" transform="rotate(315)"/></g>
+    <path d="M670 168v226" stroke="#fff" stroke-width="10" stroke-linecap="round" opacity=".5"/>
+  </g>
+  <g transform="translate(884 452) rotate(-24)"><clipPath id="half"><path d="M-120-4h240v130h-240z"/></clipPath><g clip-path="url(#half)"><use href="#slice" transform="scale(.82)"/></g></g>
+  <use href="#leaf" transform="translate(556 470) rotate(8)" fill="#2c7a3d"/>
+  <path d="M562 471 680 440" stroke="#5fae6c" stroke-width="4" stroke-linecap="round"/>
+  <use href="#sola" stroke="#fff1d9" transform="translate(4 118) skewX(-8) scale(.86)"/>
+  <text x="66" y="402" fill="#fff1d9" font-family="Arial,Helvetica,sans-serif" font-size="30" font-weight="700" textLength="330" lengthAdjust="spacing">CITRUS SODA</text>
+</svg>

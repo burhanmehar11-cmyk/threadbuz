@@ -7,12 +7,14 @@ import {
   Me,
   OK,
   Ok,
+  OPEN_PATH,
   PublicConfig,
   ResetPasswordInput,
   SessionList,
   SignInInput,
   SignInResult,
   SignUpInput,
+  SiteSession,
   VerifyEmailInput,
 } from '@threadbuz/contracts';
 import { withUser } from '@threadbuz/db';
@@ -20,6 +22,7 @@ import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
 import type { Bridge } from '../auth/bridge.ts';
+import type { Sessions } from '../auth/session.ts';
 import type { Config } from '../config.ts';
 import type { Router } from '../http/route.ts';
 import { fingerprint } from '../lib/crypto.ts';
@@ -27,7 +30,7 @@ import { AppError } from '../lib/errors.ts';
 import { takeShared } from '../lib/limits.ts';
 import { listWorkspaces } from '../services/workspaces.ts';
 
-export function accountRoutes(app: FastifyInstance, route: Router, { config, pool, bridge }: { config: Config; pool: pg.Pool; bridge: Bridge }): void {
+export function accountRoutes(app: FastifyInstance, route: Router, { config, pool, bridge, sessions }: { config: Config; pool: pg.Pool; bridge: Bridge; sessions: Sessions }): void {
   const mailEnabled = config.MAIL_DRIVER !== 'none';
   const needMail = () => {
     if (!mailEnabled) throw new AppError('not_found');
@@ -40,6 +43,14 @@ export function accountRoutes(app: FastifyInstance, route: Router, { config, poo
   route.open('GET', '/api/v1/config', { response: PublicConfig }, async () => {
     if (setup) setup = !(await pool.query('SELECT 1 FROM auth."user" LIMIT 1')).rowCount;
     return { origin: config.APP_ORIGIN, google: config.google !== null, email: mailEnabled, publicSignup: config.ALLOW_PUBLIC_SIGNUP, setup };
+  });
+
+  // For the buttons on the public pages. Being signed out is an ordinary answer there, not an error.
+  route.open('GET', '/api/v1/session', { response: SiteSession }, async ({ request }) => {
+    const me = await sessions.find(request.headers);
+    if (!me?.emailVerified) return { signedIn: false, workspace: false };
+    const workspaces = await withUser(pool, me.userId, (db) => listWorkspaces(db, me.userId), { readOnly: true });
+    return { signedIn: true, workspace: workspaces.length > 0 };
   });
 
   route.user('GET', '/api/v1/me', { response: Me }, async ({ me }) => ({
@@ -93,7 +104,7 @@ export function accountRoutes(app: FastifyInstance, route: Router, { config, poo
   route.open('POST', '/api/v1/auth/google', { body: GoogleInput, response: GoogleResult }, async ({ request, reply, body }) => {
     if (!config.google) throw new AppError('not_found');
     const { url } = await bridge.call<{ url: string }>(request, reply, 'POST', '/sign-in/social', {
-      body: { provider: 'google', callbackURL: '/', errorCallbackURL: '/signin', disableRedirect: true },
+      body: { provider: 'google', callbackURL: OPEN_PATH, errorCallbackURL: '/signin', disableRedirect: true },
       invite: body.inviteToken,
     });
     return { url };

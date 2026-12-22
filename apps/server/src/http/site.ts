@@ -1,9 +1,11 @@
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import helmet from '@fastify/helmet';
 import fastifyStatic from '@fastify/static';
-import type { FastifyInstance, FastifyReply } from 'fastify';
-import type { Config } from '../config.ts';
+import { APP_PAGES, isAppPath, SiteManifest } from '@threadbuz/contracts';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { ConfigError, type Config } from '../config.ts';
 
 /** Response headers for every route. The page needs no inline script or style, so none is allowed. */
 export async function securityHeaders(app: FastifyInstance, config: { APP_ORIGIN: string | undefined; hosted: boolean }): Promise<void> {
@@ -37,36 +39,82 @@ export async function securityHeaders(app: FastifyInstance, config: { APP_ORIGIN
     strictTransportSecurity: config.hosted ? { maxAge: 31_536_000, includeSubDomains: false } : false,
   });
   app.addHook('onRequest', async (_request, reply) => {
-    reply.header('permissions-policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()');
+    reply.header('permissions-policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
   });
 }
 
-/** Serves the built client. Each page is its own document with its own bundle. */
-export async function site(app: FastifyInstance, config: Config): Promise<(url: string, reply: FastifyReply) => FastifyReply | null> {
+/** What each kind of document adds to the headers above. The hosting setup sends the same. */
+export const DOCUMENT = {
+  /** The same for every visitor. A copy may be kept if it is checked for changes each time. */
+  public: { 'cache-control': 'public, max-age=0, must-revalidate', 'referrer-policy': 'same-origin' },
+  /** The application. Its addresses and what it shows are private, so no copy is kept and no search engine lists it. */
+  app: { 'cache-control': 'no-store', 'x-robots-tag': 'noindex' },
+  unlisted: { 'x-robots-tag': 'noindex' },
+} as const;
+/** Link previews on other sites load these pictures. */
+export const SHARED_PICTURES = { 'cross-origin-resource-policy': 'cross-origin' } as const;
+export const HASHED_FILES = { 'cache-control': 'public, max-age=31536000, immutable' } as const;
+
+type Release = Pick<Config, 'WEB_ROOT' | 'hosted' | 'ALLOW_PUBLIC_SIGNUP'>;
+/** A build knows what it was made for. Serving it for something else would publish drafts or offer doors that are closed. */
+function checkRelease(site: SiteManifest, config: Release): void {
+  const problems: string[] = [];
+  if (config.hosted && site.review) problems.push('The web pages were built for one machine and can contain drafts. Run pnpm build again with PUBLIC_SITE_ORIGIN or APP_ORIGIN set to the public https address');
+  if (site.signup && !config.ALLOW_PUBLIC_SIGNUP) problems.push('The web pages offer signing up, which this server refuses. Set ALLOW_PUBLIC_SIGNUP=true, or run pnpm build again without it');
+  if (problems.length) throw new ConfigError(problems);
+}
+
+interface Page {
+  body: Buffer;
+  status: number;
+  headers: Record<string, string>;
+}
+
+/** Serves the built client: one document for the application, finished HTML for each public page, and a real 404. */
+export async function site(app: FastifyInstance, config: Release): Promise<(request: FastifyRequest, reply: FastifyReply) => FastifyReply | null> {
   const root = config.WEB_ROOT;
-  if (!existsSync(path.join(root, 'index.html'))) {
+  const described = path.join(root, 'site.json');
+  if (!existsSync(described)) {
     app.log.info('no web build found, serving the API only');
     return () => null;
   }
-  const page = (name: string) => {
-    const file = path.join(root, name);
-    return existsSync(file) ? readFileSync(file) : null;
+  const built = SiteManifest.parse(JSON.parse(readFileSync(described, 'utf8')));
+  checkRelease(built, config);
+
+  const load = (file: string, headers: Record<string, string>, status = 200): Page => {
+    const body = readFileSync(path.join(root, file));
+    return { body, status, headers: { ...headers, etag: `"${createHash('sha256').update(body).digest('base64url')}"` } };
   };
-  const pages = { app: page('index.html')!, review: page('review.html'), ops: page('ops.html') };
+  const pages = new Map(Object.entries(built.pages).map(([address, page]) => [address, load(page.file, { ...DOCUMENT.public, ...(page.index ? {} : DOCUMENT.unlisted) })]));
+  const application = load('app.html', DOCUMENT.app);
+  const missing = load('404.html', { ...DOCUMENT.public, ...DOCUMENT.unlisted }, 404);
+  const known = new Set<string>([...pages.keys(), ...APP_PAGES]);
+
   await app.register(fastifyStatic, {
     root,
     index: false,
     wildcard: false,
+    // Pages are reachable under their address only.
+    globIgnore: ['**/*.html', 'site.json'],
     setHeaders(reply, file) {
-      const hashed = file.includes(`${path.sep}assets${path.sep}`);
-      reply.header('cache-control', hashed ? 'public, max-age=31536000, immutable' : 'no-cache');
+      const folder = path.relative(root, file).split(path.sep)[0];
+      for (const [name, value] of Object.entries({ 'cache-control': 'no-cache', ...(folder === 'assets' ? HASHED_FILES : folder === 'social' ? SHARED_PICTURES : {}) })) reply.header(name, value);
     },
   });
-  return (url, reply) => {
-    const pathname = url.split('?', 1)[0]!;
-    // A missing file is a real 404. Only page addresses fall back to a document.
-    if (/\.[a-z0-9]{2,5}$/i.test(pathname) || pathname.startsWith('/assets/')) return null;
-    const html = pathname.startsWith('/review/') ? pages.review : pathname === '/ops' || pathname.startsWith('/ops/') ? pages.ops : pages.app;
-    return html ? reply.code(200).header('cache-control', 'no-store').type('text/html; charset=utf-8').send(html) : null;
+
+  return (request, reply) => {
+    const end = request.url.indexOf('?');
+    const pathname = end < 0 ? request.url : request.url.slice(0, end);
+    const send = ({ body, status, headers }: Page) => {
+      reply.headers(headers);
+      if (status === 200 && request.headers['if-none-match'] === headers.etag) return reply.code(304).send();
+      return reply.code(status).type('text/html; charset=utf-8').send(body);
+    };
+    const page = isAppPath(pathname) ? application : pages.get(pathname);
+    if (page) return send(page);
+    // One redirect for a trailing slash, capital letters or the file name of the home page, and only to an address on the list.
+    const tidy = pathname.toLowerCase().replace(/^\/index\.html$|\/+$/, '') || '/';
+    if (known.has(tidy)) return reply.redirect(tidy + (end < 0 ? '' : request.url.slice(end)), 308);
+    return send(missing);
   };
 }

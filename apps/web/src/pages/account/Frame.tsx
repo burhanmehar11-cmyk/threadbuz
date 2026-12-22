@@ -14,9 +14,12 @@ export function Frame({ title, heading = title, lead, children, footer }: { titl
   useTitle(title);
   return (
     <div className="account">
-      <header className="account-brand">
-        <img src="/ThreadBuz.svg" alt="" width={30} height={30} />
-        <span>ThreadBuz</span>
+      <header>
+        {/* The public pages are separate documents, so this leaves the application. */}
+        <a className="account-brand" href="/" aria-label="ThreadBuz home">
+          <img src="/ThreadBuz.svg" alt="" width={30} height={30} />
+          <span>ThreadBuz</span>
+        </a>
       </header>
       <main className="account-card surface">
         <h1>{heading}</h1>

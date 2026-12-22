@@ -14,8 +14,12 @@ const skipBuild = args.includes('--no-build');
 const forwarded = args.filter((arg) => arg !== '--no-build');
 const node = process.execPath;
 
+const port = process.env.E2E_PORT ?? '3191';
+const origin = `http://localhost:${port}`;
 if (!skipBuild) {
-  const builds = [spawn(node, ['node_modules/vite/bin/vite.js', 'build', '--logLevel', 'warn'], { cwd: path.join(ROOT, 'apps/web'), stdio: 'inherit' }), spawn(node, ['build.ts'], { cwd: path.join(ROOT, 'apps/server'), stdio: 'inherit' })];
+  // Pages as an invitation-only release offers them, with signing in.
+  const site = { ...process.env, APP_ORIGIN: origin, PUBLIC_SITE_ORIGIN: '', SITE_MODE: 'pilot' };
+  const builds = [spawn(node, ['site/build.ts'], { cwd: path.join(ROOT, 'apps/web'), stdio: 'inherit', env: site }), spawn(node, ['build.ts'], { cwd: path.join(ROOT, 'apps/server'), stdio: 'inherit' })];
   const codes = await Promise.all(builds.map((child) => new Promise<number>((resolve) => child.on('exit', (code) => resolve(code ?? 1)))));
   if (codes.some((code) => code !== 0)) process.exit(1);
 }
@@ -25,9 +29,9 @@ const { seed } = await import('../apps/server/src/seed.ts');
 await prepareTemplate();
 const db = await createTestDatabase();
 const files = mkdtempSync(path.join(tmpdir(), 'tb-e2e-files-'));
-const port = process.env.E2E_PORT ?? '3191';
-const origin = `http://localhost:${port}`;
-const env: NodeJS.ProcessEnv = { ...process.env, ...db.env, APP_ENV: 'test', APP_ORIGIN: origin, PORT: port, HOST: '127.0.0.1', FILE_ROOT: files, LOG_LEVEL: process.env.E2E_LOG_LEVEL ?? 'warn', WEB_ROOT: path.join(ROOT, 'apps/web/dist') };
+// Everybody may register, so a test can make the people it needs. All of them come from one address, which the limits
+// per address would stop. Both settings have their own tests on the server.
+const env: NodeJS.ProcessEnv = { ...process.env, ...db.env, APP_ENV: 'test', ALLOW_PUBLIC_SIGNUP: 'true', AUTH_ATTEMPTS_PER_MINUTE: '1000', APP_ORIGIN: origin, PORT: port, HOST: '127.0.0.1', FILE_ROOT: files, LOG_LEVEL: process.env.E2E_LOG_LEVEL ?? 'warn', WEB_ROOT: path.join(ROOT, 'apps/web/dist') };
 
 const children: ChildProcess[] = [];
 const start = (file: string) => {

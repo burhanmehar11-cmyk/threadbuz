@@ -1,0 +1,8 @@
+/* Loaded only when JavaScript is off: hides what can't work and shows what a tab would have opened. */
+.needs-js, .switch, .steps, .version-list, .search-form, .search-count, .reply-toggle, .text-button, .nav, .menu-button, .fit, .fit-result { display: none !important; }
+.stack { display: block; }
+.stack > *, .sides-body > * { visibility: visible !important; opacity: 1 !important; transform: none !important; }
+.stack > * + * { border-top: 1px solid var(--line); }
+#sample-thread[hidden] { display: block !important; }
+.bar-actions .lead { display: inline-flex; }
+@media (max-width: 767px) { .sides-body { display: block; } .thread-example { flex-direction: column; } }

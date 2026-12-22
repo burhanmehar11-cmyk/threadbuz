@@ -1,0 +1,10 @@
+/**
+ * Addresses of the private application. Everything else is either a public page or does not exist. The server, the
+ * hosted routes and the development server all decide with this one pattern.
+ */
+export const APP_PATHS = /^\/(?:open|signin|signup|forgot|reset|verify|join|start|w\/[^/]+(?:\/.*)?)$/;
+export const isAppPath = (pathname: string): boolean => APP_PATHS.test(pathname);
+/** Its fixed addresses, without the ones that name a workspace. */
+export const APP_PAGES = ['/open', '/signin', '/signup', '/forgot', '/reset', '/verify', '/join', '/start'] as const;
+/** Where the application decides by itself how a visit continues: an invitation, the last conversation or signing in. */
+export const OPEN_PATH = '/open';

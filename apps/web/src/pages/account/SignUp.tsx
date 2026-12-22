@@ -1,4 +1,4 @@
-import { PASSWORD_MIN, SignUpInput } from '@threadbuz/contracts';
+import { OPEN_PATH, PASSWORD_MIN, SignUpInput } from '@threadbuz/contracts';
 import { useState } from 'react';
 import { Link, Navigate } from 'react-router';
 import { api } from '../../data/api.ts';
@@ -23,7 +23,7 @@ export function SignUp() {
     setSentTo(value.email);
   });
 
-  if (me.data) return <Navigate to="/" replace />;
+  if (me.data) return <Navigate to={OPEN_PATH} replace />;
   if (config.isPending || (token && invite.isPending)) return <Splash />;
   if (config.isError) return <Problem error={config.error} onRetry={() => config.refetch()} />;
   const open = invite.data?.state === 'open' ? invite.data : null;

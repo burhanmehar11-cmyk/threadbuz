@@ -1,4 +1,4 @@
-import { SignInInput, type SignInResult } from '@threadbuz/contracts';
+import { OPEN_PATH, SignInInput, type SignInResult } from '@threadbuz/contracts';
 import { useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import { api, isCode } from '../../data/api.ts';
@@ -33,10 +33,10 @@ export function SignIn() {
     await api.post<SignInResult>('/auth/sign-in', value);
     rememberEmail(null);
     await refreshMe();
-    await navigate('/', { replace: true });
+    await navigate(OPEN_PATH, { replace: true });
   });
 
-  if (me.data) return <Navigate to="/" replace />;
+  if (me.data) return <Navigate to={OPEN_PATH} replace />;
   if (config.isPending || (me.isPending && !me.isError)) return <Splash />;
   if (config.isError) return <Problem error={config.error} onRetry={() => config.refetch()} />;
   const { google, email: withEmail, publicSignup, setup } = config.data;

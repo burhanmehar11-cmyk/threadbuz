@@ -2,24 +2,28 @@
  * Writes the layout Vercel deploys: static files for the pages and one function for the API and sockets.
  * https://vercel.com/docs/build-output-api
  */
-import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { SiteManifest } from '@threadbuz/contracts';
 import { migrate, prepareManaged, SetupRefused } from '@threadbuz/db';
 import { build } from 'esbuild';
 import Fastify from 'fastify';
 import type { Release } from './src/hosting/vercel.ts';
 import { configOn, databaseOn, originOn, ownerStep } from './src/hosting/vercel-env.ts';
+import { hostingConfig } from './src/hosting/vercel-routes.ts';
 import { securityHeaders } from './src/http/site.ts';
 
 const at = (relative: string) => fileURLToPath(new URL(relative, import.meta.url));
 const out = at('../../.vercel/output');
 const func = `${out}/functions/api.func`;
 const web = at('../web/dist');
-if (!existsSync(`${web}/index.html`)) throw new Error('Build the web client first: pnpm --filter @threadbuz/web build');
+if (!existsSync(`${web}/site.json`)) throw new Error('Build the web client first. pnpm build:vercel does both.');
+const site = SiteManifest.parse(JSON.parse(readFileSync(`${web}/site.json`, 'utf8')));
+if (process.env.VERCEL && site.review) throw new Error('These pages were built for one machine and can contain drafts. pnpm build:vercel builds the right ones.');
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(func, { recursive: true });
-cpSync(web, `${out}/static`, { recursive: true });
+cpSync(web, `${out}/static`, { recursive: true, filter: (file) => file !== `${web}/site.json` });
 
 await build({
   entryPoints: { index: at('src/hosting/vercel.ts') },
@@ -52,28 +56,7 @@ async function pageHeaders(): Promise<Record<string, string>> {
   const skip = new Set(['content-length', 'content-type', 'date', 'connection']);
   return Object.fromEntries(Object.entries(headers).filter(([name]) => !skip.has(name)).map(([name, value]) => [name, String(value)]));
 }
-const api = '^/(?:api|socket\\.io)(?:/.*)?$';
-writeFileSync(
-  `${out}/config.json`,
-  JSON.stringify(
-    {
-      version: 3,
-      routes: [
-        { src: '^/(?!api(?:/|$)|socket\\.io(?:/|$)).*$', headers: { ...(await pageHeaders()), 'cache-control': 'no-cache' }, continue: true },
-        { src: '^/assets/.*$', headers: { 'cache-control': 'public, max-age=31536000, immutable' }, continue: true },
-        { handle: 'filesystem' },
-        { src: api, dest: '/api', check: true },
-        { src: '^/(?:healthz|readyz)$', dest: '/api', check: true },
-        // Page addresses have no file extension. A missing file stays a real 404.
-        { src: '^/(?!assets/)[^.]*$', dest: '/index.html', check: true },
-      ],
-      // Any request looks for overdue work. This one makes sure that there is one on a quiet day.
-      crons: [{ path: '/readyz', schedule: '23 4 * * *' }],
-    },
-    null,
-    2,
-  ),
-);
+writeFileSync(`${out}/config.json`, JSON.stringify(hostingConfig(site, await pageHeaders()), null, 2));
 
 /** Whether people can use the version that is live now. If so, keeping it is better than replacing it with one that waits for its owner. */
 async function inUse(): Promise<boolean> {

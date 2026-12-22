@@ -6,8 +6,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview"
+    "build": "node --env-file-if-exists=../../.env site/build.ts",
+    "check": "node --env-file-if-exists=../../.env site/check.ts",
+    "covers": "node site/covers.ts"
   },
   "dependencies": {
     "@tanstack/react-query": "catalog:",

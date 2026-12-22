@@ -125,6 +125,20 @@ export function configOn(env: Env): { config: Config | null; steps: Steps } {
   }
 }
 
+/**
+ * What the public pages of this deployment may offer. Signing in is offered as soon as it works and never before, and
+ * nothing outside production is meant for search engines.
+ */
+export function siteOn(env: Env): Env {
+  const { config } = configOn(env);
+  return {
+    APP_ORIGIN: originOn(env),
+    PUBLIC_SITE_ORIGIN: real(env, 'PUBLIC_SITE_ORIGIN'),
+    SITE_MODE: config ? (real(env, 'SITE_MODE') ?? 'pilot') : 'preview',
+    MARKETING_INDEXABLE: config && env.VERCEL_ENV === 'production' ? env.MARKETING_INDEXABLE : 'false',
+  };
+}
+
 /** Until someone has an account, registration is closed to everybody, so the first person has to be named. */
 export const ownerStep = (env: Env): Steps =>
   real(env, 'OWNER_EMAIL') || env.ALLOW_PUBLIC_SIGNUP === 'true' ? {} : { owner: 'Set OWNER_EMAIL to the address you will sign in with. Only that address can create the first workspace.' };

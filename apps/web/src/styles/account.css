@@ -1,6 +1,6 @@
 /* Sign-in, sign-up, invitations and first steps: one white panel in the same purple frame as the app. */
 .account { display: flex; flex-direction: column; align-items: center; gap: 22px; min-height: 100dvh; padding: 30px 16px calc(20px + env(safe-area-inset-bottom)); background: radial-gradient(1100px 620px at 50% -12%, #6b3f86 0%, transparent 68%), var(--rail); color: #fff; }
-.account-brand { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 750; letter-spacing: -.55px; }
+.account-brand { display: flex; align-items: center; gap: 10px; min-height: 44px; border-radius: 8px; color: #fff; font-size: 18px; font-weight: 750; letter-spacing: -.55px; text-decoration: none; }
 .account-card { width: min(430px, 100%); margin-block: auto; padding: 34px 34px 28px; border-radius: 16px; box-shadow: 0 24px 80px #14051d66; }
 .account-card h1 { font-size: 24px; line-height: 1.22; letter-spacing: -.65px; text-wrap: balance; overflow-wrap: anywhere; }
 .account-card .lead { margin: 9px 0 0; color: var(--sub); font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
@@ -40,6 +40,12 @@
 .invite-links { display: grid; gap: 8px; margin-bottom: 18px; padding: 0; list-style: none; }
 .invite-links li { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14.5px; }
 .invite-links .btn { flex-shrink: 0; min-height: 36px; font-size: 14px; }
+
+.choices { margin-bottom: 0; padding: 0; border-top: 1px solid var(--line); list-style: none; }
+.choices a { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; padding: 8px 4px; border-bottom: 1px solid var(--line); color: var(--fg); font-size: 16px; text-decoration: none; }
+.choices a:hover { background: var(--hover); }
+.choices b { min-width: 0; font-weight: 650; overflow-wrap: anywhere; }
+.choices svg { flex-shrink: 0; color: var(--sub); }
 
 /* What a new installation still needs. */
 .steps { display: grid; gap: 16px; margin: 0; padding: 0; list-style: none; counter-reset: step; }

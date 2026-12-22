@@ -1,4 +1,4 @@
-import { AcceptInviteInput, type AcceptInviteResult, type InvitePeek } from '@threadbuz/contracts';
+import { AcceptInviteInput, OPEN_PATH, type AcceptInviteResult, type InvitePeek } from '@threadbuz/contracts';
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router';
@@ -35,7 +35,7 @@ export function Join() {
   if (!token || isCode(invite.error, 'invite_invalid', 'validation_failed')) {
     return (
       <Frame title="This invitation isn’t valid" lead="The link may be incomplete. Copy all of it from the message, or ask for a new one.">
-        <Link className="btn primary wide" to="/" onClick={leave}>Go to ThreadBuz</Link>
+        <Link className="btn primary wide" to={OPEN_PATH} onClick={leave}>Go to ThreadBuz</Link>
       </Frame>
     );
   }
@@ -45,7 +45,7 @@ export function Join() {
   const peek = invite.data!;
   if (peek.state !== 'open') {
     const [title, lead] = CLOSED[peek.state];
-    return <Frame title={title} lead={lead}><Link className="btn primary wide" to="/" onClick={leave}>Go to ThreadBuz</Link></Frame>;
+    return <Frame title={title} lead={lead}><Link className="btn primary wide" to={OPEN_PATH} onClick={leave}>Go to ThreadBuz</Link></Frame>;
   }
   const heading = peek.kind === 'owner' ? 'You’re invited to set up a workspace' : <>Join {peek.workspaceName}</>;
 
@@ -98,7 +98,7 @@ function WrongAccount({ userId, current, wanted, onLeave }: { userId: string; cu
     <Frame title="This invitation is for someone else" lead={<>It was sent to <b>{wanted}</b>. You’re signed in as <b>{current}</b>.</>}>
       <FormError>{change.error ? messageOf(change.error) : null}</FormError>
       <Button variant="primary" wide busy={change.isPending} onClick={() => change.mutate()}>Sign out and switch account</Button>
-      <p className="switch"><Link to="/" onClick={onLeave}>Stay signed in as {current}</Link></p>
+      <p className="switch"><Link to={OPEN_PATH} onClick={onLeave}>Stay signed in as {current}</Link></p>
     </Frame>
   );
 }

@@ -1,6 +1,7 @@
 import { QueryClient, useQuery } from '@tanstack/react-query';
 import type { Me, PublicConfig } from '@threadbuz/contracts';
 import { clearLocal } from '../lib/drafts.ts';
+import { keepSignedIn } from '../lib/signed-in.ts';
 import { ApiError, api, apiAs, isCode, onSignedOut } from './api.ts';
 
 export const queryClient = new QueryClient({
@@ -26,10 +27,12 @@ export function useMe() {
       try {
         const me = await api.get<Me>('/me', { signal });
         left = false;
+        keepSignedIn(true);
         return me;
       } catch (error) {
-        if (isCode(error, 'unauthenticated')) return null;
-        throw error;
+        if (!isCode(error, 'unauthenticated')) throw error;
+        keepSignedIn(false);
+        return null;
       }
     },
     staleTime: 60_000,
@@ -69,6 +72,7 @@ export async function signOut(userId: string): Promise<void> {
     if (!isCode(error, 'unauthenticated')) throw error;
   }
   clearLocal(userId);
+  keepSignedIn(false);
   left = true;
   queryClient.setQueryData(['me'], null);
   forgetAccountData();

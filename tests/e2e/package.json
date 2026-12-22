@@ -9,7 +9,8 @@
     "@playwright/test": "catalog:",
     "@threadbuz/contracts": "workspace:*",
     "@threadbuz/db": "workspace:*",
+    "fastify": "catalog:",
     "pg": "catalog:"
   },
-  "devDependencies": { "@types/pg": "catalog:" }
+  "devDependencies": { "@types/pg": "catalog:", "sharp": "catalog:" }
 }

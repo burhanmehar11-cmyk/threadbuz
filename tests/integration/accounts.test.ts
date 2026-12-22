@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { Me } from '@threadbuz/contracts';
+import type { Me, SiteSession } from '@threadbuz/contracts';
 import { createPool } from '@threadbuz/db';
 import { getMigrations } from 'better-auth/db/migration';
-import { ORIGIN, PASSWORD, startServer, type TestServer } from './support.ts';
+import { createWorkspace, ORIGIN, PASSWORD, startServer, type TestServer } from './support.ts';
 
 let server: TestServer;
 beforeAll(async () => {
@@ -350,7 +350,7 @@ describe('Google sign-in', () => {
 
   it('creates an account, keeps no Google token or picture, and signs the same person in again', async () => {
     const first = await finish(google, { email: 'gina@example.com', name: 'Gina' });
-    expect([first.back.status, first.location]).toEqual([302, '/']);
+    expect([first.back.status, first.location]).toEqual([302, '/open']);
     expect(first.calls.map((call) => call.url)).toEqual(['https://oauth2.googleapis.com/token']);
     expect(first.calls[0]!.body).toMatch(/code_verifier=/);
     const me = await first.browser.get<Me>('/api/v1/me');
@@ -400,7 +400,7 @@ describe('Google sign-in', () => {
     const wrongPerson = await finish(closed, { email: 'uninvited@example.com' }, { inviteToken: token });
     expect(wrongPerson.location).toMatch(/error=invite_required/);
     const welcome = await finish(closed, { email: 'invited@example.com' }, { inviteToken: token });
-    expect(welcome.location).toBe('/');
+    expect(welcome.location).toBe('/open');
     expect((await welcome.browser.post('/api/v1/workspaces', { name: 'Hosted', displayName: 'Owner', inviteToken: token })).status).toBe(201);
   });
 
@@ -408,7 +408,7 @@ describe('Google sign-in', () => {
     const unproven = await finish(closed, { sub: 'somebody-else', email: 'boss@example.com', email_verified: false });
     expect(unproven.location).toMatch(/error=email_not_verified/);
     const boss = await finish(closed, { sub: 'the-boss', email: 'Boss@Example.com' });
-    expect(boss.location).toBe('/');
+    expect(boss.location).toBe('/open');
     expect((await boss.browser.get<Me>('/api/v1/me')).body).toMatchObject({ user: { email: 'boss@example.com', emailVerified: true }, canCreateWorkspace: true });
     // A different Google account that later claims the same address does not get in.
     const other = await finish(closed, { sub: 'somebody-else', email: 'boss@example.com', email_verified: false });
@@ -421,6 +421,30 @@ describe('Google sign-in', () => {
     for (const [path, body] of [['sign-in', { email: 'a@example.com', password: PASSWORD }], ['sign-up', { name: 'A', email: 'a@example.com', password: PASSWORD }], ['recovery', { email: 'a@example.com' }], ['verification', { email: 'a@example.com' }]] as const) {
       expect((await browser.post(`/api/v1/auth/${path}`, body)).status).toBe(404);
     }
+  });
+});
+
+describe('what the public pages may know about a visitor', () => {
+  const ask = async (browser: ReturnType<TestServer['browser']>) => {
+    const answer = await browser.get<SiteSession>('/api/v1/session');
+    expect([answer.status, answer.headers['cache-control']]).toEqual([200, 'no-store']);
+    return answer.body;
+  };
+  it('is whether they are signed in and have a workspace, and never which', async () => {
+    expect(await ask(server.browser())).toEqual({ signedIn: false, workspace: false });
+    const person = await server.person('Without Workspace');
+    expect(await ask(person)).toEqual({ signedIn: true, workspace: false });
+    const studio = await createWorkspace(server);
+    expect(await ask(studio.owner)).toEqual({ signedIn: true, workspace: true });
+    await studio.owner.post('/api/v1/auth/sign-out');
+    expect(await ask(studio.owner)).toEqual({ signedIn: false, workspace: false });
+  });
+  it('changes at once when somebody loses their workspace', async () => {
+    const studio = await createWorkspace(server);
+    const leaver = await studio.add('Leaver');
+    expect(await ask(leaver)).toEqual({ signedIn: true, workspace: true });
+    await studio.owner.del(`${studio.url}/members/${leaver.userId}`);
+    expect(await ask(leaver)).toEqual({ signedIn: true, workspace: false });
   });
 });
 
