@@ -32,7 +32,7 @@ export function workspaceRoutes(route: Router, { config, pool, sealer, limiter }
 
   route.user('POST', '/api/v1/workspaces', { body: CreateWorkspaceInput, response: CreateWorkspaceResult, status: 201 }, async ({ me, body }) => {
     await takeShared(pool, `workspace:${me.userId}`, 10, 86_400);
-    return createWorkspace(pool, me.userId, body, config.ALLOW_PUBLIC_SIGNUP);
+    return createWorkspace(pool, me.userId, body, config.mayCreateWorkspace(me.email));
   });
 
   // Invitation tokens travel in the body, never in an address.

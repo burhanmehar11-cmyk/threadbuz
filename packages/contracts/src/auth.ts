@@ -12,10 +12,14 @@ export const PAGE_USER = 'x-tb-as';
 
 /** What a signed-out page may know about this server. */
 export const PublicConfig = z.object({
+  /** The one address this server answers. A page opened under another name has to move there. */
+  origin: z.string(),
   google: z.boolean(),
   /** False when the server has no way to send confirmation mail. */
   email: z.boolean(),
   publicSignup: z.boolean(),
+  /** Nobody has an account yet and the owner named in the settings can create the first one. */
+  setup: z.boolean(),
 });
 export type PublicConfig = z.infer<typeof PublicConfig>;
 

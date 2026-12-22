@@ -35,12 +35,17 @@ export function accountRoutes(app: FastifyInstance, route: Router, { config, poo
   /** One address can only be written to a few times an hour, whoever asks and whether or not it has an account. */
   const takeMail = (email: string) => takeShared(pool, `mail:${fingerprint(email)}`, 6, 3600);
 
-  route.open('GET', '/api/v1/config', { response: PublicConfig }, async () => ({ google: config.google !== null, email: mailEnabled, publicSignup: config.ALLOW_PUBLIC_SIGNUP }));
+  // Once someone has registered this stays false, so the table is not read again.
+  let setup = !config.ALLOW_PUBLIC_SIGNUP && config.OWNER_EMAIL !== undefined;
+  route.open('GET', '/api/v1/config', { response: PublicConfig }, async () => {
+    if (setup) setup = !(await pool.query('SELECT 1 FROM auth."user" LIMIT 1')).rowCount;
+    return { origin: config.APP_ORIGIN, google: config.google !== null, email: mailEnabled, publicSignup: config.ALLOW_PUBLIC_SIGNUP, setup };
+  });
 
   route.user('GET', '/api/v1/me', { response: Me }, async ({ me }) => ({
     user: { id: me.userId, email: me.email, name: me.name, emailVerified: me.emailVerified, mfaEnabled: me.mfaEnabled },
     workspaces: await withUser(pool, me.userId, (db) => listWorkspaces(db, me.userId), { readOnly: true }),
-    canCreateWorkspace: config.ALLOW_PUBLIC_SIGNUP,
+    canCreateWorkspace: config.mayCreateWorkspace(me.email),
   }));
 
   route.open('POST', '/api/v1/auth/sign-in', { body: SignInInput, response: SignInResult }, async ({ request, reply, body }) => {

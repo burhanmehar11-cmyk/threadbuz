@@ -41,6 +41,13 @@
 .invite-links li { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14.5px; }
 .invite-links .btn { flex-shrink: 0; min-height: 36px; font-size: 14px; }
 
+/* What a new installation still needs. */
+.steps { display: grid; gap: 16px; margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.steps li { position: relative; padding-left: 38px; font-size: 14.5px; line-height: 1.5; overflow-wrap: anywhere; counter-increment: step; }
+.steps li::before { content: counter(step); position: absolute; top: -1px; left: 0; display: grid; place-items: center; width: 25px; height: 25px; border-radius: 50%; background: var(--chip); font-size: 13px; font-weight: 650; }
+.steps p { margin-top: 2px; color: var(--sub); }
+.steps + p { margin: 20px 0; color: var(--sub); font-size: 14px; line-height: 1.5; }
+
 @media (max-width: 480px) {
   .account { padding-top: 22px; }
   .account-card { margin-block: 0 auto; padding: 26px 20px 22px; }

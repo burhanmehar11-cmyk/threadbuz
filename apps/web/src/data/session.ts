@@ -38,7 +38,18 @@ export function useMe() {
 }
 export const refreshMe = () => queryClient.invalidateQueries({ queryKey: ['me'] });
 
-export const useConfig = () => useQuery({ queryKey: ['config'], queryFn: ({ signal }) => api.get<PublicConfig>('/config', { signal }), staleTime: Infinity });
+export const useConfig = () =>
+  useQuery({
+    queryKey: ['config'],
+    queryFn: async ({ signal }) => {
+      const config = await api.get<PublicConfig>('/config', { signal });
+      if (config.origin === location.origin) return config;
+      // Sign-in and sockets work at one address only. A host can have more names, so the page moves there.
+      location.replace(config.origin + location.pathname + location.search + location.hash);
+      return new Promise<never>(() => undefined);
+    },
+    staleTime: Infinity,
+  });
 
 /** Everything read for one account is dropped before another one can appear. */
 export function forgetAccountData(): void {

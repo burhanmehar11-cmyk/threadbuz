@@ -27,9 +27,13 @@ export const INVITE_HEADER = 'x-tb-invite';
 export const redact = (text: string) => text.replace(/[^\s@"'<>]+@[^\s@"'<>]+/g, '[email]').replace(/(https?:\/\/[^\s?#]+)[?#]\S*/g, '$1');
 
 export function createStaffAuth({ config, pool, authPool, sealer, log, background }: StaffAuthDeps) {
-  /** While registration is closed, an account needs an open invitation sent to that same address. */
-  const invited = async (tokenDigest: string | null, email: string | undefined): Promise<boolean> => {
-    if (!tokenDigest || !email) return false;
+  /** While registration is closed, an account needs an open invitation sent to that same address, or is the owner's. */
+  const mayRegister = async (tokenDigest: string | null, email: string | undefined): Promise<boolean> => {
+    if (config.ALLOW_PUBLIC_SIGNUP) return true;
+    if (!email) return false;
+    // The owner registers once. Later attempts are answered like anyone else's, so they do not confirm the address.
+    if (config.mayCreateWorkspace(email) && !(await authPool.query('SELECT 1 FROM "user" WHERE email = $1', [email.toLowerCase()])).rowCount) return true;
+    if (!tokenDigest) return false;
     const { rows } = await pool.query<{ email: string; state: string }>('SELECT email, state FROM authz.peek_invite($1)', [Buffer.from(tokenDigest, 'hex')]);
     return rows[0]?.state === 'open' && rows[0].email === email.toLowerCase();
   };
@@ -92,10 +96,12 @@ export function createStaffAuth({ config, pool, authPool, sealer, log, backgroun
     },
     user: {
       validateUserInfo: async ({ user, source }) => {
-        if (config.ALLOW_PUBLIC_SIGNUP || source.method !== 'oauth' || source.action !== 'create-user') return undefined;
+        if (source.method !== 'oauth' || source.action !== 'create-user') return undefined;
+        // Without mail nobody could ever confirm it, and it would block whoever really has that address.
+        if (!user.emailVerified && config.MAIL_DRIVER === 'none') return { error: 'email_not_verified' };
         const context = (await getOAuthState())?.serverContext as { inviteDigest?: unknown } | undefined;
         const tokenDigest = typeof context?.inviteDigest === 'string' ? context.inviteDigest : null;
-        return (await invited(tokenDigest, user.email)) ? undefined : { error: 'invite_required' };
+        return (await mayRegister(tokenDigest, user.email)) ? undefined : { error: 'invite_required' };
       },
     },
     hooks: {
@@ -109,7 +115,7 @@ export function createStaffAuth({ config, pool, authPool, sealer, log, backgroun
           return;
         }
         const email = (ctx.body as { email?: string } | undefined)?.email;
-        if (!config.ALLOW_PUBLIC_SIGNUP && !(await invited(tokenDigest, email))) throw new APIError('FORBIDDEN', { code: 'invite_required', message: 'invite_required' });
+        if (!(await mayRegister(tokenDigest, email))) throw new APIError('FORBIDDEN', { code: 'invite_required', message: 'invite_required' });
       }),
     },
     databaseHooks: {

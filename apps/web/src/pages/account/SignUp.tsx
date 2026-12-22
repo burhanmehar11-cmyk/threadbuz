@@ -25,13 +25,14 @@ export function SignUp() {
 
   if (me.data) return <Navigate to="/" replace />;
   if (config.isPending || (token && invite.isPending)) return <Splash />;
-  if (config.isError) return <Problem error={config.error} onRetry={() => void config.refetch()} />;
+  if (config.isError) return <Problem error={config.error} onRetry={() => config.refetch()} />;
   const open = invite.data?.state === 'open' ? invite.data : null;
+  const allowed = config.data.publicSignup || config.data.setup || open !== null;
 
-  if (!config.data.email || (!config.data.publicSignup && !open)) {
+  if (!config.data.email || !allowed) {
     return (
-      <Frame title="Create an account" heading={config.data.publicSignup || open ? 'Create your account' : 'ThreadBuz is invitation-only'} lead={config.data.publicSignup || open ? undefined : 'Ask your workspace owner for an invitation, then open the link in it.'}>
-        {config.data.google && (config.data.publicSignup || open) ? <GoogleButton /> : null}
+      <Frame title="Create an account" heading={allowed ? 'Create your account' : 'ThreadBuz is invitation-only'} lead={allowed ? undefined : 'Ask your workspace owner for an invitation, then open the link in it.'}>
+        {config.data.google && allowed ? <GoogleButton /> : null}
         <p className="switch">Already have an account? <Link to="/signin">Sign in</Link></p>
       </Frame>
     );
@@ -45,7 +46,7 @@ export function SignUp() {
     );
   }
   return (
-    <Frame title="Create an account" heading="Create your account" lead={open ? (open.kind === 'owner' ? 'You’re invited to set up a workspace.' : <>You’re joining <b>{open.workspaceName}</b>.</>) : undefined}>
+    <Frame title="Create an account" heading="Create your account" lead={open ? (open.kind === 'owner' ? 'You’re invited to set up a workspace.' : <>You’re joining <b>{open.workspaceName}</b>.</>) : config.data.setup ? 'Nobody has an account here yet. Use the address set as OWNER_EMAIL.' : undefined}>
       {config.data.google ? <><GoogleButton /><Or /></> : null}
       <form onSubmit={form.onSubmit(token && open ? { inviteToken: token } : {})} noValidate>
         <Field label="Your name" name="name" autoComplete="name" required maxLength={80} error={form.fields.name} autoFocus={!config.data.google} />

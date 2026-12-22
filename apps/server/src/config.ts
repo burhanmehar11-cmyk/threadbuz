@@ -66,6 +66,8 @@ const Env = z.object({
   BILLING_DRIVER: z.enum(['manual', 'fixture']).default('manual'),
   BILLING_WEBHOOK_SECRET: z.string().optional(),
   ALLOW_PUBLIC_SIGNUP: flag.default(false),
+  /** May register and create workspaces while registration is closed. Everyone else needs an invitation. */
+  OWNER_EMAIL: z.string().trim().toLowerCase().pipe(z.email()).optional(),
   ENABLE_WEB_PUSH: flag.default(false),
   ENABLE_MEDIA_CALLS: flag.default(false),
   REQUIRE_PRIVILEGED_MFA: flag.default(false),
@@ -126,6 +128,8 @@ export function loadConfig(source: Record<string, string | undefined> = process.
     secureCookies: origin.protocol === 'https:',
     host: origin.host,
     google: env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET } : null,
+    /** Who can start a workspace without an invitation. The address must also be confirmed. */
+    mayCreateWorkspace: (email: string) => env.ALLOW_PUBLIC_SIGNUP || (env.OWNER_EMAIL !== undefined && email.toLowerCase() === env.OWNER_EMAIL),
     trustProxy: env.TRUST_PROXY === 'all' ? true : env.TRUST_PROXY ? env.TRUST_PROXY.split(',').map((item) => item.trim()) : false,
   };
 }

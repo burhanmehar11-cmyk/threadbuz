@@ -23,9 +23,16 @@ export interface AppDeps {
   config: Config;
   /** Ordinary application role. Row security applies to every query it runs. */
   pool: pg.Pool;
+  /** For a host that suspends the process between requests. */
+  suspends?: {
+    /** How long an unused database connection may stay open. */
+    idleMs: number;
+    /** Told about work that goes on after the response. */
+    onBackground: (work: Promise<unknown>) => void;
+  };
 }
 
-export async function buildApp({ config, pool }: AppDeps): Promise<FastifyInstance> {
+export async function buildApp({ config, pool, suspends }: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({
     logger: { level: config.LOG_LEVEL, base: null },
     // Raw addresses can contain review locators and invitation tokens. Only route patterns are logged.
@@ -87,9 +94,10 @@ export async function buildApp({ config, pool }: AppDeps): Promise<FastifyInstan
   const background = (task: Promise<unknown>) => {
     const tracked: Promise<unknown> = task.catch((error: Error) => app.log.error({ name: error.name, code: 'code' in error ? error.code : undefined }, 'background work failed')).finally(() => running.delete(tracked));
     running.add(tracked);
+    suspends?.onBackground(tracked);
   };
 
-  const authPool = createPool(config.DATABASE_URL, { max: Math.max(2, Math.ceil(config.DATABASE_POOL_MAX / 4)), searchPath: 'auth', dates: true, applicationName: 'threadbuz-auth' });
+  const authPool = createPool(config.DATABASE_URL, { max: Math.max(2, Math.ceil(config.DATABASE_POOL_MAX / 4)), searchPath: 'auth', dates: true, applicationName: 'threadbuz-auth', ...(suspends ? { idleMs: suspends.idleMs } : {}) });
   const sealer = createSealer(config.OUTBOX_SECRET);
   const limiter = createLimiter();
   const auth = createStaffAuth({ config, pool, authPool, sealer, log: app.log, background });

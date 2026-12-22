@@ -3,7 +3,7 @@ import type { GoogleResult, InvitePeek } from '@threadbuz/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import googleG from '../../assets/google-g.png';
-import { api, isCode, messageOf } from '../../data/api.ts';
+import { api, ApiError, isCode, messageOf } from '../../data/api.ts';
 import { keepInvite, pendingInvite } from '../../lib/pending.ts';
 import { useTitle } from '../../lib/title.ts';
 import { FormError } from '../../ui/Field.tsx';
@@ -42,11 +42,26 @@ export function Splash({ label = 'Loading' }: { label?: string }) {
   );
 }
 
-export function Problem({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+/** What a new installation still needs, in the order to do it. The server says which of these are open. */
+const STEP: Record<string, string> = { database: 'Connect a database', signin: 'Turn on sign-in', owner: 'Say who the owner is', settings: 'Correct a setting' };
+
+export function Problem({ error, onRetry }: { error: unknown; onRetry: () => Promise<unknown> }) {
+  const [busy, setBusy] = useState(false);
   const waiting = isCode(error, 'not_configured');
+  const open = waiting && error instanceof ApiError ? Object.keys(STEP).filter((key) => error.fields[key]) : [];
+  const retry = () => {
+    setBusy(true);
+    void onRetry().finally(() => setBusy(false));
+  };
   return (
     <Frame title={waiting ? 'Almost ready' : 'Can’t connect'} lead={messageOf(error)}>
-      <Button variant="primary" wide onClick={onRetry}>Try again</Button>
+      {open.length ? (
+        <>
+          <ol className="steps">{open.map((key) => <li key={key}><b>{STEP[key]}</b><p>{(error as ApiError).fields[key]}</p></li>)}</ol>
+          <p>Settings are in your Vercel project under Settings, then Environment Variables. A change takes effect with the next deployment.</p>
+        </>
+      ) : null}
+      <Button variant="primary" wide busy={busy} onClick={retry}>{waiting ? 'Check again' : 'Try again'}</Button>
     </Frame>
   );
 }

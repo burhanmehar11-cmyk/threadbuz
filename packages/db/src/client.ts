@@ -45,6 +45,8 @@ export interface PoolOptions {
   applicationName?: string;
   /** Upper bound for one statement. Protects the pool from a runaway query. */
   statementTimeoutMs?: number;
+  /** How long an unused connection stays open. */
+  idleMs?: number;
   /** Return timestamps as Date objects. The default is the ISO string that the API sends. */
   dates?: boolean;
 }
@@ -59,7 +61,7 @@ export function createPool(connectionString: string, options: PoolOptions = {}):
   const pool = new pg.Pool({
     connectionString,
     max: options.max ?? 10,
-    idleTimeoutMillis: 30_000,
+    idleTimeoutMillis: options.idleMs ?? 30_000,
     connectionTimeoutMillis: 10_000,
     application_name: options.applicationName ?? 'threadbuz',
     statement_timeout: options.statementTimeoutMs ?? 15_000,

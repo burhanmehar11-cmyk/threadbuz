@@ -46,7 +46,7 @@ function SignedIn({ children }: { children: (me: Me) => ReactNode }) {
   const me = useMe();
   if (me.data) return children(me.data);
   if (me.isPending) return <Splash />;
-  if (me.isError) return <Problem error={me.error} onRetry={() => void me.refetch()} />;
+  if (me.isError) return <Problem error={me.error} onRetry={() => me.refetch()} />;
   return <ToSignIn />;
 }
 
@@ -61,7 +61,7 @@ function ToSignIn() {
 function Home() {
   const me = useMe();
   if (me.isPending) return <Splash />;
-  if (me.isError) return <Problem error={me.error} onRetry={() => void me.refetch()} />;
+  if (me.isError) return <Problem error={me.error} onRetry={() => me.refetch()} />;
   if (pendingInvite()) return <Navigate to="/join" replace />;
   if (!me.data) return <Navigate to="/signin" replace />;
   const next = nextPath();

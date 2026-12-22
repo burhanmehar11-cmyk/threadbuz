@@ -50,7 +50,7 @@ export const ErrorBody = z.object({
   error: z.object({
     code: ErrorCode,
     message: z.string(),
-    /** Field path to message, for form display. */
+    /** Field path to message, for form display. With `not_configured`, what the owner still has to do. */
     fields: z.record(z.string(), z.string()).optional(),
     retryAfter: z.number().int().positive().optional(),
     requestId: z.string().optional(),

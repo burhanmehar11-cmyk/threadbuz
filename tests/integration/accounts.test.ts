@@ -237,6 +237,35 @@ describe('registration by invitation only', () => {
     expect((await browser.post('/api/v1/workspaces', { name: 'Again', displayName: 'Owner', inviteToken: token })).code).toBe('invite_used');
   });
 
+  it('lets the owner named in the settings go first, and nobody else', async () => {
+    const fresh = await startServer({ ALLOW_PUBLIC_SIGNUP: 'false', OWNER_EMAIL: ' Boss@Example.com ' });
+    try {
+      const setup = async () => (await fresh.browser().get<{ setup: boolean }>('/api/v1/config')).body.setup;
+      const attempt = (email: string) => fresh.browser().post('/api/v1/auth/sign-up', { name: 'Someone', email, password: PASSWORD });
+      expect(await setup()).toBe(true);
+      for (const email of ['stranger@example.com', 'boss@example.com.evil.test', 'boss+1@example.com']) expect((await attempt(email)).code).toBe('invite_required');
+      expect(await setup()).toBe(true);
+
+      expect((await attempt('BOSS@example.com')).status).toBe(200);
+      const boss = fresh.browser();
+      // Knowing the address is not enough. Nothing opens before the mailbox is confirmed.
+      expect((await boss.post('/api/v1/auth/sign-in', { email: 'boss@example.com', password: PASSWORD })).code).toBe('unverified');
+      await boss.post('/api/v1/auth/verify', { token: (await fresh.mailTo('boss@example.com')).token });
+      await boss.signIn('boss@example.com');
+      expect((await boss.get<Me>('/api/v1/me')).body.canCreateWorkspace).toBe(true);
+      expect((await boss.post('/api/v1/workspaces', { name: 'First', displayName: 'Boss' })).status).toBe(201);
+
+      expect(await setup()).toBe(false);
+      // From here on the owner's address is answered like any other.
+      expect((await attempt('boss@example.com')).code).toBe('invite_required');
+      const member = await fresh.person('Member');
+      expect((await member.get<Me>('/api/v1/me')).body.canCreateWorkspace).toBe(false);
+      expect((await member.post('/api/v1/workspaces', { name: 'Mine', displayName: 'M' })).code).toBe('invite_required');
+    } finally {
+      await fresh.close();
+    }
+  });
+
   it('issues that invitation from the operator command, and stores only a digest of it', async () => {
     const { spawnSync } = await import('node:child_process');
     const run = (...args: string[]) => spawnSync(process.execPath, ['apps/server/src/cli/operator.ts', ...args], { env: { ...process.env, ...closed.db.env, MIGRATION_DATABASE_URL: closed.db.urls.migrator, APP_ORIGIN: ORIGIN }, encoding: 'utf8' });
@@ -258,7 +287,7 @@ describe('Google sign-in', () => {
   let closed: TestServer;
   const env = { GOOGLE_CLIENT_ID: CLIENT_ID, GOOGLE_CLIENT_SECRET: 'not-a-real-secret' };
   beforeAll(async () => {
-    [google, closed] = await Promise.all([startServer(env), startServer({ ...env, ALLOW_PUBLIC_SIGNUP: 'false', MAIL_DRIVER: 'none' })]);
+    [google, closed] = await Promise.all([startServer(env), startServer({ ...env, ALLOW_PUBLIC_SIGNUP: 'false', MAIL_DRIVER: 'none', OWNER_EMAIL: 'boss@example.com' })]);
   });
   afterAll(() => Promise.all([google.close(), closed.close()]));
   afterEach(() => vi.unstubAllGlobals());
@@ -297,10 +326,10 @@ describe('Google sign-in', () => {
   };
 
   it('is offered only when both settings are present', async () => {
-    expect((await server.browser().get('/api/v1/config')).body).toEqual({ google: false, email: true, publicSignup: true });
+    expect((await server.browser().get('/api/v1/config')).body).toEqual({ origin: ORIGIN, google: false, email: true, publicSignup: true, setup: false });
     expect((await server.browser().post('/api/v1/auth/google')).status).toBe(404);
-    expect((await google.browser().get('/api/v1/config')).body).toEqual({ google: true, email: true, publicSignup: true });
-    expect((await closed.browser().get('/api/v1/config')).body).toEqual({ google: true, email: false, publicSignup: false });
+    expect((await google.browser().get('/api/v1/config')).body).toMatchObject({ google: true, email: true, publicSignup: true });
+    expect((await closed.browser().get('/api/v1/config')).body).toMatchObject({ google: true, email: false, publicSignup: false });
   });
 
   it('sends people to Google with the registered address, PKCE and only the basic scopes', async () => {
@@ -373,6 +402,18 @@ describe('Google sign-in', () => {
     const welcome = await finish(closed, { email: 'invited@example.com' }, { inviteToken: token });
     expect(welcome.location).toBe('/');
     expect((await welcome.browser.post('/api/v1/workspaces', { name: 'Hosted', displayName: 'Owner', inviteToken: token })).status).toBe(201);
+  });
+
+  it('lets the owner in with Google, but only once Google has confirmed the address', async () => {
+    const unproven = await finish(closed, { sub: 'somebody-else', email: 'boss@example.com', email_verified: false });
+    expect(unproven.location).toMatch(/error=email_not_verified/);
+    const boss = await finish(closed, { sub: 'the-boss', email: 'Boss@Example.com' });
+    expect(boss.location).toBe('/');
+    expect((await boss.browser.get<Me>('/api/v1/me')).body).toMatchObject({ user: { email: 'boss@example.com', emailVerified: true }, canCreateWorkspace: true });
+    // A different Google account that later claims the same address does not get in.
+    const other = await finish(closed, { sub: 'somebody-else', email: 'boss@example.com', email_verified: false });
+    expect(other.location).toMatch(/error=/);
+    expect((await other.browser.get('/api/v1/me')).status).toBe(401);
   });
 
   it('hides everything that needs mail when the server sends none', async () => {

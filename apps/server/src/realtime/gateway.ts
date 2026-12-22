@@ -32,7 +32,8 @@ const SESSION_CHECK_MS = 60_000;
 const PRESENCE_BEAT_MS = 30_000;
 /** Reloading a page is not leaving. */
 const LEAVE_GRACE_MS = 4_000;
-const IDLE_LISTENER_MS = 30_000;
+/** The signal connection closes once nobody is left to tell. */
+const IDLE_LISTENER_MS = 5_000;
 
 /**
  * Sockets carry hints, typing and presence. Every hint is checked against the database at the moment it is

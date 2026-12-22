@@ -24,7 +24,7 @@ const slugify = (name: string) =>
     .replace(/^-+|-+$/g, '') || 'team';
 
 /** Workspace, owner seat, plan and first channels in one transaction. */
-export async function createWorkspace(pool: pg.Pool, userId: string, input: z.output<typeof CreateInput>, publicSignup: boolean): Promise<{ workspaceId: string; roomId: string }> {
+export async function createWorkspace(pool: pg.Pool, userId: string, input: z.output<typeof CreateInput>, withoutInvite: boolean): Promise<{ workspaceId: string; roomId: string }> {
   const workspaceId = uuidv7();
   const generalId = uuidv7();
   const channel = normalizeRoomName(input.channelName ?? '');
@@ -36,7 +36,7 @@ export async function createWorkspace(pool: pg.Pool, userId: string, input: z.ou
       return await withUser(pool, userId, async (db) => {
         await db.exec(sql`
           SELECT authz.create_workspace(${workspaceId}, ${input.name}, ${candidate}, ${input.timezone}, ${input.displayName}, ${generalId}, 'general',
-            ${input.inviteToken ? digest(input.inviteToken) : null}, ${publicSignup})`);
+            ${input.inviteToken ? digest(input.inviteToken) : null}, ${withoutInvite})`);
         if (!channel || channel === 'general') return { workspaceId, roomId: generalId };
         await db.exec(sql`SELECT set_config('app.workspace_id', ${workspaceId}, true)`);
         const roomId = uuidv7();

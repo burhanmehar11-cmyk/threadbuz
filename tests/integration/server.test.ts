@@ -14,7 +14,7 @@ describe('health', () => {
   });
   afterAll(() => db.destroy());
 
-  it('is live but not ready until the schema matches this build', async () => {
+  it('is live but not ready until the schema is at least the one this build expects', async () => {
     const app = await buildApp({ config: loadConfig(envFor(db)), pool: db.pool('app') });
     expect((await app.inject('/healthz')).json()).toEqual({ status: 'ok' });
     const early = await app.inject('/readyz');
@@ -22,6 +22,9 @@ describe('health', () => {
     await migrate(db.urls.migrator, { to: 1 });
     expect((await app.inject('/readyz')).statusCode).toBe(503);
     await migrate(db.urls.migrator);
+    expect((await app.inject('/readyz')).json()).toEqual({ status: 'ready' });
+    // The next release adds to the database before it replaces this one. That must not take this one down.
+    await db.pool('migrator', 1).query(`INSERT INTO schema_migrations (version, name, checksum) VALUES (9999, 'next_release', 'x')`);
     expect((await app.inject('/readyz')).json()).toEqual({ status: 'ready' });
     await app.close();
   });

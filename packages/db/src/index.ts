@@ -4,3 +4,4 @@ export * from './client.ts';
 export * from './tenant.ts';
 export * from './migrate.ts';
 export * from './bootstrap.ts';
+export * from './managed.ts';

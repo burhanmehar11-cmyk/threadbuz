@@ -18,6 +18,8 @@ const GOOGLE_ERRORS: Record<string, string> = {
   email_not_verified: 'Google hasn’t confirmed that email address yet. Confirm it with Google, then try again.',
 };
 
+const NOT_THE_OWNER = 'That isn’t the owner’s address. Continue with the one set as OWNER_EMAIL in this site’s settings.';
+
 export function SignIn() {
   const me = useMe();
   const config = useConfig();
@@ -25,10 +27,7 @@ export function SignIn() {
   const invite = useInvite(pendingInvite());
   const [params] = useSearchParams();
   // Kept for this visit and removed from the address, so a reload does not repeat an old message.
-  const [googleError] = useState(() => {
-    const code = params.get('error');
-    return code ? (GOOGLE_ERRORS[code] ?? 'Signing in with Google didn’t finish. Try again.') : null;
-  });
+  const [failed] = useState(() => params.get('error'));
   const [email, setEmail] = useState(rememberedEmail);
   const form = useForm(SignInInput, async (value) => {
     await api.post<SignInResult>('/auth/sign-in', value);
@@ -39,16 +38,17 @@ export function SignIn() {
 
   if (me.data) return <Navigate to="/" replace />;
   if (config.isPending || (me.isPending && !me.isError)) return <Splash />;
-  if (config.isError) return <Problem error={config.error} onRetry={() => void config.refetch()} />;
-  const { google, email: withEmail, publicSignup } = config.data;
+  if (config.isError) return <Problem error={config.error} onRetry={() => config.refetch()} />;
+  const { google, email: withEmail, publicSignup, setup } = config.data;
   const open = invite.data?.state === 'open' ? invite.data : null;
-  const canSignUp = withEmail && (publicSignup || open !== null);
+  const canSignUp = withEmail && (publicSignup || setup || open !== null);
+  const googleError = !failed ? null : failed === 'invite_required' && setup ? NOT_THE_OWNER : (GOOGLE_ERRORS[failed] ?? 'Signing in with Google didn’t finish. Try again.');
 
   return (
     <Frame
       title="Sign in"
       heading="Sign in to ThreadBuz"
-      lead={open ? <>Use <b>{open.email}</b> to {open.kind === 'owner' ? 'set up your workspace' : <>join <b>{open.workspaceName}</b></>}.</> : undefined}
+      lead={open ? <>Use <b>{open.email}</b> to {open.kind === 'owner' ? 'set up your workspace' : <>join <b>{open.workspaceName}</b></>}.</> : setup ? 'Nobody has signed in here yet. The owner goes first and creates the workspace.' : undefined}
     >
       <FormError>{googleError && !form.busy && !form.failure ? googleError : null}</FormError>
       {google ? <GoogleButton /> : null}
@@ -66,7 +66,7 @@ export function SignIn() {
         </form>
       ) : null}
       {canSignUp ? <p className="switch">New to ThreadBuz? <Link to="/signup">Create an account</Link></p> : null}
-      {!publicSignup && !open ? <p className="switch sub">New here? Ask your workspace owner for an invitation.</p> : null}
+      {!publicSignup && !setup && !open ? <p className="switch sub">New here? Ask your workspace owner for an invitation.</p> : null}
     </Frame>
   );
 }

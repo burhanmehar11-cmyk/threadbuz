@@ -52,7 +52,7 @@ function Opened({ me, workspaceId }: { me: Me; workspaceId: string }) {
 
   if (state.status === 'gone') return <NoAccess />;
   if (state.boot) return <Inside me={me} store={store} state={state} boot={state.boot} />;
-  if (state.status === 'error') return <Problem error={state.error} onRetry={() => void store.refresh()} />;
+  if (state.status === 'error') return <Problem error={state.error} onRetry={() => store.refresh()} />;
   return <Splash label="Opening the workspace" />;
 }
 

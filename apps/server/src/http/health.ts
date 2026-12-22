@@ -6,7 +6,7 @@ export type Readiness = { ready: true } | { ready: false; reason: 'database_unre
 
 const expected = expectedVersion();
 
-/** The process may serve traffic: database reachable, schema current, and a role that row security applies to. */
+/** The process may serve traffic: database reachable, schema at least as new as this build, and a role that row security applies to. */
 export async function checkReadiness(pool: pg.Pool): Promise<Readiness> {
   try {
     const { rows } = await pool.query<{ unsafe: boolean }>(
@@ -15,7 +15,8 @@ export async function checkReadiness(pool: pg.Pool): Promise<Readiness> {
        FROM pg_roles r WHERE rolname = current_user`,
     );
     if (rows[0]?.unsafe !== false) return { ready: false, reason: 'unsafe_role' };
-    if ((await schemaVersion(pool)) !== expected) return { ready: false, reason: 'schema_mismatch' };
+    // During a release the database is a step ahead of the version it replaces. Every change to it is additive.
+    if (((await schemaVersion(pool)) ?? 0) < expected) return { ready: false, reason: 'schema_mismatch' };
     return { ready: true };
   } catch {
     return { ready: false, reason: 'database_unreachable' };
