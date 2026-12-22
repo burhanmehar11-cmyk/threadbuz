@@ -9,6 +9,7 @@ import type { Sessions } from '../auth/session.ts';
 import type { Config } from '../config.ts';
 import { createLimiter } from '../lib/limits.ts';
 import { CHANNELS, createListener } from './listener.ts';
+import { PresenceRows } from './presence.ts';
 
 interface SocketData {
   userId: string;
@@ -32,8 +33,6 @@ export interface GatewayDeps {
 const SOCKETS_PER_USER = 40;
 const SESSION_CHECK_MS = 60_000;
 const PRESENCE_BEAT_MS = 30_000;
-/** Reloading a page is not leaving. */
-const LEAVE_GRACE_MS = 4_000;
 /** The signal connection closes once nobody is left to tell. */
 const IDLE_LISTENER_MS = 5_000;
 
@@ -191,30 +190,22 @@ export function createGateway({ server, config, pool, sessions, log, restMs }: G
       if (!again) return;
       log.warn('database signals are back, asking clients to catch up');
       void checkSessions();
+      // A database that crashed starts without anybody present.
+      present.renew();
       for (const [workspaceId, sockets] of byWorkspace) for (const socket of sockets) socket.emit('workspace.changed', { workspaceId, what: 'resync' });
     },
     onLost: (reason) => log.warn({ reason }, 'lost the connection that carries database signals'),
   });
 
-  /* Presence: one row per person, workspace and instance, written only when it changes here. */
-  const published = new Map<string, boolean>();
-  const leaving = new Map<string, NodeJS.Timeout>();
+  const present = new PresenceRows({
+    set: (workspaceId, userId, active) => pool.query('SELECT authz.set_presence($1, $2, $3, $4)', [workspaceId, userId, instance, active]),
+    extend: () => pool.query('SELECT authz.extend_presence($1)', [instance]),
+    clear: () => pool.query('SELECT authz.clear_presence($1)', [instance]),
+  });
+  /** Present with any tab, active with the most active one. */
   const publish = (workspaceId: string, userId: string) => {
-    const key = `${workspaceId}/${userId}`;
-    clearTimeout(leaving.get(key));
-    leaving.delete(key);
-    const here = [...(byUser.get(userId) ?? [])].filter((socket) => socket.data.workspaceId === workspaceId);
-    const write = (active: boolean | null) => {
-      if (active === null) published.delete(key);
-      else published.set(key, active);
-      pool.query('SELECT authz.set_presence($1, $2, $3, $4)', [workspaceId, userId, instance, active]).catch(() => published.delete(key));
-    };
-    if (!here.length) {
-      if (published.has(key)) leaving.set(key, setTimeout(() => (leaving.delete(key), write(null)), LEAVE_GRACE_MS));
-      return;
-    }
-    const active = here.some((socket) => socket.data.active);
-    if (published.get(key) !== active) write(active);
+    const tabs = [...(byUser.get(userId) ?? [])].filter((socket) => socket.data.workspaceId === workspaceId);
+    present.update(workspaceId, userId, tabs.length ? tabs.some((socket) => socket.data.active) : null);
   };
   const unwatch = (socket: Client) => {
     const { workspaceId, userId } = socket.data;
@@ -236,12 +227,7 @@ export function createGateway({ server, config, pool, sessions, log, restMs }: G
       // The database is away. Nothing can be sent without it either, and the next check runs in a minute.
     }
   }
-  const timers = [
-    setInterval(() => void checkSessions(), SESSION_CHECK_MS),
-    setInterval(() => {
-      if (published.size) pool.query('SELECT authz.extend_presence($1)', [instance]).catch(() => undefined);
-    }, PRESENCE_BEAT_MS),
-  ];
+  const timers = [setInterval(() => void checkSessions(), SESSION_CHECK_MS), setInterval(() => void present.beat().catch(() => undefined), PRESENCE_BEAT_MS)];
   for (const timer of timers) timer.unref();
 
   let idle: NodeJS.Timeout | undefined;
@@ -352,12 +338,9 @@ export function createGateway({ server, config, pool, sessions, log, restMs }: G
     stats: () => ({ sockets: io.sockets.sockets.size, people: byUser.size, signals: listener.connected }),
     async close(): Promise<void> {
       for (const timer of timers) clearInterval(timer);
-      clearTimeout(idle);
-      for (const timer of leaving.values()) clearTimeout(timer);
       io.disconnectSockets(true);
       io.engine.close();
-      if (published.size || leaving.size) await pool.query('SELECT authz.clear_presence($1)', [instance]).catch(() => undefined);
-      for (const timer of leaving.values()) clearTimeout(timer);
+      await present.close().catch(() => undefined);
       clearTimeout(idle);
       await listener.stop();
     },

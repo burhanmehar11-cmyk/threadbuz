@@ -83,7 +83,8 @@ export class WorkspaceStore extends Store<WorkspaceState> {
         this.#showConnection();
       },
       ready: ({ rooms, presence, restMs }, again) => {
-        this.#rest.after = restMs;
+        // A server from before this setting, as after a rollback, doesn't send it.
+        this.#rest.after = restMs ?? null;
         this.#unreachable = false;
         this.#showConnection();
         this.set({ online: new Set(presence.online), away: new Set(presence.away) });
