@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { APP_PAGES, isAppPath, RouteKey } from '@threadbuz/contracts';
 import { resolveActions, sourceGroup } from '../../src/marketing/actions.ts';
@@ -110,12 +111,14 @@ describe('what a release leaves out', () => {
     expect((['export', 'privacy', 'terms'] as const).map((key) => holdback(key, later))).toEqual([null, null, null]);
     expect(navigation(later).find((item) => 'items' in item && item.id === 'resources')).toMatchObject({ items: expect.arrayContaining([expect.objectContaining({ label: 'Export help' })]) as unknown });
   });
-  it('lists pages for search engines only after a launch, and never tools or live states', () => {
+  it('lists pages for search engines only where the owner wants it, and never tools or live states', () => {
     for (const env of [{}, HOSTED, { ...HOSTED, SITE_MODE: 'pilot' }]) expect(PAGE_KEYS.filter((key) => isIndexable(key, settingsOf(env)))).toEqual([]);
     const restore = publishArticles('2026-12-20');
     try {
       expect(PAGE_KEYS.filter((key) => !isIndexable(key, settingsOf(LAUNCH)))).toEqual(['demo', 'export', 'privacy', 'terms', 'status']);
       expect(isIndexable('pricing', settingsOf({ ...LAUNCH, PRICING_CONFIRMED: 'false' }))).toBe(false);
+      // Before the launch, the owner can already let people find what is finished.
+      expect(PAGE_KEYS.filter((key) => !isIndexable(key, settingsOf({ SITE_MODE: 'pilot', PUBLIC_SITE_ORIGIN: 'https://www.example.com', MARKETING_INDEXABLE: 'true' })))).toEqual(['demo', 'pricing', 'export', 'contact', 'privacy', 'terms', 'status']);
     } finally {
       restore();
     }
@@ -124,8 +127,16 @@ describe('what a release leaves out', () => {
 
 describe('articles', () => {
   const source = (top: string, body = 'Text.') => `---\nslug: a\ntitle: A\ndescription: B.\n${top}\nrelated: blog\nnext: Go -> demo\n---\n${body}\n`;
-  it('are drafts without a date until their release', () => {
-    for (const article of Object.values(ARTICLES)) expect(article).toMatchObject({ state: 'draft', published: null, updated: null, byline: null });
+  it('name nobody who has not agreed, and no day that is still to come', () => {
+    const folder = new URL('../../src/marketing/content/articles/', import.meta.url);
+    const today = new Date().toISOString().slice(0, 10);
+    const files = readdirSync(folder);
+    expect(files).toHaveLength(Object.keys(ARTICLES).length);
+    for (const file of files) {
+      const { byline, published, updated } = parseArticle(readFileSync(new URL(file, folder), 'utf8'), file);
+      expect(byline, file).toBeNull();
+      for (const day of [published, updated]) if (day) expect(day <= today, `${file}: ${day}`).toBe(true);
+    }
   });
   it('appear on their day, not before', () => {
     const article = parseArticle(source('state: published\npublished: 2027-01-15'), 'a.md');

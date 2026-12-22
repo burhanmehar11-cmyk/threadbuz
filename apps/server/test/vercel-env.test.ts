@@ -85,14 +85,16 @@ describe('settings on Vercel', () => {
 
 describe('the public pages of a deployment', () => {
   it('offer signing in once it works, and only then', () => {
-    expect(siteOn(ready)).toEqual({ APP_ORIGIN: 'https://threadbuz.vercel.app', PUBLIC_SITE_ORIGIN: undefined, SITE_MODE: 'pilot', MARKETING_INDEXABLE: undefined });
+    expect(siteOn(ready)).toMatchObject({ APP_ORIGIN: 'https://threadbuz.vercel.app', SITE_MODE: 'pilot' });
     for (const missing of ['DATABASE_URL', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET']) expect(siteOn({ ...ready, SITE_MODE: 'public', [missing]: '' }), missing).toMatchObject({ SITE_MODE: 'preview' });
     expect(siteOn({ ...ready, SITE_MODE: 'public' })).toMatchObject({ SITE_MODE: 'public' });
   });
-  it('are for search engines in production alone, and only when the owner says so', () => {
-    const wanted = { ...ready, SITE_MODE: 'public', PUBLIC_SITE_ORIGIN: 'https://www.example.com', MARKETING_INDEXABLE: 'true' };
-    expect(siteOn(wanted)).toMatchObject({ MARKETING_INDEXABLE: 'true', PUBLIC_SITE_ORIGIN: 'https://www.example.com' });
-    expect(siteOn({ ...wanted, VERCEL_ENV: 'preview' })).toMatchObject({ MARKETING_INDEXABLE: 'false', APP_ORIGIN: 'https://threadbuz-git-main.vercel.app' });
-    expect(siteOn({ ...wanted, DATABASE_URL: '' })).toMatchObject({ MARKETING_INDEXABLE: 'false' });
+  it('are for search engines in production alone, under the address people use, unless the owner says no', () => {
+    expect(siteOn(ready)).toMatchObject({ MARKETING_INDEXABLE: 'true', PUBLIC_SITE_ORIGIN: 'https://threadbuz.vercel.app' });
+    expect(siteOn({ ...ready, APP_ORIGIN: 'https://chat.example.com' })).toMatchObject({ PUBLIC_SITE_ORIGIN: 'https://chat.example.com' });
+    expect(siteOn({ ...ready, PUBLIC_SITE_ORIGIN: 'https://www.example.com' })).toMatchObject({ MARKETING_INDEXABLE: 'true', PUBLIC_SITE_ORIGIN: 'https://www.example.com' });
+    expect(siteOn({ ...ready, MARKETING_INDEXABLE: 'false' })).toMatchObject({ MARKETING_INDEXABLE: 'false' });
+    expect(siteOn({ ...ready, VERCEL_ENV: 'preview', MARKETING_INDEXABLE: 'true' })).toMatchObject({ MARKETING_INDEXABLE: 'false', PUBLIC_SITE_ORIGIN: undefined, APP_ORIGIN: 'https://threadbuz-git-main.vercel.app' });
+    expect(siteOn({ ...ready, DATABASE_URL: '' })).toMatchObject({ MARKETING_INDEXABLE: 'false' });
   });
 });

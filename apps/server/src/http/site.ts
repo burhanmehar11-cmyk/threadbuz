@@ -50,8 +50,8 @@ export const DOCUMENT = {
   public: { 'cache-control': 'public, max-age=0, must-revalidate', 'referrer-policy': 'same-origin' },
   /**
    * The application. Its addresses and what it shows are private, so no copy is kept, no search engine lists it, and a
-   * window that opened it loses its handle on it. Public pages do without the last one: it makes a browser move the page
-   * to a new process when somebody arrives from another site, which takes time and in WebKit now and then never ends.
+   * window that opened it loses its handle on it. Public pages do without the last one. They have nothing to protect, and
+   * it makes the browser start a new process for everybody who arrives from another site.
    */
   app: { 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'cross-origin-opener-policy': 'same-origin' },
   unlisted: { 'x-robots-tag': 'noindex' },

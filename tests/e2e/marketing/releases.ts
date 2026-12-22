@@ -14,6 +14,6 @@ const ALWAYS = [
 const BLOG = ['/blog', '/blog/request-client-approval', '/blog/name-creative-versions', '/blog/organize-client-channels'];
 export const PAGES: Record<Release, string[]> = {
   local: [...ALWAYS, '/resources/export', ...BLOG, '/contact', '/privacy', '/terms', '/status', '/dev/events'],
-  pilot: [...ALWAYS, '/status'],
+  pilot: [...ALWAYS, ...BLOG, '/status'],
   launch: [...ALWAYS, ...BLOG, '/contact', '/status'],
 };

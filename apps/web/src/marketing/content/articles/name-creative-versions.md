@@ -2,8 +2,8 @@
 slug: name-creative-versions
 title: A simple way to name creative versions
 description: Match creative files and captions with short version names so the publishing team can find the approved draft.
-state: draft
-published:
+state: published
+published: 2026-12-22
 updated:
 byline:
 related: client_approvals, request_client_approval

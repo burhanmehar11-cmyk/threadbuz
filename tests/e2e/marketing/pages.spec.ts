@@ -10,13 +10,13 @@ import { allReady, barriers, collisions, complaints, overflow, visit } from './s
 const SIZES = [[320, 640], [360, 740], [390, 844], [640, 400], [768, 1024], [1024, 768], [1440, 900]] as const;
 
 test.describe('the files of', () => {
-  for (const [release, listed] of [['local', 0], ['pilot', 0], ['launch', 19]] as const) {
+  for (const [release, listed] of [['local', 0], ['pilot', 17], ['launch', 19]] as const) {
     test(`the ${release} release`, () => {
       const dir = filesOf(release);
       const site = SiteManifest.parse(JSON.parse(readFileSync(path.join(dir, 'site.json'), 'utf8')));
       expect(Object.keys(site.pages).sort()).toEqual([...PAGES[release]].sort());
-      // In the simulated launch the articles are published, so nothing counts as a draft.
-      const report = release === 'launch' ? checkSite(dir, []) : checkSite(dir);
+      // In the two hosted releases every article is published, so nothing counts as a draft.
+      const report = release === 'local' ? checkSite(dir) : checkSite(dir, []);
       expect(report.problems).toEqual([]);
       expect(report.indexed).toBe(listed);
     });
@@ -24,6 +24,8 @@ test.describe('the files of', () => {
 });
 
 test.describe('page', () => {
+  // Each page in its final state. How it gets there is tested in motion.spec.ts.
+  test.use({ contextOptions: { reducedMotion: 'reduce' } });
   for (const path of PAGES.local) {
     test(`${path} works on a direct visit, at every width and for assistive technology`, async ({ page }) => {
       const problems = complaints(page);

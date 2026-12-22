@@ -5,6 +5,7 @@ import { hydrateRoot } from 'react-dom/client';
 import type { RouteKey } from '@threadbuz/contracts';
 import { track, trackClicks } from './analytics/track.ts';
 import { ISLANDS, type Loader } from './islands.ts';
+import { followPointer, startScenes } from './motion.ts';
 import { checkSession } from './session.ts';
 
 /** True only in a build for this machine with MARKETING_ANALYTICS=test. Every other build drops what depends on it. */
@@ -54,5 +55,7 @@ window.addEventListener('pageshow', (event) => {
   if (event.persisted) countView();
 });
 trackClicks(route);
+startScenes();
+followPointer();
 startIslands();
 if (page.signin === 'true') void checkSession();

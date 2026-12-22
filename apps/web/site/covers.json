@@ -1,13 +1,47 @@
 {
-  "artwork": "c58647f1f253636c0ef8c982ee7916dfd73f12963ff15530b8f0a42cf7262edc",
-  "texts": {
-    "home": "Your team’s conversations and approvals, together.",
-    "demo": "Try a client review.",
-    "pricing": "Choose a workspace for your team.",
-    "features": "Team chat from brief to approval.",
-    "compare": "Which tool fits your team?",
-    "resources": "Tools for the next client handoff.",
-    "blog": "Field notes for agency teams.",
-    "company": "Team chat. Clear decisions."
+  "files": {
+    "sola": "c58647f1f253636c0ef8c982ee7916dfd73f12963ff15530b8f0a42cf7262edc",
+    "halden": "8ae7f68681a97d364f2aa7bcfa67c108ccff3bfa36444fe2dae4a8a2c55a5653",
+    "tidewater": "b40984dd831b1fa9bffd544ea4819aa5d373975558e32bf80330bd89cb03fe03",
+    "mono": "c29282810a6d5ee18a11875cbbce4c5e2e86651080c175fafd960dc947c56018",
+    "maya": "466c08373ccbe9e5526e7c315a19b5d789689fc12a1f3564918072dd8159b9b4",
+    "ayaan": "20ad1e5970a97010012d4dd9ce6d6e8a666d518ac55e67d181ea812e91dff1c7",
+    "zoe": "1782156ff60c578a735dc7033a9f699719f7f72713f6f561688bb1a5224191dd",
+    "portrait": "e7015550de0b08f4d7166dcbe9cfa1e2039593a68bd9bc563e8714eee55beed3",
+    "mark": "997314fbe1a6c45dca7733491cda2b5f81662d7142310196291135068c496fc1"
+  },
+  "covers": {
+    "home": {
+      "text": "Your team’s conversations and approvals, together.",
+      "art": "sola"
+    },
+    "demo": {
+      "text": "Try a client review.",
+      "art": "sola"
+    },
+    "pricing": {
+      "text": "Choose a workspace for your team.",
+      "art": "halden"
+    },
+    "features": {
+      "text": "Team chat from brief to approval.",
+      "art": "sola"
+    },
+    "compare": {
+      "text": "Which tool fits your team?",
+      "art": "mono"
+    },
+    "resources": {
+      "text": "Tools for the next client handoff.",
+      "art": "tidewater"
+    },
+    "blog": {
+      "text": "Field notes for agency teams.",
+      "art": "halden"
+    },
+    "company": {
+      "text": "Team chat. Clear decisions.",
+      "art": "mono"
+    }
   }
 }

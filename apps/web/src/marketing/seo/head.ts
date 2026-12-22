@@ -1,4 +1,5 @@
 import { ARTICLES, isPublished, type Article, type ArticleKey } from '../content/articles.ts';
+import { faq } from '../content/faq.ts';
 import { trail } from '../page.tsx';
 import { isIndexable, PAGES, type PageKey } from '../routes.ts';
 import type { SiteSettings } from '../settings.ts';
@@ -24,7 +25,12 @@ const publishedArticle = (key: PageKey, settings: SiteSettings): Article | null 
 export function structuredData(key: PageKey, settings: SiteSettings): object[] {
   const at = (path: string) => settings.origin + path;
   const data: object[] = [];
-  if (key === 'home') data.push({ '@context': 'https://schema.org', '@type': 'WebSite', name: 'ThreadBuz', url: at('/') });
+  if (key === 'home') {
+    data.push(
+      { '@context': 'https://schema.org', '@type': 'WebSite', name: 'ThreadBuz', url: at('/') },
+      { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq(settings).map(([name, text]) => ({ '@type': 'Question', name, acceptedAnswer: { '@type': 'Answer', text } })) },
+    );
+  }
   const steps = trail(key);
   if (steps.length) {
     data.push({

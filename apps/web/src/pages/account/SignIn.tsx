@@ -37,7 +37,7 @@ export function SignIn() {
   });
 
   if (me.data) return <Navigate to={OPEN_PATH} replace />;
-  if (config.isPending || (me.isPending && !me.isError)) return <Splash />;
+  if (config.isPending || (me.isPending && !me.isError)) return <Splash account />;
   if (config.isError) return <Problem error={config.error} onRetry={() => config.refetch()} />;
   const { google, email: withEmail, publicSignup, setup } = config.data;
   const open = invite.data?.state === 'open' ? invite.data : null;
@@ -48,7 +48,8 @@ export function SignIn() {
     <Frame
       title="Sign in"
       heading="Sign in to ThreadBuz"
-      lead={open ? <>Use <b>{open.email}</b> to {open.kind === 'owner' ? 'set up your workspace' : <>join <b>{open.workspaceName}</b></>}.</> : setup ? 'Nobody has signed in here yet. The owner goes first and creates the workspace.' : undefined}
+      lead={open ? <>Use <b>{open.email}</b> to {open.kind === 'owner' ? 'set up your workspace' : <>join <b>{open.workspaceName}</b></>}.</> : setup ? 'Nobody has signed in here yet. The owner goes first and creates the workspace.' : 'Pick up the conversation where you left it.'}
+      corner={<><span>Just looking?</span> <a href="/demo">Try the demo</a></>}
     >
       <FormError>{googleError && !form.busy && !form.failure ? googleError : null}</FormError>
       {google ? <GoogleButton /> : null}

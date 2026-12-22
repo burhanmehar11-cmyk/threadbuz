@@ -11,6 +11,7 @@
     "covers": "node site/covers.ts"
   },
   "dependencies": {
+    "@fontsource-variable/figtree": "catalog:",
     "@tanstack/react-query": "catalog:",
     "@threadbuz/contracts": "workspace:*",
     "lucide-react": "catalog:",

@@ -10,9 +10,13 @@ export const LAUNCH = {
   SITE_MODE: 'public', ALLOW_PUBLIC_SIGNUP: 'true', PUBLIC_SITE_ORIGIN: 'https://www.example.com', MARKETING_INDEXABLE: 'true',
   PLAN_PRICES: 'studio=11,agency=22', PRICING_CONFIRMED: 'true', SUPPORT_CONTACT: 'help@example.com',
 };
+/** The tests decide about the articles themselves, so that publishing or changing a real one never breaks them. */
+const withdraw = () => {
+  for (const article of Object.values(ARTICLES)) Object.assign(article, { state: 'draft', published: null, updated: null });
+};
+withdraw();
 /** Publishes all articles on one day until the returned function is called. */
 export function publishArticles(day: string): () => void {
-  const before = structuredClone(ARTICLES);
   for (const article of Object.values(ARTICLES)) Object.assign(article, { state: 'published', published: day });
-  return () => Object.assign(ARTICLES, before);
+  return withdraw;
 }

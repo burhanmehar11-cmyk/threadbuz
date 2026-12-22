@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
-import logoDark from '../../../../brand/ThreadBuz-dark.svg';
 import type { Offer } from './actions.ts';
 import { Header } from './components/Header.tsx';
+import { Logo } from './components/Logo.tsx';
 import { Island } from './island.tsx';
 import { footerColumns, holdback, isBuilt, navigation, PAGES, type PageKey } from './routes.ts';
 import type { SiteSettings } from './settings.ts';
@@ -23,8 +23,9 @@ export function Layout({ settings, offer, here, page, children }: { settings: Si
       <footer className="site-foot">
         <div className="wrap">
           <div className="foot-brand">
-            <a href="/" aria-label="ThreadBuz home"><img src={logoDark} width={145} height={33} alt="" loading="lazy" /></a>
+            <a className="logo" href="/" aria-label="ThreadBuz home"><Logo /></a>
             <p>Team chat. Clear decisions.</p>
+            <p className="foot-about">Channels, threads and direct messages for agencies and studios, in the browser of any computer or phone.</p>
           </div>
           <nav className="foot-links" aria-label="Footer">
             {footerColumns(settings).map((column) => (

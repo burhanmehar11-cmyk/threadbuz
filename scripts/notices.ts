@@ -9,8 +9,8 @@ import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } fr
 import path from 'node:path';
 import { ROOT } from './env.ts';
 
-// LGPL covers only the libvips binary that sharp loads as a separate shared library.
-const REVIEWED = new Set(['MIT', 'MIT-0', 'ISC', 'BSD-2-Clause', 'BSD-3-Clause', '0BSD', 'Apache-2.0', 'BlueOak-1.0.0', 'MPL-2.0', 'CC0-1.0', 'Unlicense', 'LGPL-3.0-or-later']);
+// LGPL covers only the libvips binary that sharp loads as a separate shared library. OFL covers the typeface, which keeps its name.
+const REVIEWED = new Set(['MIT', 'MIT-0', 'ISC', 'BSD-2-Clause', 'BSD-3-Clause', '0BSD', 'Apache-2.0', 'BlueOak-1.0.0', 'MPL-2.0', 'CC0-1.0', 'Unlicense', 'OFL-1.1', 'LGPL-3.0-or-later']);
 
 interface Manifest {
   name: string;

@@ -89,15 +89,24 @@ describe('what search engines read', () => {
     restore = publishArticles('2026-12-20');
     const settings = settingsOf(LAUNCH);
     const kinds = (key: PageKey) => data(page(key, settings)).map((item) => item['@type']);
-    expect(kinds('home')).toEqual(['WebSite']);
+    expect(kinds('home')).toEqual(['WebSite', 'FAQPage']);
     expect(kinds('pricing')).toEqual([]);
     expect(kinds('threads')).toEqual(['BreadcrumbList']);
     expect(kinds('request_client_approval')).toEqual(['BreadcrumbList', 'BlogPosting']);
     const article = data(page('request_client_approval', settings))[1]!;
-    expect(article).toMatchObject({ datePublished: '2026-12-20', mainEntityOfPage: 'https://www.example.com/blog/request-client-approval', image: 'https://www.example.com/social/blog.png' });
+    expect(article).toMatchObject({ datePublished: '2026-12-20', mainEntityOfPage: 'https://www.example.com/blog/request-client-approval', image: 'https://www.example.com/social/blog.jpg' });
     // Nobody agreed to be named, and nothing was changed since.
     expect(Object.keys(article)).not.toEqual(expect.arrayContaining(['author']));
     expect(Object.keys(article)).not.toEqual(expect.arrayContaining(['dateModified']));
+  });
+  it('repeats the visible questions and answers word for word', () => {
+    for (const env of [HOSTED, LAUNCH]) {
+      const html = page('home', settingsOf(env));
+      const shown = [...html.matchAll(/<details[^>]*><summary>([\s\S]*?)<\/summary><p>([\s\S]*?)<\/p><\/details>/g)].map(([, question, answer]) => [question, answer]);
+      const told = (data(html)[1] as { mainEntity: { name: string; acceptedAnswer: { text: string } }[] }).mainEntity.map((item) => [escape(item.name), escape(item.acceptedAnswer.text)]);
+      expect(shown.length).toBeGreaterThan(10);
+      expect(told).toEqual(shown);
+    }
   });
   it('gives the same steps as the visible path', () => {
     const html = page('slack', settingsOf());

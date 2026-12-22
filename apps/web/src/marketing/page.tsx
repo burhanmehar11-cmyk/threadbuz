@@ -2,6 +2,7 @@ import type { Placement } from '@threadbuz/contracts';
 import type { ReactNode } from 'react';
 import { ArrowRight, Icon } from '../ui/Icon.tsx';
 import type { Offer } from './actions.ts';
+import studio from './art/studio.webp?no-inline';
 import { Actions } from './components/Actions.tsx';
 import { Island } from './island.tsx';
 import { PAGES, type PageKey } from './routes.ts';
@@ -52,6 +53,7 @@ export const PageHead = ({ ctx, title, lead, children }: { ctx: Ctx; title: stri
 export const Closing = ({ ctx, title, text }: { ctx: Ctx; title: string; text: string }) => (
   <section className="closing">
     <div className="wrap">
+      <img src={studio} width={1020} height={716} alt="" loading="lazy" decoding="async" />
       <h2>{title}</h2>
       <p>{text}</p>
       <ActionBar ctx={ctx} placement="example" single plum />

@@ -1,16 +1,13 @@
 import { Hash } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Icon, LockKeyhole } from '../../ui/Icon.tsx';
-import { ART, CHANNEL, PEOPLE, WORKSPACE, type Note, type PersonKey } from '../demo/sample.ts';
+import { ART, CHANNEL, PEOPLE, WORKSPACE, type FaceKey, type Note } from '../demo/sample.ts';
 
 export const DISCLOSURE = 'Interactive preview · Sample data only.';
 /** Says what an example is, next to the example. */
 export const Disclosure = ({ children }: { children?: ReactNode }) => <p className="disclosure">{DISCLOSURE}{children}</p>;
 
-export function Avatar({ who }: { who: PersonKey }) {
-  const { initials, tint } = PEOPLE[who];
-  return <span className={`face t${tint}`} aria-hidden="true">{initials}</span>;
-}
+export const Avatar = ({ who }: { who: FaceKey }) => <img className="face" src={PEOPLE[who].face} width={36} height={36} alt="" decoding="async" />;
 
 export function Message({ note, children }: { note: Note; children?: ReactNode }) {
   return (

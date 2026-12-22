@@ -31,7 +31,7 @@ export function Start({ me }: { me: Me }) {
     await navigate(`/w/${result.workspaceId}/c/${result.roomId}`, { replace: true });
   };
 
-  if (token && invite.isPending) return <Splash />;
+  if (token && invite.isPending) return <Splash account />;
   if (created) return <InviteStep me={me} created={created} onDone={() => void open(created)} />;
   if (!me.canCreateWorkspace && !owner) {
     return (

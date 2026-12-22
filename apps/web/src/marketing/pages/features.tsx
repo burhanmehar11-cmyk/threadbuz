@@ -5,6 +5,7 @@ import { ChannelsExample } from '../components/ChannelsExample.tsx';
 import { SearchExample } from '../components/SearchExample.tsx';
 import { ThreadExample } from '../components/ThreadExample.tsx';
 import { Versions } from '../components/Versions.tsx';
+import type { Released } from '../content/released.ts';
 import { Island } from '../island.tsx';
 import { ActionBar, Onward, PageHead, type Ctx } from '../page.tsx';
 import { FEATURES, isBuilt, PAGES, type PageKey } from '../routes.ts';
@@ -18,6 +19,8 @@ interface Feature {
   /** Shown under the example. */
   after?: ReactNode;
   points: readonly [string, string][];
+  /** What is still missing, until it has been released. */
+  soon?: { needs: keyof Released; text: string };
   next: { label: string; to: PageKey };
 }
 export const FEATURE: Record<(typeof FEATURES)[number], Feature> = {
@@ -26,7 +29,7 @@ export const FEATURE: Record<(typeof FEATURES)[number], Feature> = {
     lead: 'Follow a campaign in one place, from the first brief to the final headline.',
     example: <Island name="ChannelsExample" of={ChannelsExample} props={{}} />,
     points: [
-      ['Keep the brief close', 'Put the deadline, audience and link to the brief in the first message. Pin it so a teammate joining on Friday can get up to speed.'],
+      ['Keep the brief close', 'Put the deadline and a link to the brief in the channel’s topic. It stays at the top, so a teammate joining on Friday can get up to speed.'],
       ['Take a question aside', 'Use a direct message for a quick check. Bring any decision the whole team needs back to the channel.'],
     ],
     next: { label: 'Follow the conversation in a thread', to: 'threads' },
@@ -50,6 +53,7 @@ export const FEATURE: Record<(typeof FEATURES)[number], Feature> = {
       ['Check what leaves the team', 'Read the caption as your reviewer will see it. The internal conversation stays in the channel.'],
       ['Keep the decision with the work', 'Open the approved version to check the exact wording. A later edit needs a new review.'],
     ],
+    soon: { needs: 'reviews', text: 'Reviews with real clients come next.' },
     next: { label: 'Use the approval checklist', to: 'approval_checklist' },
   },
   search: {
@@ -60,6 +64,7 @@ export const FEATURE: Record<(typeof FEATURES)[number], Feature> = {
       ['Go back to the source', 'Find the launch date in the thread and see the rest of the discussion around it.'],
       ['Check the version', 'Open the decision to confirm the wording before you copy it into a publishing tool.'],
     ],
+    soon: { needs: 'search', text: 'Searching your own messages comes next.' },
     next: { label: 'Learn to name versions', to: 'name_creative_versions' },
   },
 };
@@ -88,7 +93,7 @@ export function FeaturePage({ ctx }: { ctx: Ctx }) {
       <PageHead ctx={ctx} title={feature.title} lead={feature.lead} />
       <section className="example" aria-labelledby="example-title">
         <h2 id="example-title" className="example-title">Interactive preview</h2>
-        <p className="disclosure">Sample data only. Northstar Studio and its campaign are fictional.</p>
+        <p className="disclosure">Sample data only. Northstar Studio and its campaign are fictional.{feature.soon && !ctx.settings.released[feature.soon.needs] && ` ${feature.soon.text}`}</p>
         {feature.example}
         {feature.after}
       </section>

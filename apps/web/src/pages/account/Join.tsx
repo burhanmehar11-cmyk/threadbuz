@@ -39,7 +39,7 @@ export function Join() {
       </Frame>
     );
   }
-  if (invite.isPending || config.isPending || me.isPending) return <Splash label="Opening your invitation" />;
+  if (invite.isPending || config.isPending || me.isPending) return <Splash account label="Opening your invitation" />;
   const broken = invite.error ?? config.error ?? me.error;
   if (broken) return <Problem error={broken} onRetry={() => Promise.all([invite.refetch(), config.refetch(), me.refetch()])} />;
   const peek = invite.data!;

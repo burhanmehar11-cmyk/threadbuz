@@ -40,6 +40,8 @@ export default defineConfig({
     proxy: {
       '/api': { target: api, changeOrigin: false },
       '/socket.io': { target: api, ws: true, changeOrigin: false },
+      // The status page asks this.
+      '/readyz': { target: api, changeOrigin: false },
     },
   },
 });

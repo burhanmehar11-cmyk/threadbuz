@@ -24,7 +24,7 @@ export function SignUp() {
   });
 
   if (me.data) return <Navigate to={OPEN_PATH} replace />;
-  if (config.isPending || (token && invite.isPending)) return <Splash />;
+  if (config.isPending || (token && invite.isPending)) return <Splash account />;
   if (config.isError) return <Problem error={config.error} onRetry={() => config.refetch()} />;
   const open = invite.data?.state === 'open' ? invite.data : null;
   const allowed = config.data.publicSignup || config.data.setup || open !== null;

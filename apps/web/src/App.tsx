@@ -54,7 +54,7 @@ function SignedIn({ children, otherwise = <ToSignIn /> }: { children: (me: Me) =
 /** The public pages send people here to start a workspace. Where anyone can register, most of them have no account yet. */
 function NewHere() {
   const config = useConfig();
-  if (config.isPending) return <Splash />;
+  if (config.isPending) return <Splash account />;
   return <Navigate to={config.data?.publicSignup && !leftOnPurpose() ? '/signup' : '/signin'} replace />;
 }
 

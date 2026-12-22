@@ -47,15 +47,27 @@ export async function allReady(page: Page): Promise<void> {
 }
 export const overflow = (page: Page): Promise<number> => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
-/** Text that is cut off, and controls that lie on top of each other. */
+/** Text that is cut off at a side, and controls that lie on top of each other. Scenery that nobody has to read may end anywhere. */
 export const collisions = (page: Page): Promise<string[]> => page.evaluate(() => {
   const found: string[] = [];
   // What only screen readers get is painted in a single pixel.
   const visible = (node: Element) => node.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && node.clientWidth !== 1 && !node.closest('.sr, .skip, [inert]');
   const name = (node: Element) => `${node.tagName.toLowerCase()} “${(node.textContent || node.getAttribute('aria-label') || '').trim().slice(0, 40)}”`;
-  for (const node of document.body.querySelectorAll('*')) {
-    if (!visible(node) || !['hidden', 'clip'].includes(getComputedStyle(node).overflowX) || node.matches('textarea, input')) continue;
-    if (node.scrollWidth > node.clientWidth + 1) found.push(`${name(node)} is cut off`);
+  const clips = new Map([...document.body.querySelectorAll('*')].filter((node) => ['hidden', 'clip'].includes(getComputedStyle(node).overflowX)).map((node) => [node, node.getBoundingClientRect()]));
+  const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  for (let text = texts.nextNode(); text; text = texts.nextNode()) {
+    const parent = text.parentElement!;
+    if (!text.textContent!.trim() || parent.closest('[aria-hidden="true"], script, style, noscript, textarea') || !visible(parent)) continue;
+    range.selectNodeContents(text);
+    const lines = [...range.getClientRects()];
+    for (let box: Element | null = parent; box; box = box.parentElement) {
+      const edge = clips.get(box);
+      if (edge && edge.width > 1 && lines.some((line) => line.right > edge.right + 1 || line.left < edge.left - 1)) {
+        found.push(`${name(parent)} is cut off`);
+        break;
+      }
+    }
   }
   const controls = [...document.querySelectorAll('main a, main button, main input, main textarea, main summary, .site-head a, .site-head button')].filter(visible).map((node) => ({ node, lines: [...node.getClientRects()] }));
   controls.forEach((one, index) => {

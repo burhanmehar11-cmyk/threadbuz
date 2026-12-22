@@ -23,7 +23,7 @@ export class Crash extends Component<{ children: ReactNode }, { error: Error | n
   override render() {
     if (!this.state.error) return this.props.children;
     return (
-      <div className="account">
+      <div className="account alone">
         <main className="account-card surface" role="alert">
           <h1>Something went wrong</h1>
           <p className="lead">This page stopped working. Reload it to continue. Drafts and unsent messages are kept in this browser.</p>

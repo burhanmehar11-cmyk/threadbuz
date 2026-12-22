@@ -2,8 +2,8 @@
 slug: request-client-approval
 title: How to ask a client to approve a caption
 description: Use a simple approval request that names the version, placement, deadline and exact wording a client needs to check.
-state: draft
-published:
+state: published
+published: 2026-12-22
 updated:
 byline:
 related: approval_checklist, client_approvals

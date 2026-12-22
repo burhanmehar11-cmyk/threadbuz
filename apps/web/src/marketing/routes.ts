@@ -34,9 +34,9 @@ export const PAGES: Record<PageKey, PageDef> = {
     path: '/',
     label: 'Home',
     title: `Team Chat and Client Approvals for Agencies${suffix}`,
-    description: 'Explore a team chat workspace for agencies. Follow a campaign from a private thread to the exact image and caption a client approves.',
+    description: 'Team chat for agencies and studios. Channels, threads and direct messages in your browser, and a client approval demo you can try without an account.',
     family: 'home',
-    related: ['demo', 'team_chat', 'threads', 'client_approvals', 'search', 'slack', 'pumble', 'microsoft_teams', 'planable', 'pricing'],
+    related: ['demo', 'team_chat', 'threads', 'client_approvals', 'search', 'slack', 'pumble', 'microsoft_teams', 'planable', 'pricing', 'approval_checklist', 'request_client_approval', 'name_creative_versions', 'organize_client_channels', 'resources'],
   },
   demo: {
     path: '/demo',

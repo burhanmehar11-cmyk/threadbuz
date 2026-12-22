@@ -126,16 +126,17 @@ export function configOn(env: Env): { config: Config | null; steps: Steps } {
 }
 
 /**
- * What the public pages of this deployment may offer. Signing in is offered as soon as it works and never before, and
- * nothing outside production is meant for search engines.
+ * What the public pages of this deployment may offer. Signing in is offered as soon as it works and never before. Search
+ * engines may list the finished pages of production, under the address people use, unless the owner says no.
  */
 export function siteOn(env: Env): Env {
   const { config } = configOn(env);
+  const live = config !== null && env.VERCEL_ENV === 'production';
   return {
     APP_ORIGIN: originOn(env),
-    PUBLIC_SITE_ORIGIN: real(env, 'PUBLIC_SITE_ORIGIN'),
+    PUBLIC_SITE_ORIGIN: real(env, 'PUBLIC_SITE_ORIGIN') ?? (live ? originOn(env) : undefined),
     SITE_MODE: config ? (real(env, 'SITE_MODE') ?? 'pilot') : 'preview',
-    MARKETING_INDEXABLE: config && env.VERCEL_ENV === 'production' ? env.MARKETING_INDEXABLE : 'false',
+    MARKETING_INDEXABLE: live ? (real(env, 'MARKETING_INDEXABLE') ?? 'true') : 'false',
   };
 }
 

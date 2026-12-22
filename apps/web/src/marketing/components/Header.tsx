@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import logo from '../../../../../brand/ThreadBuz-light.svg';
 import { ChevronDown, Icon, Menu, X } from '../../ui/Icon.tsx';
 import { resolveActions, type Offer } from '../actions.ts';
 import type { NavItem, NavLink } from '../routes.ts';
 import { useWorkspace } from '../session.ts';
 import { Cta } from './Actions.tsx';
+import { Logo } from './Logo.tsx';
 
 const NavAnchor = ({ item, here }: { item: NavLink; here: string }) => (
   <a href={item.href} data-cta={item.to === 'demo' ? 'header:demo' : undefined} aria-current={item.href === here ? 'page' : undefined}>
@@ -43,7 +43,7 @@ export function Header({ nav, offer, here }: { nav: NavItem[]; offer: Offer; her
 
   return (
     <div className="bar">
-      <a className="logo" href="/" aria-label="ThreadBuz home"><img src={logo} width={145} height={33} alt="" /></a>
+      <a className="logo" href="/" aria-label="ThreadBuz home"><Logo /></a>
       <nav className="nav" aria-label="Main">
         <ul>
           {nav.map((item) => ('items' in item ? (

@@ -41,10 +41,16 @@ const filesIn = (dir: string, inside = ''): string[] =>
   readdirSync(path.join(dir, inside), { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? filesIn(dir, path.join(inside, entry.name)) : [path.join(inside, entry.name)]));
 
 /** Width and height from the first bytes of a PNG file. */
-export const pngSize = (file: string): [number, number] => {
-  const head = readFileSync(file).subarray(0, 24);
-  return [head.readUInt32BE(16), head.readUInt32BE(20)];
-};
+/** Width and height of a PNG or JPEG file. */
+export function pictureSize(file: string): [number, number] {
+  const bytes = readFileSync(file);
+  if (bytes.readUInt16BE(0) !== 0xffd8) return [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
+  // A JPEG is a list of segments. The one that starts a frame knows the size.
+  for (let at = 2; at < bytes.length; at += 2 + bytes.readUInt16BE(at + 2)) {
+    if ([0xc0, 0xc1, 0xc2].includes(bytes[at + 1]!)) return [bytes.readUInt16BE(at + 7), bytes.readUInt16BE(at + 5)];
+  }
+  throw new Error(`${file} is no picture`);
+}
 
 export interface Report {
   pages: number;
@@ -95,7 +101,7 @@ export function checkSite(dir: string, drafts = draftsInSource()): Report {
       for (const [name, value] of [['og:url', url], ['og:title', title], ['og:description', description], ['twitter:card', 'summary_large_image']] as const) if (meta(name) !== value) wrong(`${name} differs from the page`);
       const cover = meta('og:image') ?? '';
       if (!cover.startsWith(`${site.origin}/`) || !has(cover.slice(site.origin.length))) wrong('shares a picture that does not exist');
-      else if (pngSize(path.join(dir, cover.slice(site.origin.length))).join('x') !== `${meta('og:image:width')}x${meta('og:image:height')}`) wrong('describes its picture in the wrong size');
+      else if (pictureSize(path.join(dir, cover.slice(site.origin.length))).join('x') !== `${meta('og:image:width')}x${meta('og:image:height')}`) wrong('describes its picture in the wrong size');
       if (!meta('og:image:alt')) wrong('shares a picture without a description');
       for (const [, json] of html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) {
         const data = JSON.parse(json!) as Record<string, unknown>;

@@ -1,26 +1,124 @@
-/* Sign-in, sign-up, invitations and first steps: one white panel in the same purple frame as the app. */
-.account { display: flex; flex-direction: column; align-items: center; gap: 22px; min-height: 100dvh; padding: 30px 16px calc(20px + env(safe-area-inset-bottom)); background: radial-gradient(1100px 620px at 50% -12%, #6b3f86 0%, transparent 68%), var(--rail); color: #fff; }
-.account-brand { display: flex; align-items: center; gap: 10px; min-height: 44px; border-radius: 8px; color: #fff; font-size: 18px; font-weight: 750; letter-spacing: -.55px; text-decoration: none; }
-.account-card { width: min(430px, 100%); margin-block: auto; padding: 34px 34px 28px; border-radius: 16px; box-shadow: 0 24px 80px #14051d66; }
-.account-card h1 { font-size: 24px; line-height: 1.22; letter-spacing: -.65px; text-wrap: balance; overflow-wrap: anywhere; }
-.account-card .lead { margin: 9px 0 0; color: var(--sub); font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+/* Sign-in, sign-up, invitations and first steps: the form, and beside it, or above it on a phone, a picture of a conversation. */
+@font-face { font-family: Figtree; font-weight: 300 900; font-display: swap; src: url('@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2') format('woff2'); }
+/* Fonts of the device in the same size, so nothing moves when the typeface arrives. */
+@font-face { font-family: 'Figtree stand-in'; font-weight: 100 550; src: local('Arial'), local('ArialMT'), local('Liberation Sans'), local('Helvetica'), local('Roboto'); size-adjust: 100.4%; ascent-override: 94.6%; descent-override: 24.9%; line-gap-override: 0%; }
+@font-face { font-family: 'Figtree stand-in'; font-weight: 551 900; src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('Helvetica Bold'), local('Roboto Bold'); size-adjust: 95.8%; ascent-override: 99.2%; descent-override: 26.1%; line-gap-override: 0%; }
+
+.account { --picture: clamp(120px, 34dvh, 380px); isolation: isolate; display: grid; grid-template: 72px var(--picture) minmax(0, 1fr) auto / minmax(0, 1fr); min-height: 100dvh; background: var(--bg); color: var(--fg); font-family: Figtree, 'Figtree stand-in', system-ui, sans-serif; }
+.account:has(form) { --picture: clamp(110px, 21dvh, 260px); }
+.account-head { grid-area: 1 / 1; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 20px; color: #fff; }
+.account-brand { display: flex; align-items: center; gap: 9px; min-height: 44px; border-radius: 8px; color: #fff; font-size: 24px; font-weight: 750; letter-spacing: -.034em; text-decoration: none; }
+.account-corner { font-size: 16px; font-weight: 500; }
+.account-corner span { display: none; }
+.account-corner a { display: inline-flex; align-items: center; min-height: 44px; color: #fff; font-weight: 600; text-underline-offset: 3px; }
+.account-card { grid-area: 3 / 1; z-index: 1; justify-self: center; width: min(520px, 100%); padding: 32px 22px 30px; border-radius: 30px 30px 0 0; }
+.account-card h1 { font-size: 31px; line-height: 1.1; letter-spacing: -.035em; text-wrap: balance; overflow-wrap: anywhere; }
+.account-card .lead { margin: 12px 0 0; color: var(--sub); font-size: 17px; line-height: 1.5; text-wrap: pretty; overflow-wrap: anywhere; }
 .account-card .lead b { color: var(--fg); font-weight: 600; }
-.account-card h1 + *, .account-card .lead + * { margin-top: 22px; }
-.account-card form > .btn { margin-top: 8px; }
-.account-card .btn { min-height: 44px; justify-content: center; text-align: center; text-decoration: none; font-size: 15px; }
+.account-card h1 + *, .account-card .lead + * { margin-top: 28px; }
+.account-card form > .btn { margin-top: 10px; }
+.account-card .btn { min-height: 52px; justify-content: center; border-radius: 14px; text-align: center; text-decoration: none; font-size: 16.5px; }
 .account-card a.btn { display: inline-flex; align-items: center; }
 .account-card a.btn:not(.primary) { color: var(--fg); }
-.account-card .switch { margin-top: 18px; color: var(--sub); font-size: 14px; line-height: 1.5; text-align: center; overflow-wrap: anywhere; }
-.account-foot { color: #ffffffb8; font-size: 13px; text-align: center; overflow-wrap: anywhere; }
-.account-foot a { color: #fff; }
-.splash { justify-content: center; }
+.account-card .btn.primary { border-color: #5b35c4; background: linear-gradient(180deg, #7650e4, #5f39cb); color: #fff; box-shadow: inset 0 1px #ffffff40, 0 12px 26px -12px #6741c7b3; }
+.account-card .btn.primary:hover:not(:disabled) { background: linear-gradient(180deg, #6a43db, #5530aa); }
+.account-card .btn.primary:disabled:not([aria-busy]) { border-color: transparent; background: var(--chip); color: var(--sub); box-shadow: none; }
+.account-card .input { min-height: 50px; padding: 11px 14px; border-radius: 12px; }
+.account-card .textarea { padding: 12px 14px; border-radius: 12px; }
+.account-card :is(.input, .textarea):focus { border-color: var(--accent); outline: 3px solid color-mix(in srgb, var(--accent) 30%, transparent); outline-offset: 0; }
+.account-card .field { margin: 18px 0; }
+.account-card .field .hint { font-size: 14px; }
+.account-card .switch { margin-top: 22px; color: var(--sub); font-size: 15.5px; line-height: 1.5; text-wrap: pretty; overflow-wrap: anywhere; }
+.account-card :is(.switch a, .field-top a, .link) { color: var(--accent); font-weight: 600; text-underline-offset: 3px; }
+.assure { display: flex; gap: 10px; margin-top: 18px; color: var(--sub); font-size: 15px; line-height: 1.5; text-wrap: pretty; }
+.assure svg { margin-top: 2px; color: var(--ok); }
+.account-foot { grid-area: 4 / 1; padding: 0 22px calc(24px + env(safe-area-inset-bottom)); color: var(--sub); font-size: 15px; text-align: center; overflow-wrap: anywhere; }
+.account-foot a { color: var(--accent); font-weight: 600; }
+.account-card > .spinner { display: block; width: 26px; height: 26px; margin: 60px auto; color: var(--accent); }
+body:has(.account) { background: var(--bg); }
+/* The first moment, before anything is drawn. */
+.front body:has(#root:empty) { background: var(--bg); }
+/* On its own, when there is nothing left that could draw the picture. */
+.account.alone { place-content: center; grid-template: auto / min(480px, 100%); background: var(--rail); }
+.account.alone .account-card { grid-area: 1 / 1; border-radius: 24px; }
+.splash { display: grid; place-content: center; justify-items: center; gap: 22px; min-height: 100dvh; background: radial-gradient(1100px 620px at 50% -12%, #6b3f86 0%, transparent 68%), var(--rail); color: #fff; }
+
+/* The picture. Its parts are placed in units of the text size, so it scales as one. */
+.scene { grid-area: 1 / 1 / 3 / 2; position: relative; isolation: isolate; overflow: hidden; margin-bottom: -30px; background: linear-gradient(150deg, #3b1a86, #6a2fc4 48%, #a83a9c); color: #fff; }
+.scene-glow, .scene::before, .scene::after { content: ''; position: absolute; inset: 0; z-index: -1; }
+.scene::before { background: radial-gradient(41% 35% at 29% 44%, #5b8cffd9, transparent); }
+.scene-glow { background: radial-gradient(43% 38% at 81% 97%, #ff8a5cf0, #ff6f8f80 55%, transparent); transform-origin: 100% 100%; animation: scene-settle 4.8s cubic-bezier(.2, .7, .2, 1) var(--from) both; }
+.scene::after { background: radial-gradient(#ffffff40 1px, transparent 1.6px) 0 0 / 26px 26px; mask-image: radial-gradient(70% 60% at 50% 30%, #000, transparent); }
+.scene-stage { position: absolute; left: 50%; top: 74px; width: 37em; height: 19em; font-size: min(2.55vw, 1.32dvh); translate: -50% 0; }
+.scene-tile { position: absolute; padding: .28em; border-radius: 1.8em; background: #fff; box-shadow: 0 2.4em 3.2em -1.6em #1c063fcc; translate: calc(var(--dx, 0) * var(--lean, 0px)) calc(var(--dy, 0) * var(--lean, 0px)); transition: translate .6s ease-out; animation: scene-tile .9s cubic-bezier(.2, .9, .25, 1.12) calc(var(--from) + var(--at)) both; }
+.scene-tile img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 1.55em; }
+.scene-note { position: absolute; padding: .62em 1em .7em; border-radius: 1.3em; background: #fff; box-shadow: 0 1.6em 2.4em -1.2em #1c063fb3; color: #2a1038; font-size: 1.62em; line-height: 1.32; font-weight: 500; white-space: nowrap; translate: calc(var(--dx, 0) * var(--lean, 0px)) calc(var(--dy, 0) * var(--lean, 0px)); transition: translate .6s ease-out; animation: scene-note .55s cubic-bezier(.2, .9, .25, 1.2) calc(var(--from) + var(--at)) both; }
+.scene-note b { display: block; font-size: .82em; line-height: 1.35; font-weight: 700; color: #5f39cb; }
+.scene-tile.maya { --at: .1s; --lean: 26px; top: 0; left: 0; width: 9.6em; rotate: -5deg; }
+.scene-note.one { --at: .7s; --lean: 40px; top: .4em; left: 5.7em; border-bottom-left-radius: .35em; }
+.scene-tile.ayaan { --at: 1.2s; --lean: -30px; top: 7.2em; right: 0; width: 9.6em; rotate: 5deg; }
+.scene-note.two { --at: 1.9s; --lean: -44px; top: 6.6em; right: 5.7em; border-bottom-right-radius: .35em; background: linear-gradient(160deg, #8a66f5, #6a43db); color: #fff; }
+.scene-note.two b { color: #e4d9ff; }
+.scene-room, .scene-tile.zoe, .scene-note.three { display: none; }
+.scene-words { position: absolute; inset: auto 22px 50px; display: flex; flex-direction: column-reverse; align-items: flex-start; gap: 10px; }
+.scene-words p { font-size: min(7vw, 44px); line-height: 1.05; letter-spacing: -.035em; font-weight: 700; }
+.scene-words span { display: inline-block; }
+.scene-words small { flex-shrink: 0; padding: 5px 11px; border-radius: 20px; background: #2a1038b8; color: #fff; font-size: 12.5px; line-height: 1.35; }
+.account:has(form) :is(.scene-tile.ayaan, .scene-note.two, .scene-words p) { display: none; }
+.account:has(form) .scene-words { bottom: 44px; align-items: flex-end; }
+@media (max-height: 640px) and (max-width: 899px) { .scene-words p { display: none; } }
+@media (max-height: 480px) and (max-width: 899px) {
+  .account, .account:has(form) { --picture: 26px; }
+  .scene-stage, .scene-words { display: none; }
+}
+@media (min-width: 900px) {
+  .account:has(form) :is(.scene-tile.ayaan, .scene-note.two, .scene-words p) { display: block; }
+  .account { --ground: color-mix(in srgb, var(--accent) 5%, var(--bg)); grid-template: 96px minmax(0, 1fr) auto / minmax(0, 1.12fr) minmax(460px, 1fr); background: radial-gradient(70% 60% at 104% -6%, color-mix(in srgb, var(--accent) 17%, transparent), transparent), radial-gradient(60% 46% at 100% 108%, color-mix(in srgb, #ff6b4a 11%, transparent), transparent), var(--ground); }
+  :root.dark .account { --ground: color-mix(in srgb, #0a0612 50%, var(--bg)); }
+  .account-head { grid-area: 1 / 1 / 2 / -1; padding: 14px 40px 0 48px; }
+  .account-corner { color: var(--sub); }
+  .account-corner span { display: inline; }
+  .account-corner a { margin-left: 4px; color: var(--accent); }
+  .account-card { grid-area: 2 / 2; align-self: center; width: min(476px, 100% - 56px); margin: 8px 0 40px; padding: 46px 42px 44px; border: 1px solid color-mix(in srgb, var(--accent) 16%, transparent); border-radius: 30px; box-shadow: 0 40px 80px -44px #3b1a8680, 0 2px 6px #3b1a860d; }
+  .account-card h1 { font-size: clamp(31px, 2.9vw, 37px); line-height: 1.08; }
+  .account-foot { grid-area: 3 / 2; padding: 0 32px 34px; }
+  .scene { grid-area: 1 / 1 / -1 / 2; position: sticky; top: 14px; height: calc(100dvh - 28px); min-height: 480px; margin: 14px 0 14px 14px; border-radius: 34px; }
+  .scene-stage { top: 45%; width: 36em; height: 33em; font-size: min(1.32vw, 1.82dvh, 21px); translate: -50% -50%; }
+  .scene-tile.maya { top: 0; left: .4em; width: 12.6em; }
+  .scene-note { font-size: 1.36em; }
+  .scene-note.one { top: 2.3em; left: 8.9em; }
+  .scene-tile.ayaan { top: 8.8em; right: .2em; width: 13.4em; }
+  .scene-note.two { top: 11.1em; right: 9.4em; }
+  .scene-tile.zoe { --at: 2.5s; --lean: 34px; display: block; top: 19.9em; left: 3.4em; width: 10.4em; rotate: 4deg; }
+  .scene-note.three { --at: 3s; --lean: 50px; display: grid; bottom: .4em; left: 9.8em; border-bottom-left-radius: .35em; }
+  .scene-room { --at: .4s; position: absolute; top: -.6em; right: 1.4em; display: flex; align-items: center; gap: .4em; padding: .5em .7em .5em .9em; border: 1px solid #ffffff4d; border-radius: 1.2em; background: #ffffff26; backdrop-filter: blur(8px); color: #fff; font-size: 1.24em; font-weight: 600; animation: scene-note .55s calc(var(--from) + var(--at)) both; }
+  .scene-room svg { width: 1em; height: 1em; }
+  .scene-room b { margin-left: .3em; padding: 0 .55em; border-radius: 1em; background: #ff6b4a; color: #321542; font-size: .82em; line-height: 1.6; }
+  .scene-words, .account:has(form) .scene-words { inset: auto 40px 38px 48px; flex-direction: row; align-items: flex-end; justify-content: space-between; gap: 24px; }
+  .scene-words span { display: block; white-space: nowrap; }
+  .scene-words p { font-size: clamp(30px, 3.5vw, 58px); line-height: 1.02; letter-spacing: -.04em; }
+}
+/* Typing first, then the words, in one place. */
+.scene-note.three > * { grid-area: 1 / 1; }
+.scene-dots { align-self: center; display: flex; gap: .28em; opacity: 0; animation: scene-dots 1.2s linear calc(var(--from) + 3s) both; }
+.scene-dots i { width: .5em; height: .5em; border-radius: 50%; background: #7650e4; animation: scene-dot .6s linear calc(var(--from) + 3s) 2 both; }
+.scene-dots i:nth-child(2) { animation-delay: calc(var(--from) + 3.12s); }
+.scene-dots i:nth-child(3) { animation-delay: calc(var(--from) + 3.24s); }
+.scene-said { animation: scene-said .35s ease-out calc(var(--from) + 4.2s) both; }
+@keyframes scene-tile { from { opacity: 0; transform: translateY(3em) scale(.84); } }
+@keyframes scene-note { from { opacity: 0; transform: translateY(.9em) scale(.82); } }
+@keyframes scene-settle { from { opacity: .3; transform: scale(.55); } }
+@keyframes scene-dots { 0%, 92% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes scene-dot { 0%, 100% { transform: none; } 40% { transform: translateY(-.3em); } }
+@keyframes scene-said { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .scene, .scene * { animation: none !important; transition: none !important; } }
 
 .link { display: inline; padding: 0; border-radius: 3px; color: var(--blue); text-decoration: underline; }
 .link:disabled { color: var(--sub); text-decoration: none; opacity: 1 !important; }
 .notice .link, .notice a { color: inherit; font-weight: 600; }
 
 .field-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.field-top label { font-size: 14px; font-weight: 600; }
+.field-top label { font-size: 15px; font-weight: 600; }
 .field-top a { font-size: 13.5px; }
 .field-box { position: relative; }
 .field-box .with-button { padding-right: 46px; }
@@ -32,9 +130,9 @@
 .or + .btn { margin-top: 16px; }
 
 /* Values from Google's sign-in branding guidelines. The logo keeps its own colors. */
-.google-btn { width: 100%; min-height: 44px; gap: 10px; padding: 10px 12px; border: 1px solid #747775; border-radius: 8px; background: #fff; color: #1f1f1f; font: 500 14px/20px Roboto, system-ui, Arial, sans-serif; letter-spacing: .25px; }
-.google-btn:hover:not(:disabled) { background: #f7f8f8; }
-.google-btn img { width: 20px; height: 20px; }
+.google-btn { width: 100%; min-height: 54px; gap: 12px; padding: 12px 16px; border: 1px solid #747775; border-radius: 14px; background: #fff; color: #1f1f1f; font: 500 16.5px/24px Roboto, system-ui, Arial, sans-serif; letter-spacing: .25px; transition: box-shadow .16s, background-color .16s; }
+.google-btn:hover:not(:disabled) { background: #f7f8f8; box-shadow: 0 8px 20px -10px #3215424d; }
+.google-btn img { width: 22px; height: 22px; }
 :root.dark .google-btn { border-color: #8e918f; background: #131314; color: #e3e3e3; }
 :root.dark .google-btn:hover:not(:disabled) { background: #1f1f20; }
 
@@ -54,8 +152,3 @@
 .steps li::before { content: counter(step); position: absolute; top: -1px; left: 0; display: grid; place-items: center; width: 25px; height: 25px; border-radius: 50%; background: var(--chip); font-size: 13px; font-weight: 650; }
 .steps p { margin-top: 2px; color: var(--sub); }
 .steps + p { margin: 20px 0; color: var(--sub); font-size: 14px; line-height: 1.5; }
-
-@media (max-width: 480px) {
-  .account { padding-top: 22px; }
-  .account-card { margin-block: 0 auto; padding: 26px 20px 22px; }
-}

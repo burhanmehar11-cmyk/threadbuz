@@ -2,7 +2,7 @@ import { CircleCheck, MessageSquareText } from 'lucide-react';
 import { useState } from 'react';
 import { CAPTIONS, DECIDED_AT, FEEDBACK, REVIEWER } from '../demo/sample.ts';
 import { Icon } from '../../ui/Icon.tsx';
-import { Artwork } from './frame.tsx';
+import { Artwork, Avatar } from './frame.tsx';
 import { useTabs } from './useTabs.ts';
 
 const STATES = { 1: 'Changes requested', 2: 'Approved' } as const;
@@ -30,7 +30,7 @@ export function Versions({ layout }: { layout: 'rows' | 'columns' }) {
           {keys.map((key) => (
             <div key={key} {...panel(key)}>
               <p className="caption">{CAPTIONS[key]}</p>
-              {key === '2' ? <p className="signed">{REVIEWER}<br />{DECIDED_AT}</p> : <p className="signed">Feedback from the client: “{FEEDBACK}”</p>}
+              <div className="signed"><Avatar who="alex" />{key === '2' ? <p>{REVIEWER}<br />{DECIDED_AT}</p> : <p>Feedback from the client: “{FEEDBACK}”</p>}</div>
             </div>
           ))}
         </div>

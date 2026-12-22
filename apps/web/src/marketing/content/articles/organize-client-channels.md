@@ -2,8 +2,8 @@
 slug: organize-client-channels
 title: How to organize client channels in a small agency
 description: Set up campaign channels, keep draft feedback together and leave a clear handoff for the person publishing.
-state: draft
-published:
+state: published
+published: 2026-12-22
 updated:
 byline:
 related: team_chat, name_creative_versions

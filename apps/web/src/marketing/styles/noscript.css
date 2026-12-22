@@ -1,8 +1,15 @@
 /* Loaded only when JavaScript is off: hides what can't work and shows what a tab would have opened. */
-.needs-js, .switch, .steps, .version-list, .search-form, .search-count, .reply-toggle, .text-button, .nav, .menu-button, .fit, .fit-result { display: none !important; }
+.needs-js, .switch, .steps, .version-list, .search-form, .search-count, .reply-toggle, .text-button, .nav, .menu-button, .fit, .fit-result, .phone .btn { display: none !important; }
 .stack { display: block; }
 .stack > *, .sides-body > * { visibility: visible !important; opacity: 1 !important; transform: none !important; }
 .stack > * + * { border-top: 1px solid var(--line); }
 #sample-thread[hidden] { display: block !important; }
 .bar-actions .lead { display: inline-flex; }
-@media (max-width: 767px) { .sides-body { display: block; } .thread-example { flex-direction: column; } }
+/* The menu stands in the page here, so the colours of the opening section start below it. */
+.hero { margin-top: 0; padding-top: 48px; }
+/* The opening example at its end: every message, then what the client sees. */
+.stage .app { height: auto; }
+.stage .flow { height: auto; }
+.stage .say.later { grid-template-rows: 1fr; visibility: visible; opacity: 1; transform: none; }
+.phone { visibility: visible; opacity: 1; transform: none; }
+@media (max-width: 767px) { .sides-body { display: block; } .thread-example { flex-direction: column; } .phone { display: none; } }

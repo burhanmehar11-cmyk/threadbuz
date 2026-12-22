@@ -22,7 +22,7 @@ test.describe('the header', () => {
     await expect(compare).toHaveAttribute('aria-expanded', 'false');
     await expect(compare).toBeFocused();
     await compare.click();
-    await page.getByRole('heading', { level: 1 }).click();
+    await page.locator('.hero').click({ position: { x: 30, y: 300 } });
     await expect(compare).toHaveAttribute('aria-expanded', 'false');
     await compare.click();
     await compare.click();
@@ -123,7 +123,7 @@ test.describe('the menu on a phone', () => {
 test.describe('moving around', () => {
   test('back, forward and reload show the right page', async ({ page }) => {
     await open(page);
-    await page.locator('.essentials').getByRole('link', { name: /Threads/ }).click();
+    await page.locator('.essentials').getByRole('link', { name: 'See how threads work' }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Keep the feedback beside the draft.');
     await page.getByRole('link', { name: 'See a client review' }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Get a clear answer on one version.');
@@ -151,43 +151,52 @@ test.describe('moving around', () => {
   test('an address with a slash or capitals leads to the one page, and an unknown one says so', async ({ page, request }) => {
     await visit(page, at('pilot', '/Features/Threads/?ref=x'));
     await expect(page).toHaveURL(at('pilot', '/features/threads?ref=x'));
-    const response = await visit(page, at('pilot', '/blog/name-creative-versions'));
+    const response = await visit(page, at('pilot', '/resources/export'));
     expect(response?.status()).toBe(404);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('We couldn’t find that page.');
     await expect(page.locator('main').getByRole('link')).toHaveText(['Go home', 'Try the demo']);
     await page.getByRole('link', { name: 'Go home' }).click();
     await expect(page).toHaveURL(at('pilot'));
     // Unfinished pages don’t exist outside this machine, whatever they are called.
-    for (const path of ['/privacy', '/terms', '/resources/export', '/contact', '/blog', '/dev/events', '/feed.xml', '/sitemap.xml', '/preview.html']) expect((await request.get(at('pilot', path))).status(), path).toBe(404);
+    for (const path of ['/privacy', '/terms', '/contact', '/blog/unwritten', '/dev/events', '/preview.html']) expect((await request.get(at('pilot', path))).status(), path).toBe(404);
+    // Lists for search engines and readers are only made where the pages are meant to be found.
+    for (const path of ['/feed.xml', '/sitemap.xml']) expect([(await request.get(at('local', path))).status(), (await request.get(at('pilot', path))).status()], path).toEqual([404, 200]);
   });
 });
 
-test('every control can be reached with Tab, is not hidden by the header and shows the focus', async ({ page }) => {
-  for (const path of ['/', '/demo', '/pricing', '/resources/approval-checklist']) {
+for (const path of ['/', '/demo', '/pricing', '/resources/approval-checklist']) {
+  test(`every control on ${path} can be reached with Tab, is not hidden by the header and shows the focus`, async ({ page }) => {
+    test.slow(path === '/', 'The longest page has the most stops.');
     await open(page, path);
     const seen = new Set<string>();
     for (let step = 0; step < 120; step++) {
       await page.keyboard.press('Tab');
       const focus = await page.evaluate(async () => {
-        // Safari scrolls to the new place a moment after the focus has moved.
-        for (let frame = 0; frame < 2; frame++) await new Promise(requestAnimationFrame);
         const node = document.activeElement;
         if (!node || node === document.body) return null;
-        const box = node.getBoundingClientRect();
-        const style = getComputedStyle(node);
-        const top = document.elementFromPoint(Math.min(Math.max(box.left + box.width / 2, 1), innerWidth - 1), Math.min(Math.max(box.top + box.height / 2, 1), innerHeight - 1));
         const label = node.closest('label');
+        const uncovered = () => {
+          const box = node.getBoundingClientRect();
+          const top = document.elementFromPoint(Math.min(Math.max(box.left + box.width / 2, 1), innerWidth - 1), Math.min(Math.max(box.top + box.height / 2, 1), innerHeight - 1));
+          return !!top && (node.contains(top) || top.contains(node) || !!label?.contains(top));
+        };
+        // Safari scrolls to the new place a moment after the focus has moved.
+        for (const until = performance.now() + 2000; performance.now() < until;) {
+          for (let frame = 0; frame < 2; frame++) await new Promise(requestAnimationFrame);
+          if (uncovered()) break;
+        }
+        const style = getComputedStyle(node);
         return {
           id: `${node.tagName} ${node.textContent?.trim().slice(0, 40)} ${node.id} ${node.getAttribute('href')} ${node.closest('footer, header, main')?.tagName}`,
           outline: parseFloat(style.outlineWidth) * Number(style.outlineStyle !== 'none'),
-          uncovered: !!top && (node.contains(top) || top.contains(node) || !!label?.contains(top)),
+          uncovered: uncovered(),
         };
       });
       if (!focus) break;
-      expect(focus.outline, `${path}: ${focus.id}`).toBeGreaterThanOrEqual(3);
-      expect(focus.uncovered, `${path}: ${focus.id} is covered`).toBe(true);
+      expect(focus.outline, focus.id).toBeGreaterThanOrEqual(3);
+      expect(focus.uncovered, `${focus.id} is covered`).toBe(true);
       seen.add(focus.id);
     }
-    expect(seen.size, path).toBeGreaterThan(20);
-  }
-});
+    expect(seen.size).toBeGreaterThan(20);
+  });
+}

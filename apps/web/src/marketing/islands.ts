@@ -13,6 +13,7 @@ export const ISLANDS = {
   Walkthrough: () => import('./components/Walkthrough.tsx').then((file) => file.Walkthrough),
   Boundary: () => import('./components/Boundary.tsx').then((file) => file.Boundary),
   Versions: () => import('./components/Versions.tsx').then((file) => file.Versions),
+  Devices: () => import('./components/Devices.tsx').then((file) => file.Devices),
   ChannelsExample: () => import('./components/ChannelsExample.tsx').then((file) => file.ChannelsExample),
   ThreadExample: () => import('./components/ThreadExample.tsx').then((file) => file.ThreadExample),
   SearchExample: () => import('./components/SearchExample.tsx').then((file) => file.SearchExample),

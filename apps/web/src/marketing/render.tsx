@@ -16,6 +16,8 @@ import { isBuilt, isIndexable, offerOf, PAGE_KEYS, PAGES, type PageKey } from '.
 import { feed, robots, sitemap } from './seo/files.ts';
 import { headOf, type Assets } from './seo/head.ts';
 import type { SiteSettings } from './settings.ts';
+import typeface from '@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2?url';
+import homeStyles from './styles/home.css?url';
 import noscript from './styles/noscript.css?url';
 
 const VIEW: Record<PageKey, (props: { ctx: Ctx }) => ReactElement> = {
@@ -51,11 +53,11 @@ export function renderPage(target: Target, settings: SiteSettings, assets: Asset
   const hints = /^(?:<link rel="preload"[^>]*>)*/.exec(body)![0];
   const parts = [...body.matchAll(/data-island="(\w+)" data-when="load"/g)].flatMap(([, name]) => assets.islands[name!] ?? []);
   const preload = [...new Set([...assets.preload, ...parts])];
-  const head = headOf(key ? { key } : { title: target === 'events' ? 'Events · ThreadBuz' : 'Page not found · ThreadBuz' }, settings, { ...assets, preload }, feed(settings) !== null);
+  const head = headOf(key ? { key } : { title: target === 'events' ? 'Events · ThreadBuz' : 'Page not found · ThreadBuz' }, settings, { ...assets, preload, styles: [...assets.styles, ...(key === 'home' ? [homeStyles] : [])] }, feed(settings) !== null);
   return [
     '<!doctype html>',
     '<html lang="en">',
-    `<head>\n${head}\n${hints}<noscript><link rel="stylesheet" href="${noscript}"></noscript>\n</head>`,
+    `<head>\n${head}\n<link rel="preload" as="font" type="font/woff2" href="${typeface}" crossorigin>\n${hints}<noscript><link rel="stylesheet" href="${noscript}"></noscript>\n</head>`,
     `<body data-route="${key ?? 'missing'}" data-signin="${offer.signin}">`,
     body.slice(hints.length),
     '</body>',

@@ -349,6 +349,32 @@ test('a new password signs nobody out here, even if the new session takes its ti
   await expect.poll(() => query('SELECT count(*)::int AS n FROM messages WHERE workspace_id = $1', [place.id])).toEqual([{ n: 1 }]);
 });
 
+test('the picture beside the form plays once, asks for nothing and leads to the demo', async ({ browser }) => {
+  /** Every movement on the page: how long after opening it is over, and whether it is still going. */
+  const movements = (page: Page) => page.evaluate(() => document.getAnimations().map((item) => ({ over: Number(item.effect!.getComputedTiming().endTime), going: item.playState === 'running' })));
+  const page = await visitor(browser);
+  await page.goto('/signin');
+  await expect(title(page)).toHaveText('Sign in to ThreadBuz');
+  const all = await movements(page);
+  expect(all.length).toBeGreaterThan(8);
+  // What moves by itself for longer than five seconds would need a way to stop it.
+  expect(Math.max(...all.map((one) => one.over))).toBeLessThanOrEqual(5000);
+  await expect.poll(async () => (await movements(page)).filter((one) => one.going), { timeout: 8000 }).toEqual([]);
+  await expect(page.locator('.scene')).toHaveAttribute('aria-hidden', 'true');
+  await expect(page.locator('.scene').getByText('Sample conversation')).toBeVisible();
+  // The next page of the same visit continues the picture instead of starting it again.
+  await follow(page, 'Create an account');
+  await expect(title(page)).toHaveText('Create your account');
+  expect((await movements(page)).filter((one) => one.going && one.over > 600)).toEqual([]);
+
+  const calm = await visitor(browser, { reducedMotion: 'reduce' });
+  await calm.goto('/signin');
+  await expect(calm.locator('.scene').getByText('Then it’s settled')).toBeVisible();
+  expect((await movements(calm)).filter((one) => one.going)).toEqual([]);
+  await follow(calm, 'Try the demo');
+  await expect(title(calm)).toHaveText('Try a client review');
+});
+
 for (const [theme, width] of [['light', 320], ['dark', 390], ['dark', 1280]] as const) {
   test(`every account page fits at ${width} px in ${theme}`, async ({ browser }) => {
     const page = await visitor(browser, { viewport: { width, height: 760 } });

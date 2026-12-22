@@ -7,39 +7,65 @@ import { api, ApiError, isCode, messageOf } from '../../data/api.ts';
 import { keepInvite, pendingInvite } from '../../lib/pending.ts';
 import { useTitle } from '../../lib/title.ts';
 import { FormError } from '../../ui/Field.tsx';
+import { Icon, Shield } from '../../ui/Icon.tsx';
 import { Button } from '../../ui/Button.tsx';
+import { Scene } from './Scene.tsx';
 
-/** The card every account screen uses. */
-export function Frame({ title, heading = title, lead, children, footer }: { title: string; heading?: ReactNode; lead?: ReactNode; children?: ReactNode; footer?: ReactNode }) {
+interface FrameProps {
+  title: string;
+  heading?: ReactNode;
+  lead?: ReactNode;
+  /** Opposite the name, for people who are in the wrong place. */
+  corner?: ReactNode;
+  children?: ReactNode;
+  footer?: ReactNode;
+}
+/** Every account page: what to do, and beside it a glimpse of what it is for. */
+export function Frame({ title, heading = title, lead, corner, children, footer }: FrameProps) {
   useTitle(title);
   return (
     <div className="account">
-      <header>
-        {/* The public pages are separate documents, so this leaves the application. */}
-        <a className="account-brand" href="/" aria-label="ThreadBuz home">
-          <img src="/ThreadBuz.svg" alt="" width={30} height={30} />
-          <span>ThreadBuz</span>
-        </a>
-      </header>
+      <Head corner={corner} />
       <main className="account-card surface">
         <h1>{heading}</h1>
         {lead ? <p className="lead">{lead}</p> : null}
         {children}
       </main>
-      <footer className="account-foot">{footer ?? 'Team chat. Clear decisions.'}</footer>
+      {footer ? <footer className="account-foot">{footer}</footer> : null}
+      <Scene />
     </div>
   );
 }
 
-/** Appears only if the answer takes long enough to notice. */
-export function Splash({ label = 'Loading' }: { label?: string }) {
+const Head = ({ corner }: { corner?: ReactNode }) => (
+  <header className="account-head">
+    {/* The public pages are separate documents, so this leaves the application. */}
+    <a className="account-brand" href="/" aria-label="ThreadBuz home">
+      <img src="/ThreadBuz.svg" alt="" width={32} height={32} />
+      <span>ThreadBuz</span>
+    </a>
+    {corner ? <p className="account-corner">{corner}</p> : null}
+  </header>
+);
+
+/** Appears only if the answer takes long enough to notice. In front of an account page the picture is already there. */
+export function Splash({ label = 'Loading', account }: { label?: string; account?: boolean }) {
   const [shown, setShown] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setShown(true), 250);
     return () => clearTimeout(timer);
   }, []);
+  if (account) {
+    return (
+      <div className="account">
+        <Head />
+        <main className="account-card surface" role="status" aria-label={label}>{shown ? <span className="spinner" /> : null}</main>
+        <Scene />
+      </div>
+    );
+  }
   return (
-    <div className="account splash" role="status" aria-label={label}>
+    <div className="splash" role="status" aria-label={label}>
       {shown ? <><img src="/ThreadBuz.svg" alt="" width={44} height={44} /><span className="spinner" /></> : null}
     </div>
   );
@@ -111,6 +137,7 @@ export function GoogleButton() {
         <span>Continue with Google</span>
       </button>
       <FormError>{start.error ? messageOf(start.error) : null}</FormError>
+      <p className="assure"><Icon as={Shield} size={18} />Google confirms who you are. ThreadBuz never sees your Google password, mail, files or contacts.</p>
     </>
   );
 }
