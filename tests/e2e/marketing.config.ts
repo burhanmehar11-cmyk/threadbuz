@@ -16,7 +16,12 @@ export default defineConfig({
   timeout: 30_000,
   expect: { timeout: 7_000 },
   use: { trace: 'off', screenshot: 'only-on-failure', locale: 'en-US', viewport: { width: 1280, height: 800 } },
-  projects: wanted.map((name) => ({ name, use: { ...BROWSERS[name], viewport: { width: 1280, height: 800 } } })),
+  projects: wanted.map((name) => ({
+    name,
+    use: { ...BROWSERS[name], viewport: { width: 1280, height: 800 } },
+    // Without a graphics chip, Safari's engine takes its time to draw the home page.
+    timeout: name === 'webkit' ? 60_000 : 30_000,
+  })),
   webServer: {
     command: 'node marketing/server.ts',
     // The last one to open. All three are ready by then.

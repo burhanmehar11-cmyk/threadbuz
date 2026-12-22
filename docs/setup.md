@@ -23,7 +23,48 @@ pnpm dev
 settings. `infra:up` starts PostgreSQL and Mailpit, waits until both are healthy, then creates the database roles. Every port
 is bound to 127.0.0.1.
 
-`pnpm dev` starts the API, the worker (from M2) and the client together. Ctrl+C stops all of them.
+`pnpm dev` starts the API, the worker and the client together. Ctrl+C stops all of them.
+
+| Open | What it is |
+|---|---|
+| http://localhost:3000 | The public website, with drafts and templates marked as such |
+| http://localhost:3000/demo | The sample walkthrough. It needs no account and no database, and forgets everything on reload. |
+| http://localhost:3000/open | The app: sign in, or continue in your workspace |
+| http://localhost:3000/preview.html | The app's interface on sample data |
+| http://localhost:8025 | Captured mail |
+
+`pnpm db:seed` prints the sample accounts.
+
+Registration is by invitation unless `ALLOW_PUBLIC_SIGNUP` is `true`. This prints a link for somebody who will own a new
+workspace. It works once, for seven days, and only with that address:
+
+```bash
+pnpm invite:owner maya@example.com --tier studio
+```
+
+## Public website
+
+It is made of plain HTML pages that are written at build time. In development every page is rendered again when you load it.
+`.env` decides what it offers, and [.env.example](../.env.example) lists the settings. `SITE_MODE` is `preview` by default, which shows no sign-in button. Set
+it to `pilot` and restart `pnpm dev` to see one. Prices appear only if you set `PLAN_PRICES`, with a note that they are proposed.
+
+A build for `localhost` contains drafts, unfinished templates and proposed prices. A build for any other address leaves them out.
+
+| Task | Command |
+|---|---|
+| Unit tests: demo steps, plan limits, settings, metadata, events | `pnpm test:marketing` |
+| Scan the finished pages after `pnpm build` | `pnpm check:marketing` |
+| Browser tests of a local, an invitation-only and a launched release | `pnpm test:e2e:marketing` |
+| The same in more browsers, once they are installed | `SITE_BROWSERS=chromium,firefox,webkit pnpm test:e2e:marketing` |
+| Draw the link pictures again after changing a title | `pnpm --filter @threadbuz/web covers` |
+| Take the pictures in `docs/evidence/M1.5` again | `node tests/e2e/marketing/pictures.ts` |
+
+Set `MARKETING_ANALYTICS=test` and open http://localhost:3000/dev/events in a second tab to watch what would be counted. Nothing
+leaves the browser.
+
+Texts are in `apps/web/src/marketing/content` and `apps/web/src/marketing/pages`. All addresses, titles and descriptions are in
+`apps/web/src/marketing/routes.ts`. An article is a Markdown file in `content/articles`. It appears outside your machine
+only with `state: published` and a date.
 
 ## Ports
 
@@ -33,6 +74,7 @@ is bound to 127.0.0.1.
 | 3001 | API in development, reached through the client | `API_PORT` |
 | 5432 | PostgreSQL | `POSTGRES_PORT`, plus the port in each `*_DATABASE_URL` |
 | 1025, 8025 | Mailpit SMTP and mail viewer | `SMTP_PORT`, `MAILPIT_UI_PORT` |
+| 3190–3194 | Used by the browser tests while they run | `E2E_PORT` for 3191 |
 
 ## Without Docker
 
@@ -61,8 +103,13 @@ pnpm test:integration
 pnpm test:e2e
 ```
 
+```bash
+pnpm test:e2e:marketing
+```
+
 Integration and browser tests create their own databases, named `tb_test_…`, and remove them afterwards. They never touch
-your development data. `pnpm test:e2e:ui` runs only the interface tests and needs no database.
+your development data. `pnpm test:e2e:ui` runs only the interface tests. It needs no database, and neither do the tests of the
+public website.
 Outside this container, install the test browser once with `pnpm exec playwright install chromium`.
 
 ## Changing the database

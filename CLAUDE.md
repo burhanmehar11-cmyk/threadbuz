@@ -8,4 +8,4 @@ Work in order from M1. Start at the first unmet test. Run all relevant checks an
 
 At the end report milestones with evidence, remaining risks, runnable commands and the first unfinished check. Future prompt — Resume ThreadBuz.
 
-Use docs/milestones/README.md to open the matching checklist in docs/milestones/M1.md through M15.md. Read it alongside the master specification. The master controls if a checklist is shorter. Record evidence in docs/progress.md and check items only when the implementation satisfies them. Leave the packaged reference and cost planner available for review.
+Use docs/milestones/README.md to open the matching checklist in docs/milestones/M1.md through M15.md. M1.5, the public website, comes between M1 and M2. Its checklist is docs/milestones/M1.5.md and its brief is ThreadBuz-M1.5-Claude-Code.md, if that file is present. Read it alongside the master specification. The master controls if a checklist is shorter. Record evidence in docs/progress.md and check items only when the implementation satisfies them. Leave the packaged reference and cost planner available for review.

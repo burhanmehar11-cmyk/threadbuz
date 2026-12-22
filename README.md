@@ -3,8 +3,8 @@
 **Team chat. Clear decisions.** ThreadBuz is web-first team chat in which a team can discuss work privately and show a
 client only the exact version that is ready for review.
 
-> In development. Nothing is hosted yet, no live email or payment is connected, and the current state of every milestone
-> is recorded in [docs/progress.md](docs/progress.md).
+> In development. No live email or payment is connected, and nobody should keep real client work in it yet. The state of every
+> milestone is recorded in [docs/progress.md](docs/progress.md).
 
 ## Run it locally
 
@@ -21,7 +21,8 @@ pnpm dev
 
 | Open | What it is |
 |---|---|
-| http://localhost:3000 | The application |
+| http://localhost:3000 | The public website, and at `/demo` a walkthrough with sample data that needs no account |
+| http://localhost:3000/open | The application: sign in, or continue in your workspace |
 | http://localhost:3000/preview.html | The interface on sample data, with `?state=empty`, `loading`, `error` and `offline` |
 | http://localhost:8025 | Every email the application has sent. Nothing leaves this machine. |
 
@@ -35,6 +36,8 @@ development database. More detail, alternatives to Docker and troubleshooting ar
 | `pnpm check` | Lint, types and unit tests |
 | `pnpm test:integration` | Real PostgreSQL, one throwaway database per test file |
 | `pnpm test:e2e` | Builds the application and drives it in a browser |
+| `pnpm test:e2e:marketing` | Drives three releases of the public website in a browser |
+| `pnpm check:marketing` | Scans the finished public pages after a build |
 | `pnpm build` | Production bundles in `apps/web/dist` and `apps/server/dist` |
 | `pnpm infra:down` / `pnpm infra:reset` | Stop the local services / also delete their data |
 
@@ -42,7 +45,7 @@ development database. More detail, alternatives to Docker and troubleshooting ar
 
 | Path | Contents |
 |---|---|
-| `apps/web` | React client |
+| `apps/web` | React client, and the public website in `src/marketing` |
 | `apps/server` | Fastify API, authentication, Socket.IO gateway, worker |
 | `packages/contracts` | Request, response and event schemas shared by both |
 | `packages/db` | SQL migrations, tenant context, roles |
@@ -54,6 +57,7 @@ development database. More detail, alternatives to Docker and troubleshooting ar
 ## Documents
 
 - [Setup](docs/setup.md)
+- [Hosting](docs/hosting.md)
 - [Decisions](docs/decisions.md)
 - [Engineering specification](docs/engineering-spec.md)
 - [Milestones](docs/milestones/README.md) and [progress](docs/progress.md)

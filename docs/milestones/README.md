@@ -5,6 +5,7 @@ Follow [the master specification](../../Slack-Alternative-Claude-Code-Plan.md). 
 | Stage | Target | Prerequisite |
 |---|---|---|
 | [M1](M1.md) | Brand and foundation · 2–3 days | None |
+| [M1.5](M1.5.md) | Public website, added by the owner | M1 |
 | [M2](M2.md) | Accounts and live chat · 5–7 days | M1 |
 | [M3](M3.md) | Client decisions · 5–8 days | M2 |
 | [M4](M4.md) | Everyday messaging · 6–9 days | M2, M3 |

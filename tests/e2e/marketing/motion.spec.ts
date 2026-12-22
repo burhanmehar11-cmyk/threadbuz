@@ -20,8 +20,6 @@ const later = async (page: Page, ms: number, step = 100) => {
   }
 };
 
-test.slow(({ browserName }) => browserName === 'webkit', 'Without a graphics chip, Safari’s engine takes its time to draw this page.');
-
 test.describe('the opening example', () => {
   test.beforeEach(async ({ page }) => {
     // Time only passes when a test says so, however long the browser takes to draw.

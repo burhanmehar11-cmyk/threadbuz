@@ -2,17 +2,22 @@
 
 ## Current handoff
 
-M1 is implemented and its checks pass. The prototype in `prototype/` is unchanged and still runs by itself.
+**Works today.** Accounts with email or Google, workspaces, invitations, channels, direct messages, threads and live messages between
+separate people, also through a lost connection. The public website with its sample walkthrough. Both run from one
+command, see [setup](setup.md).
 
-**Next task** — M2, first item: the sign-in page with email and Google, verified sign-up, recovery and sign-out, with mail
-captured locally.
+**Live.** Website and app are at https://threadbuz.vercel.app, deployed from `main`, see [hosting](hosting.md). The owner's standing
+instruction of 22 December 2026: finished, tested work goes to `main` without asking first. It doesn't cover spending money, live
+payments, mail to real people, domains or legal details.
 
-No external account is connected. Hosting, live email, payments and a domain all need the owner's separate go-ahead.
+**Next task** — M3, first item: private file storage with validated uploads, previews and short-lived downloads.
 
 | Stage | State | Evidence required |
 |---|---|---|
-| M1 | Verified locally | See below |
-| M2–M5 | Planned | Real permissions, persistence, messaging, isolated reviewers and pilot readiness |
+| M1 | Verified locally and in CI | See below |
+| M1.5 | Live. One check needs people | See below |
+| M2 | Verified locally and in CI, live | See below |
+| M3–M5 | Planned | Isolated reviewers, everyday messaging, pilot readiness |
 | M6 | Requires evidence | Agency interviews and live pilot outcomes |
 | M7–M8 | Planned | Billing fixtures, operations and release QA |
 | M9–M15 | Roadmap | Prioritize based on use and costs after M8 |
@@ -21,6 +26,146 @@ No external account is connected. Hosting, live email, payments and a domain all
 
 Record date, stage, files changed, commands run, observed outcomes, failing tests, decisions and the exact next task. Never
 replace unresolved problems with an assumed pass.
+
+## 22 December 2026 · M1.5 · New home page and sign-in pages
+
+The owner found the first version too plain and asked for a detailed, colourful page with movement, following pumble.com in structure,
+a better sign-in page, real faces instead of drawn ones, and only accurate claims. Live since 22:59 UTC.
+
+**Built.** The home page (`apps/web/src/marketing/pages/home.tsx`, `home-scenes.tsx`, `styles/home.css`) with an opening example that plays a
+campaign once and then waits, live examples for each feature, a list of what works today, day and night on two devices,
+privacy rules, sample projects, comparisons, guides and twelve questions. One picture for all account pages
+(`apps/web/src/pages/account/Scene.tsx`). New pictures for shared links. Three articles published. Search engines may list 17 pages.
+
+**Claims.** Every line under "What your team can use today" names a test, and `apps/web/test/marketing/features.test.ts` fails if that test is
+missing or skipped, or if something unfinished is claimed. The questions on the page and the data for search engines come from
+one file.
+
+| Check | Command | Result |
+|---|---|---|
+| Lint, types, unit tests | `pnpm check` | Pass |
+| Website in a browser, three releases | `pnpm test:e2e:marketing` | 99 passed in Chromium, 98 in Firefox and 98 in WebKit, one skipped in each |
+| App in a browser | `pnpm test:e2e` | 70 passed |
+| PostgreSQL and server | `pnpm test:integration` | 154 passed in 11 files |
+| Finished pages | `pnpm build`, `pnpm check:marketing` | Pass, 24 pages. The home page loads 80.7 KiB of compressed scripts, the target is 160 |
+| Hosted build | `pnpm build:vercel`, then a local emulator | Pass, 20 public pages |
+| Speed of `/` in the lab, medians of three runs, profile as below | Lighthouse 13.9.1 | 100 in all four categories, LCP 1.06 s, TBT 0 ms, CLS 0 |
+| Live site | A browser on desktop and phone size | Home page loaded in 1.0 s, no errors, every address as expected |
+
+**Failures found and fixed.** On phones the chapter buttons had no name for screen readers. Without scripts the opening section covered the
+menu. In Safari's engine a section that was still sliding in kept the page from scrolling to the control that had the focus, so somebody using the
+Tab key lost sight of it. A receipt line started with a dot.
+
+**Not checked.** The points listed as pending below still are.
+
+## 22 December 2026 · M2 · Closed
+
+**What the phase asked for, and where it is proven.** All of it runs with separate accounts in separate browsers, against the real
+server and PostgreSQL.
+
+| Evidence required | Test |
+|---|---|
+| Two browsers exchange posts and recover after a lost connection | `tests/e2e/app/talk.spec.ts`: two people talk, one loses the network, nobody loses a message. Also a lost confirmation, a server in trouble, and no live connection at all |
+| An unrelated person and a removed member can't read, search or subscribe | `talk.spec.ts`: a removed member and a stranger get nothing. `tests/integration/workspaces.test.ts`, `realtime.test.ts`: every address and every signal. There is no search yet, so M4 repeats this for it |
+| Messages survive a restart of PostgreSQL | `tests/integration/managed.test.ts`: the plug is pulled and every message is kept. Runs on PostgreSQL 16, 17 and 18 |
+| Verification, recovery, revocation, sign-out with captured mail | `tests/e2e/app/accounts.spec.ts`, `tests/integration/accounts.test.ts` |
+
+**Failures these tests found.** All fixed, all live.
+
+| Problem | Cause |
+|---|---|
+| The open tab of a removed member kept old messages on the screen for seconds | It asked again and again instead of closing the workspace |
+| A conversation could miss a message until the next one came | Two answers of the server crossed |
+| A tab asked about 750 times a second who is signed in | The answer "nobody" triggered the question again |
+| Changing a password could sign the person out who changed it | The old session ends before the next cookie arrives. All tabs of a browser now wait for it |
+| An invitation "wasn't valid" after confirming an address in its tab | The value of the confirmation link was taken for the invitation |
+| Somebody who is here looked away | Two changes of one person reached the database in the wrong order |
+| While the database was away, a new tab stayed on "Can't connect" until somebody pressed the button | Nothing looked again. The app now says that the server is in trouble and goes on by itself |
+| The hosted function never slept | `greatest(0, NULL)` is 0 in PostgreSQL, so "nothing queued" looked like "due now" |
+| Conversations jumped while pictures loaded | No space was reserved for them |
+
+**Not checked.** A completed sign-in with a real Google account. Load with many people at once. Both belong to M5.
+
+## 22 December 2026 · M1.5 · Public website
+
+The owner inserted this phase and supplied the texts. The checklist is [M1.5](milestones/M1.5.md). The numbers below are from its first
+version, before the new design.
+
+**Built.** 24 pages and a real 404, rendered to HTML at build time (`apps/web/src/marketing`, `apps/web/site`): `/`, `/demo`, `/pricing`,
+`/features` with four pages, `/compare` with four pages, `/resources` with the checklist and export help, `/blog` with three
+articles, `/contact`, `/privacy`, `/terms`, `/status`. The app moved from `/` to `/open`. The server and the Vercel build deliver the
+pages with the same headers and redirects (`apps/server/src/http/site.ts`, `apps/server/src/hosting/vercel-routes.ts`).
+
+**What each kind of release contains.** The build decides, and nothing in a browser can change it.
+
+| Release | Pages | For search engines |
+|---|---|---|
+| On this machine | 24, drafts and templates marked | 0 |
+| Hosted, before signing in works | 15 | 0 |
+| Hosted, invitation only. This is what is live | 20 | 17 |
+| Simulated launch with made-up prices | 21 | 19 |
+
+**Commands and results.** Linux container, Node 24, 4 cores.
+
+| Check | Command | Result |
+|---|---|---|
+| Lint and types | `pnpm lint`, `pnpm typecheck` | Pass |
+| Unit tests, all | `pnpm test` | 287 passed in 14 files |
+| Unit tests of the public site alone | `pnpm test:marketing` | 209 passed in 7 files |
+| Build and scan of the finished pages | `pnpm build`, `pnpm check:marketing` | Pass, 24 pages. The homepage loads 74.6 KiB of compressed scripts, the target is 160 |
+| Browser tests of three releases | `pnpm test:e2e:marketing` | 86 passed in Chromium, and in CI also in Firefox and WebKit |
+| App in a browser, including visitors with real accounts | `pnpm test:e2e` | 40 passed |
+| PostgreSQL and server | `pnpm test:integration` | 121 passed in 8 files |
+| Hosted build with a fresh managed database and a stand-in for Google | `pnpm build:vercel`, then a local emulator of the platform | Pass. Public pages never call the function |
+
+**Speed in the lab.** Lighthouse 13.9.1, medians of three runs, emulated Moto G Power, slow 4G (150 ms, 1638 kbit/s), processor
+slowed four times, headless Chromium 159, launch build. These numbers say nothing about real visitors.
+
+| Page | Performance | Accessibility | Best practices | SEO | LCP | TBT | CLS |
+|---|---|---|---|---|---|---|---|
+| `/` | 100 | 100 | 100 | 100 | 0.76 s | 0 ms | 0 |
+| `/pricing` | 100 | 100 | 100 | 100 | 0.76 s | 0 ms | 0 |
+| `/demo` | 100 | 100 | 100 | 69, because the page asks not to be listed | 1.36 s | 0 ms | 0 |
+
+**Looked at by eye.** All pages at 390 or 1024 pixels, and the homepage, menu, demo, pricing and the longest comparison also at 320, 768 and
+1440 pixels and at 200% zoom. Pictures of the invitation-only release: [docs/evidence/M1.5](evidence/M1.5).
+
+**Failures found and fixed.** Header buttons broke onto two lines at 1024 pixels. The breadcrumb started a line with its slash at 320 pixels.
+A long draft label touched the edge of the screen. An open header menu stayed open when the keyboard moved on. The step
+line of the demo hid under the header. `/index.html` was a second address of the homepage. A header named a feature
+that browsers don't know, which printed an error on every page. An idle worker kept itself awake.
+
+**The walkthrough is a sample.** It runs in the visitor's browser with invented people and proves nothing about real reviews. Those
+come with M3. Messages between real accounts are tested separately, against the server and the database.
+
+**Pending, with what is missing.**
+
+| Check | Needs |
+|---|---|
+| Timed usability test: explain the product, try a revision, find the approved wording, understand the price | People who have never seen it |
+| Screen reader session, physical phones | Devices |
+| Microsoft's plan page | A person who opens it. It refuses automated reading, so its claims were compared through a search index |
+| `/contact` | A support address |
+| Privacy notice and terms | The operator's name and address, the database provider, a legal review |
+| Prices | The owner's approval |
+| Domain, search consoles, sharing cards on real networks | The owner's own accounts |
+
+## 22 December 2026 · Accounts, chat and hosting · first part of M2
+
+**Built.** Sign-up with a confirmed address, sign-in with a password or Google, recovery, sessions, workspaces, invitations, roles,
+public and private channels, direct messages, durable messages with ordering and repair after a lost connection, the mail
+worker, and the login and workspace pages. The checks are in the section that closes M2 above.
+
+**Deployed.** The owner set up a Vercel project, a database and Google credentials, and asked for production deployments only.
+
+| Problem | Cause | Fix |
+|---|---|---|
+| First deployment failed with `STATIC_BUILD_NO_OUT_DIR` | Vercel looked for a folder named `public` | The project writes Vercel's output format itself |
+| Second deployment failed in the license check | Vercel restores packages without pnpm's store | The check reads the installed packages. CI builds once without a store |
+| A hidden sidebar had no visible way back | Only a shortcut and a menu item existed | A "Show sidebar" button at the top left |
+
+**Not checked.** Nobody has reported a completed sign-in with a real Google account. The sign-in was tested with a stand-in for Google.
+Row counts, speed and limits of the live database are unknown to this repository.
 
 ## 22 December 2026 · M1 · Brand and foundation
 
