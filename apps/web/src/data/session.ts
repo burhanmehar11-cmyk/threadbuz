@@ -1,4 +1,4 @@
-import { QueryClient, useQuery } from '@tanstack/react-query';
+import { QueryClient, queryOptions, useQuery } from '@tanstack/react-query';
 import type { Me, PublicConfig } from '@threadbuz/contracts';
 import { clearLocal } from '../lib/drafts.ts';
 import { ApiError, api, apiAs, isCode, onSignedOut } from './api.ts';
@@ -18,24 +18,30 @@ let left = false;
 /** After signing out on purpose, the next person should not land where this one was. */
 export const leftOnPurpose = () => left;
 
+const LOCK = 'threadbuz.session';
+/**
+ * For work that gives this browser a new session, such as changing the password. The old session ends first, and the cookie
+ * of the new one arrives a moment later. In between the answer to "who is signed in?" would be nobody, so no tab asks.
+ */
+export const replaceSession = <T>(work: () => Promise<T>): Promise<T> => navigator.locks.request(LOCK, work);
+
 /** Null means signed out, which is an answer and not a failure. */
-export function useMe() {
-  return useQuery({
-    queryKey: ['me'],
-    queryFn: async ({ signal }): Promise<Me | null> => {
-      try {
-        const me = await api.get<Me>('/me', { signal });
-        left = false;
-        return me;
-      } catch (error) {
-        if (isCode(error, 'unauthenticated')) return null;
-        throw error;
-      }
-    },
-    staleTime: 60_000,
-    refetchOnWindowFocus: 'always',
-  });
-}
+export const meQuery = queryOptions({
+  queryKey: ['me'],
+  queryFn: ({ signal }) => navigator.locks.request(LOCK, { mode: 'shared' }, async (): Promise<Me | null> => {
+    try {
+      const me = await api.get<Me>('/me', { signal });
+      left = false;
+      return me;
+    } catch (error) {
+      if (isCode(error, 'unauthenticated')) return null;
+      throw error;
+    }
+  }),
+  staleTime: 60_000,
+  refetchOnWindowFocus: 'always',
+});
+export const useMe = () => useQuery(meQuery);
 export const refreshMe = () => queryClient.invalidateQueries({ queryKey: ['me'] });
 
 export const useConfig = () =>
@@ -56,9 +62,9 @@ export function forgetAccountData(): void {
   queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== 'me' && query.queryKey[0] !== 'config' });
 }
 
-// Any request can be the first to learn that the session is over.
+// Any request can be the first to learn that the session is over. Several at once need only one answer.
 onSignedOut(() => {
-  if (queryClient.getQueryData(['me'])) void refreshMe();
+  if (queryClient.getQueryData(['me'])) void queryClient.invalidateQueries({ queryKey: ['me'] }, { cancelRefetch: false });
 });
 
 export async function signOut(userId: string): Promise<void> {

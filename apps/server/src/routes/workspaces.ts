@@ -37,7 +37,7 @@ export function workspaceRoutes(route: Router, { config, pool, sealer, limiter }
 
   // Invitation tokens travel in the body, never in an address.
   route.open('POST', '/api/v1/invites/peek', { body: z.object({ token: InviteToken }), response: InvitePeek }, async ({ request, body }) => {
-    limiter.take(`peek:${request.ip}`, 60, 60_000);
+    limiter.take(`peek:${request.ip}`, 2 * config.AUTH_ATTEMPTS_PER_MINUTE, 60_000);
     return peekInvite(pool, body.token);
   });
   route.user('POST', '/api/v1/invites/accept', { body: AcceptInviteInput, response: AcceptInviteResult }, async ({ me, body }) => {

@@ -54,7 +54,7 @@ export function Problem({ error, onRetry }: { error: unknown; onRetry: () => Pro
     void onRetry().finally(() => setBusy(false));
   };
   return (
-    <Frame title={waiting ? 'Almost ready' : 'Can’t connect'} lead={messageOf(error)}>
+    <Frame title={waiting ? 'Almost ready' : isCode(error, 'rate_limited') ? 'One moment' : 'Can’t connect'} lead={messageOf(error)}>
       {open.length ? (
         <>
           <ol className="steps">{open.map((key) => <li key={key}><b>{STEP[key]}</b><p>{(error as ApiError).fields[key]}</p></li>)}</ol>

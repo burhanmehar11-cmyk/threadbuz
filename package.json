@@ -26,6 +26,7 @@
     "db:migrate": "node packages/db/src/cli.ts migrate",
     "db:status": "node packages/db/src/cli.ts status",
     "db:seed": "node --env-file-if-exists=.env apps/server/src/seed.ts",
+    "invite:owner": "node apps/server/src/cli/operator.ts invite-owner",
     "dev": "node scripts/dev.ts",
     "build": "pnpm --filter @threadbuz/web build && node scripts/notices.ts && pnpm --filter @threadbuz/server build",
     "build:vercel": "pnpm --filter @threadbuz/web build && node scripts/notices.ts && pnpm --filter @threadbuz/server build:vercel",
