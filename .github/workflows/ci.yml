@@ -25,6 +25,10 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      # Vercel restores node_modules from a cache without pnpm's store, so its build must not need one.
+      - run: pnpm build:vercel
+        env:
+          npm_config_store_dir: ${{ runner.temp }}/no-store
 
   integration:
     runs-on: ubuntu-latest

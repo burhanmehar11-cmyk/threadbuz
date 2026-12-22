@@ -1,27 +1,68 @@
 /**
  * Collects the license texts of every package that ships with ThreadBuz into the web build, and
  * fails if a license appears that has not been reviewed. Runs as part of `pnpm build`.
+ *
+ * Reads the installed packages themselves. `pnpm licenses` needs pnpm's own store, which hosts
+ * that restore node_modules from a build cache do not have.
  */
-import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { ROOT } from './env.ts';
 
 // LGPL covers only the libvips binary that sharp loads as a separate shared library.
 const REVIEWED = new Set(['MIT', 'MIT-0', 'ISC', 'BSD-2-Clause', 'BSD-3-Clause', '0BSD', 'Apache-2.0', 'BlueOak-1.0.0', 'MPL-2.0', 'CC0-1.0', 'Unlicense', 'LGPL-3.0-or-later']);
 
+interface Manifest {
+  name: string;
+  version: string;
+  private?: boolean;
+  homepage?: string;
+  license?: string | { type?: string };
+  licenses?: { type?: string }[];
+  dependencies?: Record<string, string>;
+  optionalDependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
+}
 interface Entry {
   name: string;
-  versions: string[];
-  paths: string[];
+  version: string;
   license: string;
-  homepage?: string;
+  homepage: string;
+  dir: string;
 }
-const pnpm = process.env.npm_execpath;
-const args = ['licenses', 'list', '--prod', '--json', '--filter', '@threadbuz/web', '--filter', '@threadbuz/server'];
-const raw = pnpm?.endsWith('js') ? execFileSync(process.execPath, [pnpm, ...args], { cwd: ROOT, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }) : execFileSync('pnpm', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
-const entries = Object.values(JSON.parse(raw) as Record<string, Entry[]>).flat().sort((a, b) => a.name.localeCompare(b.name));
 
+/** Finds a package the way Node does: in the nearest node_modules above the one that needs it. */
+function locate(name: string, from: string): string | null {
+  for (let dir = from; ; dir = path.dirname(dir)) {
+    const candidate = path.join(dir, 'node_modules', name);
+    if (existsSync(path.join(candidate, 'package.json'))) return realpathSync(candidate);
+    if (dir === path.dirname(dir)) return null;
+  }
+}
+const licenseOf = ({ license, licenses }: Manifest) => (typeof license === 'string' ? license : (license?.type ?? licenses?.map((item) => item.type).join(' OR '))) || 'Unknown';
+
+const found = new Map<string, Entry>();
+const visited = new Set<string>();
+const missing: string[] = [];
+const queue = ['apps/web', 'apps/server'].map((dir) => path.join(ROOT, dir));
+for (let dir = queue.pop(); dir; dir = queue.pop()) {
+  if (visited.has(dir)) continue;
+  visited.add(dir);
+  const manifest = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8')) as Manifest;
+  // Packages of this repository are not third-party software, but what they use is.
+  if (dir.includes(`${path.sep}node_modules${path.sep}`)) {
+    found.set(`${manifest.name}@${manifest.version}`, { name: manifest.name, version: manifest.version, license: licenseOf(manifest), homepage: manifest.homepage ?? '', dir });
+  }
+  for (const name of new Set([...Object.keys(manifest.dependencies ?? {}), ...Object.keys(manifest.optionalDependencies ?? {}), ...Object.keys(manifest.peerDependencies ?? {})])) {
+    const next = locate(name, dir);
+    if (next) queue.push(next);
+    // Optional packages for other systems and unused peers are not installed.
+    else if (manifest.dependencies?.[name] && !manifest.optionalDependencies?.[name]) missing.push(`${name}, needed by ${manifest.name}`);
+  }
+}
+if (missing.length) throw new Error(`Not installed: ${missing.join('; ')}. Run pnpm install.`);
+
+const entries = [...found.values()].sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version));
 const unreviewed = entries.filter((entry) => !REVIEWED.has(entry.license));
 if (unreviewed.length) {
   console.error(`Unreviewed licenses: ${unreviewed.map((entry) => `${entry.name} (${entry.license})`).join(', ')}`);
@@ -34,9 +75,8 @@ const textOf = (dir: string) => {
 };
 const byText = new Map<string, string[]>();
 for (const entry of entries) {
-  const label = `${entry.name} ${entry.versions.join(', ')} (${entry.license})`;
-  const text = textOf(entry.paths[0]!) ?? `Licensed under ${entry.license}. ${entry.homepage ?? ''}`.trim();
-  byText.set(text, [...(byText.get(text) ?? []), label]);
+  const text = textOf(entry.dir) ?? `Licensed under ${entry.license}. ${entry.homepage}`.trim();
+  byText.set(text, [...(byText.get(text) ?? []), `${entry.name} ${entry.version} (${entry.license})`]);
 }
 const output = [
   'ThreadBuz includes the following open source software. Thank you to everyone who maintains it.',
