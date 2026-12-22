@@ -34,7 +34,7 @@ const SOCKETS_PER_USER = 40;
 const SESSION_CHECK_MS = 60_000;
 const PRESENCE_BEAT_MS = 30_000;
 /** The signal connection closes once nobody is left to tell. */
-const IDLE_LISTENER_MS = 5_000;
+export const IDLE_LISTENER_MS = 5_000;
 
 /**
  * Sockets carry hints, typing and presence. Every hint is checked against the database at the moment it is

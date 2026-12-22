@@ -9,7 +9,12 @@ const app = await buildApp({ config, pool });
 
 const readiness = await checkReadiness(pool);
 if (!readiness.ready) {
-  const help = { database_unreachable: 'Start PostgreSQL (pnpm infra:up).', schema_mismatch: 'Run pnpm db:migrate with the release you are starting.', unsafe_role: 'DATABASE_URL must use the restricted app role.' };
+  const help = {
+    database_unreachable: 'Start PostgreSQL (pnpm infra:up).',
+    login_refused: 'Run pnpm db:bootstrap, which gives every role the password in its connection string.',
+    schema_mismatch: 'Run pnpm db:migrate with the release you are starting.',
+    unsafe_role: 'DATABASE_URL must use the restricted app role.',
+  };
   app.log.fatal({ reason: readiness.reason }, `Refusing to start. ${help[readiness.reason]}`);
   await pool.end();
   process.exit(1);

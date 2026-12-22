@@ -3,6 +3,8 @@ import { createPool } from '@threadbuz/db';
 import type { Config } from '../config.ts';
 import { createSealer } from '../lib/crypto.ts';
 import { createTransport } from '../mail/transport.ts';
+import { IDLE_LISTENER_MS } from '../realtime/gateway.ts';
+import { LEAVE_GRACE_MS } from '../realtime/presence.ts';
 import { drain, scheduleRecurring, type RunDeps } from '../worker/run.ts';
 
 export interface UpkeepDeps {
@@ -16,8 +18,8 @@ export interface UpkeepDeps {
 export const IDLE_MS = 5000;
 /** The platform counts the time in which any connection is open, so nobody stays connected to an empty workspace. */
 export const REST_MS = 5 * 60_000;
-/** Longer than the gateway needs to say who left and to close its signal connection. */
-const AFTER_SOCKET_MS = 6500;
+/** The gateway waits before it says who left, and the connection it uses for that closes a while later. */
+const AFTER_SOCKET_MS = Math.max(LEAVE_GRACE_MS + IDLE_MS, IDLE_LISTENER_MS) + 1000;
 const LOOK_EVERY_MS = 60_000;
 /** One round of work, including waiting for a retry that is due soon. */
 const ROUND_MS = 120_000;
@@ -34,13 +36,16 @@ export function createUpkeep({ config, log, hold }: UpkeepDeps) {
   const tasks = new Set<Promise<unknown>>();
   let current: Promise<void> | null = null;
   let again = false;
+  let closing = false;
   let lastLook = 0;
   let wake: () => void = () => undefined;
 
   /** Milliseconds until the next queued job, or null when there is none. */
   const nextDue = async (): Promise<number | null> => {
-    const { rows } = await pool.query<{ ms: number | null }>(`SELECT greatest(0, extract(epoch FROM min(run_at) - now()) * 1000)::float8 AS ms FROM outbox_jobs WHERE state = 'queued'`);
-    return rows[0]?.ms ?? null;
+    const { rows } = await pool.query<{ ms: number | null }>(`SELECT extract(epoch FROM min(run_at) - now())::float8 * 1000 AS ms FROM outbox_jobs WHERE state = 'queued'`);
+    // Not left to SQL: its greatest() passes over null, and then "nothing to do" looks like "due now".
+    const ms = rows[0]?.ms ?? null;
+    return ms === null ? null : Math.max(0, ms);
   };
   const round = async () => {
     const until = Date.now() + ROUND_MS;
@@ -51,14 +56,14 @@ export function createUpkeep({ config, log, hold }: UpkeepDeps) {
         await scheduleRecurring(pool);
         await drain(deps);
         const due = await nextDue();
-        if (again || due === null || Date.now() + due > until) continue;
+        if (closing || again || due === null || Date.now() + due > until) continue;
         // A message that failed is tried again soon, not when somebody next opens the site.
         await new Promise<void>((resolve) => {
           const timer = setTimeout(resolve, due + 50);
           wake = () => (clearTimeout(timer), resolve());
         });
         again = true;
-      } while (again && Date.now() < until);
+      } while (again && !closing && Date.now() < until);
     } catch (error) {
       log.warn({ name: (error as Error).name, code: (error as { code?: string }).code }, 'could not look for work');
     }
@@ -90,6 +95,7 @@ export function createUpkeep({ config, log, hold }: UpkeepDeps) {
       server.prependListener('upgrade', (_request, socket) => hold(new Promise<void>((resolve) => socket.once('close', () => void pause(AFTER_SOCKET_MS).then(resolve)))));
     },
     async close(): Promise<void> {
+      closing = true;
       wake();
       await current;
       deps.mail.close();

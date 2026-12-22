@@ -25,6 +25,7 @@ const release = ((): Release => {
 
 const NOT_READY: Record<Exclude<Readiness, { ready: true }>['reason'], string> = {
   database_unreachable: 'The connected database can’t be reached.',
+  login_refused: 'The connected database doesn’t accept the login of this deployment. Redeploy to renew it.',
   schema_mismatch: 'The connected database isn’t set up for this version yet. Redeploy to finish it.',
   unsafe_role: 'DATABASE_URL logs in with more rights than the app may have. Use the login the build created.',
 };
