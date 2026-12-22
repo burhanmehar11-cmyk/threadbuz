@@ -1,6 +1,8 @@
 import { IconButton } from '../ui/Button.tsx';
-import { ArrowLeft, ArrowRight, CircleHelp, History, Icon, Menu, Search } from '../ui/Icon.tsx';
+import { ArrowLeft, ArrowRight, CircleHelp, History, Icon, Menu, PanelLeft, Search } from '../ui/Icon.tsx';
+import { usePrefs } from '../lib/prefs.ts';
 import { useWorkspaceView } from '../lib/view.ts';
+import { toggleSidebar } from './Shell.tsx';
 
 export const isMac = /mac|iphone|ipad/i.test(navigator.userAgent);
 export const modKey = isMac ? '⌘' : 'Ctrl';
@@ -18,12 +20,14 @@ interface TopBarProps {
 
 export function TopBar({ onHome, onToggleDrawer, drawerOpen, onSearch, onHelp, onBack, onForward, onHistory }: TopBarProps) {
   const { workspace } = useWorkspaceView();
+  const { sidebar } = usePrefs();
   return (
     <header className="topbar">
       <button type="button" className="brand" onClick={onHome} aria-label="ThreadBuz home">
         <img src="/ThreadBuz.svg" alt="" width={28} height={28} />
         ThreadBuz
       </button>
+      {sidebar ? null : <IconButton icon={PanelLeft} size={20} label="Show sidebar" className="show-sidebar" aria-keyshortcuts={isMac ? 'Meta+Shift+D' : 'Control+Shift+D'} onClick={toggleSidebar} />}
       <IconButton icon={Menu} size={23} label={drawerOpen ? 'Close navigation' : 'Open navigation'} className="menu-btn" aria-expanded={drawerOpen} onClick={onToggleDrawer} />
       <div className="searchbar" role="search">
         <IconButton icon={ArrowLeft} label="Back" onClick={onBack} disabled={!onBack} />

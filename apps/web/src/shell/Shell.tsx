@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useEscapeLayer } from '../lib/escape.ts';
-import { usePrefs } from '../lib/prefs.ts';
+import { getPrefs, setPrefs, usePrefs } from '../lib/prefs.ts';
 import { useWorkspaceView } from '../lib/view.ts';
 
 interface ShellProps {
@@ -19,6 +19,14 @@ const BANNER = {
   polling: 'Live updates are paused. New messages still arrive every few seconds.',
   offline: 'You’re offline. Messages will send when you reconnect.',
 } as const;
+
+/** Hides or shows the sidebar. The button that was used goes away with it, so the one that reverses it takes the focus. */
+export function toggleSidebar(): void {
+  const show = !getPrefs().sidebar;
+  const focusLeaves = document.activeElement?.closest('.sidebar, .show-sidebar');
+  setPrefs({ sidebar: show });
+  if (focusLeaves) requestAnimationFrame(() => document.querySelector<HTMLElement>(show ? '.hide-sidebar' : '.show-sidebar')?.focus());
+}
 
 /** The frame. Layout only: every region decides its own content. */
 export function Shell({ topbar, rail, sidebar, thread, drawerOpen, onCloseDrawer, onReconnect, children }: ShellProps) {

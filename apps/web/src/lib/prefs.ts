@@ -40,6 +40,8 @@ window.addEventListener('storage', (event) => {
   }
 });
 
+export const getPrefs = (): Prefs => current;
+
 export function setPrefs(change: Partial<Prefs>): void {
   current = { ...current, ...change };
   try {

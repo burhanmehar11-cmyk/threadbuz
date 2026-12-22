@@ -11,7 +11,7 @@ import { ThreadPane } from '../room/ThreadPane.tsx';
 import { Timeline } from '../room/Timeline.tsx';
 import { HelpDialog } from '../shell/HelpDialog.tsx';
 import { Rail } from '../shell/Rail.tsx';
-import { Shell } from '../shell/Shell.tsx';
+import { Shell, toggleSidebar } from '../shell/Shell.tsx';
 import { Sidebar } from '../shell/Sidebar.tsx';
 import { TopBar } from '../shell/TopBar.tsx';
 import { Empty } from '../ui/Empty.tsx';
@@ -109,7 +109,7 @@ function Preview({ people }: { people: Member[] }) {
               setDrawer(false);
             }}
             onPage={() => undefined} onWorkspace={(element) => setMenu({ element })} onNewMessage={() => undefined} onCreateChannel={() => undefined} onAddChannels={() => undefined} onNewDm={() => undefined}
-            onRoomMenu={(_, element, point) => setMenu({ element, point })} onPreferences={() => setPrefs({ theme: prefs.theme === 'dark' ? 'light' : 'dark' })} onHide={() => setPrefs({ sidebar: false })}
+            onRoomMenu={(_, element, point) => setMenu({ element, point })} onPreferences={() => setPrefs({ theme: prefs.theme === 'dark' ? 'light' : 'dark' })} onHide={toggleSidebar}
           />
         }
         thread={thread ? (

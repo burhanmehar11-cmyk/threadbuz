@@ -5,12 +5,11 @@ import { useStore } from '../../lib/store.ts';
 import { WorkspaceStore, type WorkspaceState } from '../../data/workspace.ts';
 import { useDrafts } from '../../lib/drafts.ts';
 import { keepNext, rememberWorkspace } from '../../lib/pending.ts';
-import { setPrefs, usePrefs } from '../../lib/prefs.ts';
 import { useTitle } from '../../lib/title.ts';
 import { roomLabel, WorkspaceViewContext, type WorkspaceView } from '../../lib/view.ts';
 import { HelpDialog } from '../../shell/HelpDialog.tsx';
 import { Rail } from '../../shell/Rail.tsx';
-import { Shell } from '../../shell/Shell.tsx';
+import { Shell, toggleSidebar } from '../../shell/Shell.tsx';
 import { Sidebar } from '../../shell/Sidebar.tsx';
 import { TopBar } from '../../shell/TopBar.tsx';
 import { Button } from '../../ui/Button.tsx';
@@ -84,7 +83,6 @@ function Inside({ me, store, state, boot }: { me: Me; store: WorkspaceStore; sta
   const navigate = useNavigate();
   const location = useLocation();
   const history = useHistory();
-  const prefs = usePrefs();
   const [drawer, setDrawer] = useState(false);
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [menu, setMenu] = useState<{ anchor: Anchor; label: string; items: MenuItem[] } | null>(null);
@@ -145,6 +143,7 @@ function Inside({ me, store, state, boot }: { me: Me; store: WorkspaceStore; sta
       const mod = event.metaKey || event.ctrlKey;
       if (mod && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'k') setDialog({ kind: 'switcher' });
       else if (mod && !event.altKey && event.key === '/') setDialog({ kind: 'help' });
+      else if (mod && event.shiftKey && !event.altKey && event.key.toLowerCase() === 'd') toggleSidebar();
       else if (event.altKey && event.shiftKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
         const others = next.filter((item) => item.id !== here);
         const target = event.key === 'ArrowDown' ? others[0] : others.at(-1);
@@ -273,7 +272,7 @@ function Inside({ me, store, state, boot }: { me: Me; store: WorkspaceStore; sta
               onNewDm={() => setDialog({ kind: 'new-dm' })}
               onRoomMenu={(next, element, point) => setRoomMenu({ room: next, anchor: { element, point } })}
               onPreferences={() => setDialog({ kind: 'preferences' })}
-              onHide={() => setPrefs({ sidebar: !prefs.sidebar })}
+              onHide={toggleSidebar}
             />
           }
           thread={place.kind === 'room' && place.rootId && room ? <Thread key={place.rootId} room={room} rootId={place.rootId} target={target?.id === place.rootId ? null : target} /> : undefined}

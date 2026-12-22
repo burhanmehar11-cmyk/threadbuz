@@ -5,6 +5,8 @@
 .topbar .icon-btn:hover:not(:disabled) { background: #ffffff1f; }
 .brand { gap: 9px; font-size: 17px; font-weight: 750; letter-spacing: -.55px; color: #fff; text-decoration: none; display: inline-flex; align-items: center; border-radius: 6px; }
 .brand img { width: 28px; height: 28px; }
+/* Sits above the place the sidebar left, so it is the first thing somebody sees when looking for it. */
+.show-sidebar { margin: 0 auto 0 10px; background: #ffffff22; color: #fff; }
 .searchbar { position: absolute; left: 48%; transform: translateX(-50%); display: flex; align-items: center; gap: 7px; width: min(60%, 820px); }
 .searchbar .find { flex: 1; justify-content: flex-start; gap: 10px; min-width: 0; height: 30px; margin-left: 8px; padding: 0 12px; background: #ffffff2b; color: #fff; font-size: 14px; }
 .searchbar .find:hover { background: #ffffff3e; }
@@ -81,16 +83,18 @@ hr + .group { margin-top: 0; }
   .group { margin-top: 8px; }
 }
 @media (max-width: 1130px) {
-  .app.has-thread .sidebar { display: none; }
+  /* The open thread takes the sidebar's room. Closing it brings the sidebar, or the button for it, back. */
+  .app.has-thread .sidebar, .app.has-thread .show-sidebar { display: none; }
+  .app.no-sidebar .searchbar { left: 52%; width: 54%; }
   .app.has-thread .main { border-radius: 12px 0 0 12px; }
   .thread { flex-basis: 37vw; }
 }
 @media (max-width: 820px) {
   .app { padding: 48px 0 0; padding-bottom: env(safe-area-inset-bottom); }
   .topbar { padding: 0 max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left)); }
-  .topbar .brand, .searchbar > :not(.find) { display: none; }
+  .topbar .brand, .topbar .show-sidebar, .searchbar > :not(.find) { display: none; }
   .menu-btn { display: inline-flex; }
-  .searchbar { left: 50%; width: calc(100% - 116px); }
+  .searchbar, .app.no-sidebar .searchbar { left: 50%; width: calc(100% - 116px); }
   .searchbar .find { height: 32px; margin: 0; }
   .find kbd { display: none; }
   .app:not(.drawer) .rail, .app:not(.drawer) .sidebar { display: none; }
@@ -109,7 +113,7 @@ hr + .group { margin-top: 0; }
   .menu-btn, .topbar > .icon-btn { width: var(--touch); height: var(--touch); }
   .searchbar .find { position: relative; }
   .searchbar .find::after { content: ''; position: absolute; inset: -6px 0; }
-  .searchbar { width: calc(100% - 128px); }
+  .searchbar, .app.no-sidebar .searchbar { width: calc(100% - 128px); }
 }
 @media (max-height: 520px) and (max-width: 940px) {
   .rail { gap: 6px; }

@@ -50,6 +50,55 @@ test.describe('layout', () => {
   });
 });
 
+test.describe('sidebar', () => {
+  const show = (page: Page) => page.getByRole('button', { name: 'Show sidebar' });
+  const hide = (page: Page) => page.getByRole('button', { name: 'Hide sidebar' });
+
+  test('can be hidden and brought back', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page);
+    await expect(show(page)).toHaveCount(0);
+    await page.locator('.sidebar').hover();
+    await hide(page).click();
+    await expect(page.locator('.sidebar')).toBeHidden();
+    await expect(show(page)).toBeInViewport({ ratio: 1 });
+    // The choice is remembered, and so is the way back.
+    await page.reload();
+    await expect(page.locator('.sidebar')).toBeHidden();
+    await show(page).click();
+    await expect(page.locator('.sidebar')).toBeVisible();
+    await expect(show(page)).toHaveCount(0);
+  });
+  test('keeps the keyboard on the button that reverses it', async ({ page }) => {
+    await open(page);
+    await hide(page).focus();
+    await page.keyboard.press('Enter');
+    await expect(show(page)).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(hide(page)).toBeFocused();
+    await expect(page.locator('.sidebar')).toBeVisible();
+  });
+  for (const width of [821, 1024, 1131, 1440]) {
+    test(`the button to bring it back has its own room at ${width}`, async ({ page }) => {
+      await page.addInitScript(() => localStorage.setItem('threadbuz.appearance.v1', JSON.stringify({ sidebar: false })));
+      await page.setViewportSize({ width, height: 800 });
+      await open(page);
+      const [brand, button, search] = await Promise.all([page.locator('.brand'), show(page), page.locator('.searchbar')].map(async (part) => (await part.boundingBox())!));
+      expect(button!.x).toBeGreaterThanOrEqual(brand!.x + brand!.width);
+      expect(search!.x).toBeGreaterThanOrEqual(button!.x + button!.width);
+      expect(await overflow(page)).toBeLessThanOrEqual(0);
+    });
+  }
+  test('on a phone the menu still opens it', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('threadbuz.appearance.v1', JSON.stringify({ sidebar: false })));
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page);
+    await expect(show(page)).toBeHidden();
+    await page.getByRole('button', { name: 'Open navigation' }).click();
+    await expect(page.locator('.sidebar')).toBeVisible();
+  });
+});
+
 test.describe('states', () => {
   test('empty workspace', async ({ page }) => {
     await open(page, 'empty');

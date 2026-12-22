@@ -9,6 +9,7 @@ const SHORTCUTS: readonly (readonly [string, string])[] = [
   ['Bold, italic, code', `${modKey} B, I, E`],
   ['Message actions', 'Shift F10'],
   ['Close the top panel, menu or thread', 'Esc'],
+  ['Hide or show the sidebar', `${modKey} Shift D`],
   ['Previous or next unread conversation', 'Alt Shift ↑ ↓'],
   ['This help', `${modKey} /`],
 ];
