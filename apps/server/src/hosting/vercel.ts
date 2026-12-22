@@ -10,7 +10,7 @@ import { pino } from 'pino';
 import { buildApp } from '../app.ts';
 import { checkReadiness, type Readiness } from '../http/health.ts';
 import { AppError } from '../lib/errors.ts';
-import { createUpkeep, IDLE_MS } from './upkeep.ts';
+import { createUpkeep, IDLE_MS, REST_MS } from './upkeep.ts';
 import { configOn, fromVercel, ownerStep, type Steps } from './vercel-env.ts';
 
 /** Written by the build: where this deployment runs, and why its database could not be prepared. */
@@ -63,7 +63,7 @@ async function start(): Promise<Server> {
   }
 
   const upkeep = createUpkeep({ config, log: pino({ level: config.LOG_LEVEL, base: null, name: 'upkeep' }), hold });
-  const app = await buildApp({ config, pool, suspends: { idleMs: IDLE_MS, onBackground: upkeep.track } });
+  const app = await buildApp({ config, pool, suspends: { idleMs: IDLE_MS, restMs: REST_MS, onBackground: upkeep.track } });
   upkeep.attach(app.server);
   await app.ready();
   return app.server;

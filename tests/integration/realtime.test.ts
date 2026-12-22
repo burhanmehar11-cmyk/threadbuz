@@ -96,6 +96,19 @@ describe('connecting', () => {
     await settle();
     expect([other.rooms, other.changes, other.presence]).toEqual([[], [], null]);
   });
+
+  it('asks browsers to hang up in quiet times only where open connections cost something', async () => {
+    const tab = await connect(maya, null);
+    expect(await tab.watch(studio.id)).toMatchObject({ ok: true, restMs: null });
+    const costly = await buildApp({ config: server.config, pool: server.db.pool('app'), suspends: { idleMs: 5000, restMs: 300_000, onBackground: () => undefined } });
+    try {
+      const other = await connect(maya, null, await costly.listen({ port: 0, host: '127.0.0.1' }));
+      expect(await other.watch(studio.id)).toMatchObject({ ok: true, restMs: 300_000 });
+      other.socket.disconnect();
+    } finally {
+      await costly.close();
+    }
+  });
 });
 
 describe('hints', () => {

@@ -25,6 +25,8 @@ export interface GatewayDeps {
   pool: pg.Pool;
   sessions: Sessions;
   log: FastifyBaseLogger;
+  /** Asks browsers to hang up after this long without anybody active. For hosts that bill for open connections. */
+  restMs?: number | undefined;
 }
 
 const SOCKETS_PER_USER = 40;
@@ -39,7 +41,7 @@ const IDLE_LISTENER_MS = 5_000;
  * Sockets carry hints, typing and presence. Every hint is checked against the database at the moment it is
  * sent, because the person may have been removed since they connected. Content always comes over HTTP.
  */
-export function createGateway({ server, config, pool, sessions, log }: GatewayDeps) {
+export function createGateway({ server, config, pool, sessions, log, restMs }: GatewayDeps) {
   const instance = randomUUID();
   const limiter = createLimiter();
   const io = new Server<ClientEvents, ServerEvents, Record<string, never>, SocketData>(server, {
@@ -306,7 +308,7 @@ export function createGateway({ server, config, pool, sessions, log }: GatewayDe
         if (!rooms) return reply({ ok: false, code: 'not_found' });
         if (!socket.connected) return unwatch(socket);
         publish(workspaceId, userId);
-        reply({ ok: true, rooms, presence: await presence(workspaceId) });
+        reply({ ok: true, rooms, presence: await presence(workspaceId), restMs: restMs ?? null });
       })().catch(() => {
         unwatch(socket);
         reply({ ok: false, code: 'unavailable' });

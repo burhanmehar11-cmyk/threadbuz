@@ -64,9 +64,10 @@ export class Live {
   }
   stop(): void {
     clearTimeout(this.#retry);
-    this.#clearGrace();
-    this.#subscribed = false;
     this.#socket.disconnect();
+    // Hanging up on purpose is no loss, so nothing may report one later.
+    this.#subscribed = false;
+    this.#clearGrace();
   }
   /** Tries at once, for example when the network returns or someone presses "Try now". */
   nudge(): void {

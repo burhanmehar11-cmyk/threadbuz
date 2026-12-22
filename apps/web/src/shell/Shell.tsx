@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { useEscapeLayer } from '../lib/escape.ts';
 import { getPrefs, setPrefs, usePrefs } from '../lib/prefs.ts';
 import { useWorkspaceView } from '../lib/view.ts';
@@ -18,14 +19,15 @@ const BANNER = {
   connecting: 'Reconnecting…',
   polling: 'Live updates are paused. New messages still arrive every few seconds.',
   offline: 'You’re offline. Messages will send when you reconnect.',
+  resting: 'Updates are paused because nobody was here for a while. Tap or press a key to continue.',
 } as const;
 
 /** Hides or shows the sidebar. The button that was used goes away with it, so the one that reverses it takes the focus. */
 export function toggleSidebar(): void {
   const show = !getPrefs().sidebar;
   const focusLeaves = document.activeElement?.closest('.sidebar, .show-sidebar');
-  setPrefs({ sidebar: show });
-  if (focusLeaves) requestAnimationFrame(() => document.querySelector<HTMLElement>(show ? '.hide-sidebar' : '.show-sidebar')?.focus());
+  flushSync(() => setPrefs({ sidebar: show }));
+  if (focusLeaves) document.querySelector<HTMLElement>(show ? '.hide-sidebar' : '.show-sidebar')?.focus();
 }
 
 /** The frame. Layout only: every region decides its own content. */
@@ -51,7 +53,7 @@ export function Shell({ topbar, rail, sidebar, thread, drawerOpen, onCloseDrawer
         {view.connection === 'online' ? null : (
           <div className={`banner ${view.connection}`} role="status">
             {BANNER[view.connection]}
-            {view.connection !== 'connecting' && onReconnect ? <button type="button" onClick={onReconnect}>Try now</button> : null}
+            {(view.connection === 'polling' || view.connection === 'offline') && onReconnect ? <button type="button" onClick={onReconnect}>Try now</button> : null}
           </div>
         )}
         {children}

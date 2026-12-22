@@ -11,7 +11,7 @@ export interface WorkspaceView {
   memberById: ReadonlyMap<string, Member>;
   rooms: Room[];
   presenceOf: (userId: string) => Presence;
-  connection: 'online' | 'connecting' | 'polling' | 'offline';
+  connection: 'online' | 'connecting' | 'polling' | 'offline' | 'resting';
 }
 export const WorkspaceViewContext = createContext<WorkspaceView | null>(null);
 export function useWorkspaceView(): WorkspaceView {

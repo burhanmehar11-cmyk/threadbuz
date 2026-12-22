@@ -131,10 +131,12 @@ export class Outbox extends Store<{ items: readonly Unsent[] }> {
     if (this.#busy.has(roomId) || !this.#running) return;
     this.#busy.add(roomId);
     let attempt = 0;
+    let current = '';
     try {
       for (;;) {
         const item = this.state.items.find((other) => other.roomId === roomId && other.state === 'waiting');
         if (!item || !this.#running) return;
+        if (item.clientMessageId !== current) [current, attempt] = [item.clientMessageId, 0];
         try {
           const { message } = await this.#api.post<SendMessageResult>(`/rooms/${roomId}/messages`, {
             clientMessageId: item.clientMessageId,
@@ -143,7 +145,6 @@ export class Outbox extends Store<{ items: readonly Unsent[] }> {
             fileIds: item.files.map((file) => file.id),
             mentionIds: item.mentionIds,
           });
-          attempt = 0;
           this.#sent(message);
           this.#remove([item.clientMessageId]);
         } catch (error) {
@@ -184,7 +185,10 @@ export class Outbox extends Store<{ items: readonly Unsent[] }> {
       this.#previews.delete(id);
       this.#storage?.removeItem(this.#prefix + id);
     }
+    const gone = this.state.items.filter((item) => ids.includes(item.clientMessageId));
     this.set({ items: this.state.items.filter((item) => !ids.includes(item.clientMessageId)) });
+    // The next message has no reason to wait for the repeat of this one.
+    for (const roomId of new Set(gone.map((item) => item.roomId))) this.#waiting.get(roomId)?.();
   }
   #write(item: Unsent): void {
     try {

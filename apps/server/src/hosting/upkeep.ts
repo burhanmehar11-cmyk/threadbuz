@@ -14,6 +14,8 @@ export interface UpkeepDeps {
 
 /** Unused database connections close this soon, so none is left open in a suspended process. */
 export const IDLE_MS = 5000;
+/** The platform counts the time in which any connection is open, so nobody stays connected to an empty workspace. */
+export const REST_MS = 5 * 60_000;
 /** Longer than the gateway needs to say who left and to close its signal connection. */
 const AFTER_SOCKET_MS = 6500;
 const LOOK_EVERY_MS = 60_000;
