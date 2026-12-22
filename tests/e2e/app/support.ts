@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import AxeBuilder from '@axe-core/playwright';
 import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { createPool } from '@threadbuz/db';
 
@@ -122,3 +123,30 @@ export async function linkIn(email: string, subject: RegExp): Promise<string> {
   return /http:\/\/\S+#\S+/.exec(Text)![0];
 }
 export const mailed = async (email: string, subject: RegExp): Promise<string> => (await linkIn(email, subject)).split('#')[1]!;
+
+export interface GoogleAccount {
+  email: string;
+  name: string;
+  /** Whether Google has seen that this address belongs to them. */
+  confirmed?: boolean;
+}
+/** Google's page on which this browser's owner chooses an account, or turns back. */
+export async function google(context: BrowserContext, ...accounts: GoogleAccount[]): Promise<void> {
+  await context.route('https://accounts.google.com/**', (route) => {
+    const asked = new URL(route.request().url()).searchParams;
+    const back = (answer: Record<string, string>) => `${asked.get('redirect_uri')}?${new URLSearchParams({ ...answer, state: asked.get('state')! })}`.replaceAll('&', '&amp;');
+    const choices = accounts.map((account) => `<p><a href="${back({ code: Buffer.from(JSON.stringify(account)).toString('base64url') })}">${account.email}</a></p>`);
+    return route.fulfill({ contentType: 'text/html', body: `<!doctype html><title>Google</title><h1>Choose an account</h1>${choices.join('')}<p><a href="${back({ error: 'access_denied' })}">Cancel</a></p>` });
+  });
+}
+
+/** Nothing sticks out sideways, and assistive technology finds nothing to stumble over. */
+export async function fits(page: Page, where: string): Promise<void> {
+  const problems = await page.evaluate(() => {
+    const width = document.documentElement.clientWidth;
+    const wide = [...document.querySelectorAll('body *')].filter((node) => node.getBoundingClientRect().right > width + 1 && !node.closest('.sr-only')).map((node) => `${node.tagName}.${node.className} is too wide`);
+    return document.documentElement.scrollWidth > width ? [...wide, 'the page scrolls sideways'] : wide;
+  });
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect([...problems, ...violations.map((item) => `${item.id}: ${item.nodes.map((node) => node.target.join(' ')).join(', ')}`)], where).toEqual([]);
+}

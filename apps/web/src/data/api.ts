@@ -78,7 +78,9 @@ async function request<T>(pageUser: string | null, method: Method, path: string,
   }
   if (response.ok) return (text ? JSON.parse(text) : undefined) as T;
   const failure = parseFailure(response.status, text);
-  if (failure.code === 'unauthenticated') signedOut.forEach((listener) => listener());
+  // Only for what was asked in the name of an account. The question who is signed in is asked without one, and if its own
+  // answer led back here, it would be asked again without end.
+  if (pageUser && failure.code === 'unauthenticated') signedOut.forEach((listener) => listener());
   throw failure;
 }
 

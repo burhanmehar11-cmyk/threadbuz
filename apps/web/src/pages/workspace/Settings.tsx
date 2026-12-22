@@ -2,7 +2,7 @@ import { ChangePasswordInput, PASSWORD_MIN, UpdateProfileInput, UpdateWorkspaceI
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { apiAs, messageOf } from '../../data/api.ts';
-import { queryClient } from '../../data/session.ts';
+import { queryClient, replaceSession } from '../../data/session.ts';
 import { useForm } from '../../lib/form.ts';
 import { fullDate, when } from '../../lib/time.ts';
 import { useWorkspaceView } from '../../lib/view.ts';
@@ -223,7 +223,7 @@ function Security() {
   });
   const [formKey, setFormKey] = useState(0);
   const form = useForm(ChangePasswordInput, async (value) => {
-    await api.post('/auth/password', value);
+    await replaceSession(() => api.post('/auth/password', value));
     await queryClient.invalidateQueries({ queryKey: ['sessions'] });
     setFormKey((key) => key + 1);
     toast('Password changed. Other devices were signed out.');

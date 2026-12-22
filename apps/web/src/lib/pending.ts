@@ -22,18 +22,21 @@ const write = (key: string, value: string | null, store: Storage = localStorage)
 
 const ONE_TIME = /^\/(?:verify|reset|join)$/;
 /** Read while the page loads and removed from the address bar at once, so it is not kept in history. */
-const fragment = (() => {
-  if (!ONE_TIME.test(location.pathname) || !location.hash) return null;
-  const value = location.hash.slice(1);
-  history.replaceState(history.state, '', location.pathname + location.search);
-  return value;
+const fromLink = (() => {
+  const { pathname: page, hash, search } = location;
+  if (!ONE_TIME.test(page) || !hash) return null;
+  history.replaceState(history.state, '', page + search);
+  return { page, token: hash.slice(1) };
 })();
 // Pasting a second link into the same tab only changes the part after the #, which does not load the page again.
 window.addEventListener('hashchange', () => {
   if (ONE_TIME.test(location.pathname) && location.hash.length > 1) location.reload();
 });
-/** The one-time value that came with the link this page was opened from. */
-export const linkToken = (): string | null => fragment;
+/**
+ * The one-time value that came with the link this page was opened from. Only the page it was made for gets it: people go on
+ * from there within the same document, and what confirmed an address is no invitation.
+ */
+export const linkToken = (): string | null => (fromLink?.page === location.pathname ? fromLink.token : null);
 
 export const pendingInvite = () => read(INVITE);
 export const keepInvite = (token: string | null) => write(INVITE, token);
