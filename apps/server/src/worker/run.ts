@@ -106,9 +106,12 @@ export async function drain(deps: RunDeps, maxRounds = 50): Promise<number> {
 
 /** Puts recurring work in the queue. The hour in the key means many workers still create one job. */
 export async function scheduleRecurring(pool: pg.Pool, now = new Date()): Promise<void> {
-  const hour = now.toISOString().slice(0, 13);
+  const key = `maintenance:${now.toISOString().slice(0, 13)}`;
+  // The database signals every insert, also one that adds nothing. Without this look a worker would wake itself forever.
+  const { rowCount } = await pool.query('SELECT FROM outbox_jobs WHERE dedupe_key = $1', [key]);
+  if (rowCount) return;
   await pool.query(
     `INSERT INTO outbox_jobs (id, queue, kind, dedupe_key, max_attempts) VALUES ($1, 'maintenance', 'maintenance.hourly', $2, 3) ON CONFLICT DO NOTHING`,
-    [randomUUID(), `maintenance:${hour}`],
+    [randomUUID(), key],
   );
 }
