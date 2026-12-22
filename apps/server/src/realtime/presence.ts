@@ -1,5 +1,5 @@
 /** Reloading a page is not leaving. */
-const LEAVE_GRACE_MS = 4_000;
+export const LEAVE_GRACE_MS = 4_000;
 /** Rows expire after 90 seconds. After a pause of this length another instance may have removed ours. */
 const MAY_BE_GONE_MS = 75_000;
 

@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { migrate, withoutTenant, withTenant, sql } from '@threadbuz/db';
+import { createPool, migrate, withoutTenant, withTenant, sql } from '@threadbuz/db';
 import { buildApp, loadConfig } from '@threadbuz/server';
 import { seed, SeedRefused } from '@threadbuz/server/seed';
 import { createTestDatabase, type TestDatabase } from '@threadbuz/testkit';
@@ -33,6 +33,22 @@ describe('health', () => {
     const app = await buildApp({ config: loadConfig(envFor(db)), pool: db.pool('migrator') });
     expect((await app.inject('/readyz')).json()).toEqual({ status: 'not_ready', reason: 'unsafe_role' });
     await app.close();
+  });
+
+  it('tells a login the database refuses from a database that is away', async () => {
+    const reason = async (change: (url: URL) => void) => {
+      const url = new URL(db.urls.app);
+      change(url);
+      const pool = createPool(url.toString(), { max: 1, applicationName: 'threadbuz-tests' });
+      const app = await buildApp({ config: loadConfig(envFor(db)), pool });
+      const { reason } = (await app.inject('/readyz')).json<{ reason: string }>();
+      await app.close();
+      await pool.end();
+      return reason;
+    };
+    expect(await reason((url) => (url.password = 'an-old-password'))).toBe('login_refused');
+    expect(await reason((url) => (url.pathname = '/gone'))).toBe('login_refused');
+    expect(await reason((url) => (url.port = '1'))).toBe('database_unreachable');
   });
 
   it('answers unknown API paths with a safe error and strict headers', async () => {
