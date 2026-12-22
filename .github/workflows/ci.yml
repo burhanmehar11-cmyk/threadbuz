@@ -42,6 +42,8 @@ jobs:
       - run: pnpm infra:up
       - run: pnpm db:migrate
       - run: pnpm db:seed
+      # One test serves the built client.
+      - run: pnpm build
       - run: pnpm test:integration
 
   browser:
