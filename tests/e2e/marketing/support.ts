@@ -7,6 +7,8 @@ export function complaints(page: Page): string[] {
   page.on('console', (message) => ['error', 'warning'].includes(message.type()) && list.push(message.text()));
   page.on('pageerror', (error) => list.push(error.message));
   page.on('requestfailed', (request) => list.push(`${request.url()} ${request.failure()?.errorText}`));
+  // Firefox prints everything the content policy stops. Here every browser does.
+  void page.addInitScript(() => document.addEventListener('securitypolicyviolation', (event) => console.error(`The policy stopped ${event.blockedURI} (${event.effectiveDirective}) in ${event.sourceFile}`)));
   return list;
 }
 /** Opens a page and waits until it has loaded. If something never arrives, the failure names it. */

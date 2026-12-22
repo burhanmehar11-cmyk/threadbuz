@@ -51,7 +51,7 @@ describe('the hosted routes', () => {
     expect(request('/demo').headers).toMatchObject({ 'x-robots-tag': 'noindex', 'cache-control': 'public, max-age=0, must-revalidate' });
   });
   it.each(['/open', '/signin', '/join', '/w/0190', '/w/0190/c/0191'])('serve the application at %s without keeping a copy', (path) => {
-    expect(request(path)).toEqual({ file: 'app.html', status: 200, headers: { 'x-frame-options': 'DENY', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'referrer-policy': 'no-referrer' } });
+    expect(request(path)).toEqual({ file: 'app.html', status: 200, headers: { 'x-frame-options': 'DENY', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'referrer-policy': 'no-referrer', 'cross-origin-opener-policy': 'same-origin' } });
   });
   it.each(['/api', '/api/v1/me', '/socket.io/', '/readyz', '/healthz'])('leave %s to the server', (path) => {
     expect(request(path)).toMatchObject({ file: 'api', status: 200 });

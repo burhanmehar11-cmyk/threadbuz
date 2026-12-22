@@ -33,7 +33,8 @@ export async function securityHeaders(app: FastifyInstance, config: { APP_ORIGIN
     // Review locators and invitation tokens live in paths, so no address is ever sent onwards.
     referrerPolicy: { policy: 'no-referrer' },
     crossOriginEmbedderPolicy: false,
-    crossOriginOpenerPolicy: { policy: 'same-origin' },
+    // Only the application asks for this, see DOCUMENT.
+    crossOriginOpenerPolicy: false,
     crossOriginResourcePolicy: { policy: 'same-origin' },
     xFrameOptions: { action: 'deny' },
     strictTransportSecurity: config.hosted ? { maxAge: 31_536_000, includeSubDomains: false } : false,
@@ -47,8 +48,12 @@ export async function securityHeaders(app: FastifyInstance, config: { APP_ORIGIN
 export const DOCUMENT = {
   /** The same for every visitor. A copy may be kept if it is checked for changes each time. */
   public: { 'cache-control': 'public, max-age=0, must-revalidate', 'referrer-policy': 'same-origin' },
-  /** The application. Its addresses and what it shows are private, so no copy is kept and no search engine lists it. */
-  app: { 'cache-control': 'no-store', 'x-robots-tag': 'noindex' },
+  /**
+   * The application. Its addresses and what it shows are private, so no copy is kept, no search engine lists it, and a
+   * window that opened it loses its handle on it. Public pages do without the last one: it makes a browser move the page
+   * to a new process when somebody arrives from another site, which takes time and in WebKit now and then never ends.
+   */
+  app: { 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'cross-origin-opener-policy': 'same-origin' },
   unlisted: { 'x-robots-tag': 'noindex' },
 } as const;
 /** Link previews on other sites load these pictures. */

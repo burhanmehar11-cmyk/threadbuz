@@ -46,9 +46,6 @@ test('counts one visit, one deliberate click and one run, with nothing personal 
   await expect(page).toHaveURL(at('local', '/demo'));
   await ready(page, 'Demo');
   await step(page, 'Preview client view').dblclick();
-  // The second click of the pair landed on the next step or on nothing. Either way there is one start.
-  await expect(step(page, 'Back to the review').or(step(page, 'Request changes'))).toBeVisible();
-  if (await step(page, 'Back to the review').isVisible()) await step(page, 'Back to the review').click();
   await step(page, 'Request changes').click();
   await page.getByLabel('Feedback for the team').fill('secret feedback');
   await step(page, 'Send sample feedback').click();

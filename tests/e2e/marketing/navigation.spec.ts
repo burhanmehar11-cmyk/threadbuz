@@ -163,14 +163,14 @@ test.describe('moving around', () => {
 });
 
 test('every control can be reached with Tab, is not hidden by the header and shows the focus', async ({ page }) => {
-  // Without the gentle scrolling, which would still be moving when the position is measured.
-  await page.emulateMedia({ reducedMotion: 'reduce' });
   for (const path of ['/', '/demo', '/pricing', '/resources/approval-checklist']) {
     await open(page, path);
     const seen = new Set<string>();
     for (let step = 0; step < 120; step++) {
       await page.keyboard.press('Tab');
-      const focus = await page.evaluate(() => {
+      const focus = await page.evaluate(async () => {
+        // Safari scrolls to the new place a moment after the focus has moved.
+        for (let frame = 0; frame < 2; frame++) await new Promise(requestAnimationFrame);
         const node = document.activeElement;
         if (!node || node === document.body) return null;
         const box = node.getBoundingClientRect();

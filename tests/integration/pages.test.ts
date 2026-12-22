@@ -42,6 +42,7 @@ describe('a public page', () => {
     expect([first.statusCode, titleOf(first.body), first.headers['content-type']]).toEqual([200, title, 'text/html; charset=utf-8']);
     expect(first.headers).toMatchObject({ 'cache-control': 'public, max-age=0, must-revalidate', 'referrer-policy': 'same-origin', 'x-frame-options': 'DENY' });
     expect(first.headers).not.toHaveProperty('x-robots-tag');
+    expect(first.headers).not.toHaveProperty('cross-origin-opener-policy');
     expect(first.headers).not.toHaveProperty('set-cookie');
     const again = await app.inject({ url, headers: { 'if-none-match': String(first.headers.etag) } });
     expect([again.statusCode, again.body, again.headers['cache-control']]).toEqual([304, '', first.headers['cache-control']]);
@@ -62,7 +63,7 @@ describe('the application', () => {
   it.each(['/open', '/signin', '/w/0190/c/0191'])('answers at %s without leaving a copy anywhere', async (url) => {
     const answer = await app.inject(url);
     expect([answer.statusCode, titleOf(answer.body)]).toEqual([200, 'application']);
-    expect(answer.headers).toMatchObject({ 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex' });
+    expect(answer.headers).toMatchObject({ 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex', 'cross-origin-opener-policy': 'same-origin' });
   });
 });
 

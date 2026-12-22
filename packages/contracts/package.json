@@ -4,7 +4,7 @@
   "private": true,
   "license": "UNLICENSED",
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": ["./src/zod.ts"],
   "exports": { ".": "./src/index.ts" },
   "dependencies": { "zod": "catalog:" }
 }

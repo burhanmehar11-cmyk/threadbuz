@@ -460,7 +460,6 @@ blockquote p + p { margin-top: 12px; }
 
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
-@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 
 @media print {
   .site-head, .site-foot, .skip, .crumbs, .actions, .onward, .needs-js, .checklist-count, .draft-strip { display: none !important; }

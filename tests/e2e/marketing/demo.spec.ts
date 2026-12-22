@@ -14,6 +14,26 @@ async function start(page: Page, release: Release = 'pilot') {
   return { demo, press, heading: demo.getByRole('heading', { level: 2 }), draft: demo.getByLabel('Caption for version 2') };
 }
 
+for (const [width, height] of [[1280, 800], [390, 844]] as const) {
+  test(`a double click takes one step, at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const { demo } = await start(page);
+    const twice = async (name: string, phase: string) => {
+      await demo.getByRole('button', { name, exact: true }).dblclick();
+      await expect(page.locator(`.demo[data-phase="${phase}"]`)).toBeVisible();
+    };
+    await twice('Preview client view', 'review');
+    await twice('Request changes', 'request');
+    await demo.getByLabel('Feedback for the team').fill('Please add the day.');
+    await twice('Send sample feedback', 'revise');
+    await demo.getByLabel('Caption for version 2').fill(FRIDAY);
+    await twice('Preview version 2', 'review2');
+    await twice('Approve version 2', 'confirm2');
+    await twice('Confirm sample approval', 'record');
+    expect(page.url()).toBe(at('pilot', '/demo'));
+  });
+}
+
 test('approving the first version ends with its original words', async ({ page }) => {
   const { demo, press, heading } = await start(page);
   await expect(demo.getByText('Step 1 of 4')).toBeVisible();

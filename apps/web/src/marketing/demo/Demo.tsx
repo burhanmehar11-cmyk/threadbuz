@@ -21,6 +21,17 @@ const HEADING: Record<Phase, string> = {
 /** Said aloud after a step, for people who can't see the page change. */
 const SAID: Partial<Record<Phase, string>> = { revise: 'The sample feedback is back with the team.', record: 'Sample approval recorded.' };
 
+/** The second half of a double click arrives when the page has already changed. It must not press what lies there now. */
+function ignoreSecondClick(): void {
+  const stop = (event: MouseEvent) => {
+    if (event.detail < 2) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  document.addEventListener('click', stop, true);
+  setTimeout(() => document.removeEventListener('click', stop, true), 600);
+}
+
 export function Demo({ offer }: { offer: Offer }) {
   const [store] = useState(() => createRun(typeof document === 'undefined' ? 'direct' : arrivedFrom(), track));
   const run = useSyncExternalStore(store.subscribe, store.get, store.get);
@@ -32,6 +43,8 @@ export function Demo({ offer }: { offer: Offer }) {
   useLayoutEffect(() => {
     if (!turns) return;
     heading.current?.focus({ preventScroll: true });
+    // Pages here scroll at once and never gently. In Safari a movement that has begun, for example with Tab, would go on and
+    // end somewhere else.
     heading.current?.parentElement?.scrollIntoView({ block: 'nearest' });
   }, [turns]);
   const send = (move: Move) => {
@@ -41,6 +54,7 @@ export function Demo({ offer }: { offer: Offer }) {
     if (phase === before && move.do !== 'reset') return;
     setSaid(move.do === 'reset' ? 'The demo starts over.' : (SAID[phase] ?? ''));
     setTurns(turns + 1);
+    ignoreSecondClick();
   };
   const step = stepOf(run.phase);
   return (
