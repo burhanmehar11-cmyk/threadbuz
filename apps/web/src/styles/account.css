@@ -1,0 +1,47 @@
+/* Sign-in, sign-up, invitations and first steps: one white panel in the same purple frame as the app. */
+.account { display: flex; flex-direction: column; align-items: center; gap: 22px; min-height: 100dvh; padding: 30px 16px calc(20px + env(safe-area-inset-bottom)); background: radial-gradient(1100px 620px at 50% -12%, #6b3f86 0%, transparent 68%), var(--rail); color: #fff; }
+.account-brand { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 750; letter-spacing: -.55px; }
+.account-card { width: min(430px, 100%); margin-block: auto; padding: 34px 34px 28px; border-radius: 16px; box-shadow: 0 24px 80px #14051d66; }
+.account-card h1 { font-size: 24px; line-height: 1.22; letter-spacing: -.65px; text-wrap: balance; overflow-wrap: anywhere; }
+.account-card .lead { margin: 9px 0 0; color: var(--sub); font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+.account-card .lead b { color: var(--fg); font-weight: 600; }
+.account-card h1 + *, .account-card .lead + * { margin-top: 22px; }
+.account-card form > .btn { margin-top: 8px; }
+.account-card .btn { min-height: 44px; justify-content: center; text-align: center; text-decoration: none; font-size: 15px; }
+.account-card a.btn { display: inline-flex; align-items: center; }
+.account-card a.btn:not(.primary) { color: var(--fg); }
+.account-card .switch { margin-top: 18px; color: var(--sub); font-size: 14px; line-height: 1.5; text-align: center; overflow-wrap: anywhere; }
+.account-foot { color: #ffffffb8; font-size: 13px; text-align: center; }
+.account-foot a { color: #fff; }
+.splash { justify-content: center; }
+
+.link { display: inline; padding: 0; border-radius: 3px; color: var(--blue); text-decoration: underline; }
+.link:disabled { color: var(--sub); text-decoration: none; opacity: 1 !important; }
+.notice .link, .notice a { color: inherit; font-weight: 600; }
+
+.field-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.field-top label { font-size: 14px; font-weight: 600; }
+.field-top a { font-size: 13.5px; }
+.field-box { position: relative; }
+.field-box .with-button { padding-right: 46px; }
+.field-box .icon-btn { position: absolute; top: 50%; right: 7px; color: var(--sub); transform: translateY(-50%); }
+.input[readonly] { background: var(--chip); }
+
+.or { display: flex; align-items: center; gap: 12px; margin: 20px 0 4px; color: var(--sub); font-size: 13px; }
+.or::before, .or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+
+/* Values from Google's sign-in branding guidelines. The logo keeps its own colors. */
+.google-btn { width: 100%; min-height: 44px; gap: 10px; padding: 10px 12px; border: 1px solid #747775; border-radius: 8px; background: #fff; color: #1f1f1f; font: 500 14px/20px Roboto, system-ui, Arial, sans-serif; letter-spacing: .25px; }
+.google-btn:hover:not(:disabled) { background: #f7f8f8; }
+.google-btn img { width: 20px; height: 20px; }
+:root.dark .google-btn { border-color: #8e918f; background: #131314; color: #e3e3e3; }
+:root.dark .google-btn:hover:not(:disabled) { background: #1f1f20; }
+
+.invite-links { display: grid; gap: 8px; margin-bottom: 18px; padding: 0; list-style: none; }
+.invite-links li { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14.5px; }
+.invite-links .btn { flex-shrink: 0; min-height: 36px; font-size: 14px; }
+
+@media (max-width: 480px) {
+  .account { padding-top: 22px; }
+  .account-card { margin-block: 0 auto; padding: 26px 20px 22px; }
+}

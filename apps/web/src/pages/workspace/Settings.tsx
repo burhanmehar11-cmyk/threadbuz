@@ -1,0 +1,263 @@
+import { ChangePasswordInput, PASSWORD_MIN, UpdateProfileInput, UpdateWorkspaceInput, type Invite, type InviteResult, type ManagedMember, type SessionList } from '@threadbuz/contracts';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { useState, type ReactNode } from 'react';
+import { apiAs, messageOf } from '../../data/api.ts';
+import { queryClient } from '../../data/session.ts';
+import { useForm } from '../../lib/form.ts';
+import { fullDate, when } from '../../lib/time.ts';
+import { useWorkspaceView } from '../../lib/view.ts';
+import { Avatar } from '../../ui/Avatar.tsx';
+import { Button, IconButton } from '../../ui/Button.tsx';
+import { Dialog } from '../../ui/Dialog.tsx';
+import { Field, FormError, PasswordField } from '../../ui/Field.tsx';
+import { Ellipsis, Laptop } from '../../ui/Icon.tsx';
+import { Menu, type Anchor, type MenuItem } from '../../ui/Menu.tsx';
+import { useToast } from '../../ui/Toast.tsx';
+import { InviteLinks } from '../account/Start.tsx';
+import { isManager, useShell } from './context.ts';
+import { ROLE } from './dialogs.tsx';
+
+const TABS = [
+  { id: 'general', label: 'Workspace', managers: true },
+  { id: 'members', label: 'Members', managers: true },
+  { id: 'profile', label: 'Your profile', managers: false },
+  { id: 'security', label: 'Sign-in and devices', managers: false },
+] as const;
+
+export function Settings({ tab }: { tab: string }) {
+  const view = useWorkspaceView();
+  const { go } = useShell();
+  const tabs = TABS.filter((item) => !item.managers || isManager(view.me.role));
+  const current = tabs.find((item) => item.id === tab) ?? tabs[0]!;
+  const page: Record<(typeof TABS)[number]['id'], () => ReactNode> = { general: () => <General />, members: () => <Members />, profile: () => <Profile />, security: () => <Security /> };
+  return (
+    <>
+      <header className="page-head"><h1>Settings</h1></header>
+      <nav className="tabs" aria-label="Settings">
+        {tabs.map((item) => (
+          <button key={item.id} type="button" className="tab" aria-selected={item.id === current.id} aria-current={item.id === current.id ? 'page' : undefined} onClick={() => go(`settings/${item.id}`)}>{item.label}</button>
+        ))}
+      </nav>
+      <div className="page-body">{page[current.id]()}</div>
+    </>
+  );
+}
+
+const zones = () => [...new Set(['UTC', ...Intl.supportedValuesOf('timeZone')])];
+
+function General() {
+  const { store } = useShell();
+  const toast = useToast();
+  const workspace = store.state.boot!.workspace;
+  const form = useForm(UpdateWorkspaceInput, async (value) => {
+    await store.api.patch('', value);
+    await store.refresh();
+    toast('Saved');
+  });
+  return (
+    <section className="panel" aria-labelledby="general">
+      <h2 id="general">Workspace</h2>
+      <form onSubmit={form.onSubmit()} noValidate>
+        <Field label="Name" name="name" required maxLength={80} defaultValue={workspace.name} error={form.fields.name} />
+        <div className="field">
+          <label htmlFor="timezone">Time zone</label>
+          <select id="timezone" name="timezone" className="select" defaultValue={workspace.timezone}>
+            {zones().map((zone) => <option key={zone}>{zone}</option>)}
+          </select>
+          <p className="hint">Used for dates in emails and reports. Everyone sees messages in their own time.</p>
+        </div>
+        <FormError>{form.error}</FormError>
+        <Button type="submit" variant="primary" busy={form.busy}>Save</Button>
+      </form>
+    </section>
+  );
+}
+
+function Members() {
+  const view = useWorkspaceView();
+  const { store, open } = useShell();
+  const toast = useToast();
+  const [menu, setMenu] = useState<{ anchor: Anchor; member: ManagedMember } | null>(null);
+  const [removing, setRemoving] = useState<ManagedMember | null>(null);
+  const [links, setLinks] = useState<InviteResult['results'] | null>(null);
+  const active = view.members.filter((member) => member.status !== 'removed').length;
+  const members = useQuery({ queryKey: ['members', store.id, active], queryFn: ({ signal }) => store.api.get<{ members: ManagedMember[] }>('/members', { signal }), placeholderData: (previous) => previous });
+  const invites = useQuery({ queryKey: ['invites', store.id], queryFn: ({ signal }) => store.api.get<{ invites: Invite[] }>('/invites', { signal }) });
+  const act = useMutation({
+    mutationFn: ({ work }: { work: () => Promise<unknown>; done: string }) => work(),
+    onSuccess: async (_, { done }) => {
+      toast(done);
+      await Promise.all([queryClient.invalidateQueries({ queryKey: ['members', store.id] }), queryClient.invalidateQueries({ queryKey: ['invites', store.id] }), store.refresh()]);
+    },
+    onError: (error) => toast(messageOf(error), { tone: 'error' }),
+  });
+  const owner = view.me.role === 'owner';
+  const actionsFor = (member: ManagedMember): MenuItem[] => {
+    if (member.userId === view.me.userId || (!owner && member.role !== 'member')) return [];
+    const patch = (change: object, done: string) => act.mutate({ work: () => store.api.patch(`/members/${member.userId}`, change), done });
+    return [
+      ...(owner
+        ? ([
+            ...(member.role === 'admin' ? [] : [{ label: 'Make admin', onSelect: () => patch({ role: 'admin' }, `${member.displayName} is now an admin.`) }]),
+            ...(member.role === 'member' ? [] : [{ label: 'Make member', onSelect: () => patch({ role: 'member' }, `${member.displayName} is now a member.`) }]),
+            ...(member.role === 'owner' ? [] : [{ label: 'Make owner', onSelect: () => patch({ role: 'owner' }, `${member.displayName} is now an owner.`) }]),
+            'separator',
+          ] as MenuItem[])
+        : []),
+      { label: 'May share work with clients', checked: member.canShare, onSelect: () => patch({ canShare: !member.canShare }, member.canShare ? `${member.displayName} can no longer share with clients.` : `${member.displayName} can share with clients.`) },
+      'separator',
+      member.status === 'suspended'
+        ? { label: 'Restore access', onSelect: () => patch({ status: 'active' }, `${member.displayName} has access again.`) }
+        : { label: 'Suspend', onSelect: () => patch({ status: 'suspended' }, `${member.displayName} is suspended and signed out of this workspace.`) },
+      { label: 'Remove from workspace', danger: true, onSelect: () => setRemoving(member) },
+    ];
+  };
+  return (
+    <>
+      <section className="panel wide" aria-labelledby="members">
+        <div className="panel-head"><h2 id="members">Members</h2><Button variant="primary" onClick={() => open({ kind: 'invite' })}>Invite people</Button></div>
+        {members.isError ? <FormError>{messageOf(members.error)}</FormError> : null}
+        <ul className="rows">
+          {members.data?.members.map((member) => {
+            const items = actionsFor(member);
+            return (
+              <li key={member.userId} className="person">
+                <Avatar id={member.userId} name={member.displayName} src={member.avatar} size={36} presence={view.presenceOf(member.userId)} />
+                <span className="stack"><b className="truncate">{member.displayName}{member.userId === view.me.userId ? ' (you)' : ''}</b><small className="truncate">{member.email}</small></span>
+                <span className="push" />
+                {member.status === 'suspended' ? <span className="tag warn">Suspended</span> : null}
+                {member.canShare ? <span className="tag accent">Can share</span> : null}
+                <span className="tag">{ROLE[member.role]}</span>
+                {items.length ? <IconButton icon={Ellipsis} label={`Actions for ${member.displayName}`} aria-haspopup="menu" onClick={(event) => setMenu({ anchor: { element: event.currentTarget }, member })} /> : null}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+      {invites.data?.invites.length ? (
+        <section className="panel wide" aria-labelledby="invitations">
+          <h2 id="invitations">Open invitations</h2>
+          <ul className="rows">
+            {invites.data.invites.map((invite) => (
+              <li key={invite.id} className="person">
+                <span className="stack"><b className="truncate">{invite.email}</b><small>{ROLE[invite.role]} · {invite.state === 'expired' ? 'Expired' : `Works until ${fullDate(invite.expiresAt)}`}</small></span>
+                <span className="push" />
+                <Button
+                  onClick={() =>
+                    act.mutate({
+                      work: async () => {
+                        const { results } = await store.api.post<InviteResult>(`/invites/${invite.id}/resend`);
+                        if (results.some((item) => item.link)) setLinks(results);
+                      },
+                      done: 'A new invitation replaces the earlier one.',
+                    })
+                  }
+                >
+                  Send again
+                </Button>
+                <Button onClick={() => act.mutate({ work: () => store.api.del(`/invites/${invite.id}`), done: 'The invitation no longer works.' })}>Withdraw</Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {menu ? <Menu anchor={menu.anchor} label={`Actions for ${menu.member.displayName}`} items={actionsFor(menu.member)} onClose={() => setMenu(null)} /> : null}
+      {removing ? (
+        <Dialog title={`Remove ${removing.displayName}?`} onClose={() => setRemoving(null)}>
+          <p>They lose access to this workspace at once, on every device. Their messages stay. You can invite them again later.</p>
+          <div className="modal-actions">
+            <Button onClick={() => setRemoving(null)}>Cancel</Button>
+            <Button variant="danger" data-autofocus onClick={() => { act.mutate({ work: () => store.api.del(`/members/${removing.userId}`), done: `${removing.displayName} was removed.` }); setRemoving(null); }}>Remove</Button>
+          </div>
+        </Dialog>
+      ) : null}
+      {links ? (
+        <Dialog title="Share this link" onClose={() => setLinks(null)}>
+          <p className="sub">This server doesn’t send mail. The link works once, for 7 days, and only with that address.</p>
+          <InviteLinks results={links} />
+          <div className="modal-actions"><Button variant="primary" onClick={() => setLinks(null)}>Done</Button></div>
+        </Dialog>
+      ) : null}
+    </>
+  );
+}
+
+function Profile() {
+  const view = useWorkspaceView();
+  const { store } = useShell();
+  const toast = useToast();
+  const form = useForm(UpdateProfileInput, async (value) => {
+    await store.api.patch('/me', value);
+    await store.refresh();
+    toast('Saved');
+  });
+  return (
+    <section className="panel" aria-labelledby="profile">
+      <h2 id="profile">Your profile in {view.workspace.name}</h2>
+      <form onSubmit={form.onSubmit()} noValidate>
+        <Field label="Name" name="displayName" required maxLength={80} autoComplete="name" defaultValue={view.me.displayName} error={form.fields.displayName} />
+        <Field label="What you do" name="title" maxLength={80} placeholder="Designer" defaultValue={view.me.title} error={form.fields.title} hint="Shown next to your name." />
+        <FormError>{form.error}</FormError>
+        <Button type="submit" variant="primary" busy={form.busy}>Save</Button>
+      </form>
+    </section>
+  );
+}
+
+function describeDevice(agent: string | null): string {
+  if (!agent) return 'Unknown device';
+  const browser = /Edg\//.test(agent) ? 'Edge' : /OPR\//.test(agent) ? 'Opera' : /Firefox\//.test(agent) ? 'Firefox' : /Chrome\//.test(agent) ? 'Chrome' : /Safari\//.test(agent) ? 'Safari' : 'Browser';
+  const system = /iPhone|iPad/.test(agent) ? 'iPhone or iPad' : /Android/.test(agent) ? 'Android' : /Mac OS X/.test(agent) ? 'Mac' : /Windows/.test(agent) ? 'Windows' : /Linux/.test(agent) ? 'Linux' : 'unknown system';
+  return `${browser} on ${system}`;
+}
+
+function Security() {
+  const { me } = useShell();
+  const toast = useToast();
+  const api = apiAs(me.user.id);
+  const sessions = useQuery({ queryKey: ['sessions'], queryFn: ({ signal }) => api.get<SessionList>('/auth/sessions', { signal }) });
+  const end = useMutation({
+    mutationFn: (id: string | null) => (id ? api.del(`/auth/sessions/${id}`) : api.post('/auth/sessions/end-others')),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['sessions'] }),
+    onError: (error) => toast(messageOf(error), { tone: 'error' }),
+  });
+  const [formKey, setFormKey] = useState(0);
+  const form = useForm(ChangePasswordInput, async (value) => {
+    await api.post('/auth/password', value);
+    await queryClient.invalidateQueries({ queryKey: ['sessions'] });
+    setFormKey((key) => key + 1);
+    toast('Password changed. Other devices were signed out.');
+  });
+  const list = sessions.data;
+  const others = list?.sessions.filter((session) => !session.current) ?? [];
+  return (
+    <>
+      <section className="panel" aria-labelledby="signin">
+        <h2 id="signin">Signing in</h2>
+        <p className="sub">Your account is <b>{me.user.email}</b>.{list?.google ? ' You can continue with Google.' : ''}{list && !list.hasPassword ? ' It has no password. To add one, sign out and choose “Forgot password?”.' : ''}</p>
+        {list?.hasPassword ? (
+          <form key={formKey} onSubmit={form.onSubmit()} noValidate>
+            <PasswordField label="Current password" name="current" autoComplete="current-password" required error={form.fields.current} />
+            <PasswordField label="New password" name="password" autoComplete="new-password" required error={form.fields.password} hint={`At least ${PASSWORD_MIN} characters. Other devices are signed out.`} />
+            <FormError>{form.error}</FormError>
+            <Button type="submit" variant="primary" busy={form.busy}>Change password</Button>
+          </form>
+        ) : null}
+      </section>
+      <section className="panel wide" aria-labelledby="devices">
+        <div className="panel-head"><h2 id="devices">Where you’re signed in</h2>{others.length ? <Button busy={end.isPending} onClick={() => end.mutate(null)}>Sign out everywhere else</Button> : null}</div>
+        {sessions.isError ? <FormError>{messageOf(sessions.error)}</FormError> : null}
+        <ul className="rows">
+          {list?.sessions.map((session) => (
+            <li key={session.id} className="person">
+              <Laptop size={22} aria-hidden="true" />
+              <span className="stack"><b className="truncate">{describeDevice(session.userAgent)}</b><small>{session.current ? 'This device' : `Last used ${when(session.lastActiveAt)}`} · Signed in {fullDate(session.createdAt)}</small></span>
+              <span className="push" />
+              {session.current ? <span className="tag ok">Current</span> : <Button disabled={end.isPending} onClick={() => end.mutate(session.id)}>Sign out</Button>}
+            </li>
+          ))}
+        </ul>
+      </section>
+    </>
+  );
+}

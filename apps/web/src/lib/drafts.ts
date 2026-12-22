@@ -64,12 +64,12 @@ export function listDrafts(scope: DraftScope): Draft[] {
   }
   return out;
 }
-export function clearDrafts(userId: string): void {
+/** Removes everything this browser keeps for an account: drafts, unsent messages and the last place. */
+export function clearLocal(userId: string): void {
   try {
     const keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index));
-    keys.forEach((key) => {
-      if (key?.startsWith(`${PREFIX}:${userId}:`)) localStorage.removeItem(key);
-    });
+    // Every such key names its account, whatever feature wrote it.
+    for (const key of keys) if (key?.startsWith('threadbuz.') && key.split(':')[1] === userId) localStorage.removeItem(key);
   } catch {
     // Nothing stored.
   }

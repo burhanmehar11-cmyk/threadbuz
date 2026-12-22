@@ -11,7 +11,7 @@ export interface WorkspaceView {
   memberById: ReadonlyMap<string, Member>;
   rooms: Room[];
   presenceOf: (userId: string) => Presence;
-  connection: 'online' | 'connecting' | 'offline';
+  connection: 'online' | 'connecting' | 'polling' | 'offline';
 }
 export const WorkspaceViewContext = createContext<WorkspaceView | null>(null);
 export function useWorkspaceView(): WorkspaceView {
@@ -36,19 +36,20 @@ export type TimelineMessage = Message & {
   local?: { state: 'sending' | 'failed'; error?: string; previews?: { name: string; url: string }[] };
 };
 
+/** What can be done with a message here. An action without a handler is not offered. */
 export interface MessageActions {
-  react: (message: TimelineMessage, emoji: string) => void;
   openThread: (message: TimelineMessage) => void;
-  toggleSaved: (message: TimelineMessage) => void;
-  togglePinned: (message: TimelineMessage) => void;
   copyLink: (message: TimelineMessage) => void;
-  markUnread: (message: TimelineMessage) => void;
   edit: (message: TimelineMessage) => void;
   remove: (message: TimelineMessage) => void;
-  requestReview: (message: TimelineMessage) => void;
-  openReview: (message: TimelineMessage) => void;
-  openImage: (message: TimelineMessage, fileId: string) => void;
   openProfile: (userId: string) => void;
   retry: (message: TimelineMessage) => void;
   discard: (message: TimelineMessage) => void;
+  react?: (message: TimelineMessage, emoji: string) => void;
+  toggleSaved?: (message: TimelineMessage) => void;
+  togglePinned?: (message: TimelineMessage) => void;
+  markUnread?: (message: TimelineMessage) => void;
+  requestReview?: (message: TimelineMessage) => void;
+  openReview?: (message: TimelineMessage) => void;
+  openImage?: (message: TimelineMessage, fileId: string) => void;
 }

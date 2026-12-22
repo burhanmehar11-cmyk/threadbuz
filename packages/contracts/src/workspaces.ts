@@ -49,6 +49,7 @@ export const CreateWorkspaceInput = z.object({
 });
 export type CreateWorkspaceInput = z.input<typeof CreateWorkspaceInput>;
 export const CreateWorkspaceResult = z.object({ workspaceId: Id, roomId: Id });
+export type CreateWorkspaceResult = z.infer<typeof CreateWorkspaceResult>;
 
 export const Member = z.object({
   userId: Id,
@@ -124,3 +125,4 @@ export const InvitePeek = z.object({
 export type InvitePeek = z.infer<typeof InvitePeek>;
 export const AcceptInviteInput = z.object({ token: InviteToken, displayName: DisplayName });
 export const AcceptInviteResult = z.object({ workspaceId: Id });
+export type AcceptInviteResult = z.infer<typeof AcceptInviteResult>;

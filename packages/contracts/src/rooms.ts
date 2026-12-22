@@ -60,6 +60,7 @@ export const CreateRoomInput = z.object({
 });
 export type CreateRoomInput = z.input<typeof CreateRoomInput>;
 export const RoomResult = z.object({ roomId: Id });
+export type RoomResult = z.infer<typeof RoomResult>;
 export const OpenDmInput = z.object({ userId: Id });
 
 export const UpdateRoomInput = z.object({
@@ -78,6 +79,7 @@ export const RoomPreferencesInput = z.object({
 export type RoomPreferencesInput = z.infer<typeof RoomPreferencesInput>;
 
 export const RoomMembers = z.object({ userIds: z.array(Id) });
+export type RoomMembers = z.infer<typeof RoomMembers>;
 export const ReadInput = z.object({ seq: Seq });
 export const ReadResult = z.object({ lastReadSeq: Seq });
 

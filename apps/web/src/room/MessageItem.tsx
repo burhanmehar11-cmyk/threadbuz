@@ -1,4 +1,4 @@
-import { memo, useState } from 'react';
+import { memo, useState, type ReactNode } from 'react';
 import type { Member } from '@threadbuz/contracts';
 import { Avatar } from '../ui/Avatar.tsx';
 import { IconButton } from '../ui/Button.tsx';
@@ -32,18 +32,21 @@ interface MessageItemProps {
   canRequestReview: boolean;
   avatarSize?: number;
   flash?: boolean;
+  /** Takes the place of the text while its author changes it. */
+  editor?: ReactNode;
   actions: MessageActions;
   nameOf: (userId: string) => string;
 }
 
 export const MessageItem = memo(function MessageItem(props: MessageItemProps) {
-  const { message, author, repliers, meId, compact, inThread, canPost, canRequestReview, actions, nameOf } = props;
+  const { message, author, repliers, meId, compact, inThread, canPost, canRequestReview, editor, actions, nameOf } = props;
   const [menu, setMenu] = useState<Anchor | null>(null);
   const [picker, setPicker] = useState<Anchor | null>(null);
   const mine = message.senderId === meId;
   const deleted = message.deletedAt !== null;
   const settled = !message.local;
-  const interactive = settled && !deleted;
+  const interactive = settled && !deleted && !editor;
+  const { react, toggleSaved, togglePinned, markUnread, requestReview, openReview, openImage } = actions;
   const domId = `${inThread ? 'reply' : 'message'}-${message.id}`;
 
   if (message.kind === 'system') {
@@ -56,17 +59,14 @@ export const MessageItem = memo(function MessageItem(props: MessageItemProps) {
   }
 
   const items: MenuItem[] = [];
-  if (interactive && canPost) items.push({ label: 'Add reaction', icon: Smile, onSelect: () => menu && setPicker(menu) });
+  if (interactive && canPost && react) items.push({ label: 'Add reaction', icon: Smile, onSelect: () => menu && setPicker(menu) });
   if (settled && !inThread) items.push({ label: canPost && !deleted ? 'Reply in thread' : 'Open thread', icon: MessageSquare, onSelect: () => actions.openThread(message) });
   if (interactive) {
-    items.push(
-      { label: message.saved ? 'Remove from Later' : 'Save for later', icon: message.saved ? BookmarkCheck : Bookmark, onSelect: () => actions.toggleSaved(message) },
-      { label: 'Copy link', icon: Link2, onSelect: () => actions.copyLink(message) },
-      { label: 'Copy text', icon: Copy, disabled: !message.body, onSelect: () => void navigator.clipboard?.writeText(message.body) },
-    );
-    if (!inThread) items.push({ label: 'Mark unread from here', icon: MailOpen, onSelect: () => actions.markUnread(message) });
-    if (canPost) items.push({ label: message.pinned ? 'Unpin from conversation' : 'Pin to conversation', icon: message.pinned ? PinOff : Pin, onSelect: () => actions.togglePinned(message) });
-    if (canRequestReview) items.push('separator', { label: 'Request review', icon: ClipboardCheck, onSelect: () => actions.requestReview(message) });
+    if (toggleSaved) items.push({ label: message.saved ? 'Remove from Later' : 'Save for later', icon: message.saved ? BookmarkCheck : Bookmark, onSelect: () => toggleSaved(message) });
+    items.push({ label: 'Copy link', icon: Link2, onSelect: () => actions.copyLink(message) }, { label: 'Copy text', icon: Copy, disabled: !message.body, onSelect: () => void navigator.clipboard?.writeText(message.body) });
+    if (!inThread && markUnread) items.push({ label: 'Mark unread from here', icon: MailOpen, onSelect: () => markUnread(message) });
+    if (canPost && togglePinned) items.push({ label: message.pinned ? 'Unpin from conversation' : 'Pin to conversation', icon: message.pinned ? PinOff : Pin, onSelect: () => togglePinned(message) });
+    if (canRequestReview && requestReview) items.push('separator', { label: 'Request review', icon: ClipboardCheck, onSelect: () => requestReview(message) });
     if (mine && canPost) {
       items.push('separator', { label: 'Edit message', icon: PenLine, onSelect: () => actions.edit(message) }, { label: 'Delete message', icon: Trash2, danger: true, onSelect: () => actions.remove(message) });
     }
@@ -107,21 +107,21 @@ export const MessageItem = memo(function MessageItem(props: MessageItemProps) {
             </span>
           </div>
         )}
-        {deleted ? (
+        {editor ?? (deleted ? (
           <div className="copy">This message was deleted.</div>
         ) : message.body ? (
           <div className="copy">
             <RichText body={message.body} mentions={message.mentions} meId={meId} onMention={actions.openProfile} />
             {message.editedAt ? <small title={`Edited ${fullDate(message.editedAt)}`}> (edited)</small> : null}
           </div>
-        ) : null}
+        ) : null)}
         {message.files.map((file) => (
           <div key={file.id}>
-            <button type="button" className="file-line" onClick={() => actions.openImage(message, file.id)}>
+            <button type="button" className="file-line" onClick={() => openImage?.(message, file.id)}>
               {file.name}
               <Icon as={ChevronDown} size={13} />
             </button>
-            <button type="button" className="art" aria-label={`Open ${file.name}`} onClick={() => actions.openImage(message, file.id)}>
+            <button type="button" className="art" aria-label={`Open ${file.name}`} onClick={() => openImage?.(message, file.id)}>
               <FileImageView roomFile={file.id} name={file.name} width={file.width} height={file.height} />
             </button>
           </div>
@@ -137,21 +137,21 @@ export const MessageItem = memo(function MessageItem(props: MessageItemProps) {
                 type="button"
                 className="pill"
                 aria-pressed={reaction.mine}
-                disabled={!canPost}
+                disabled={!canPost || !react}
                 title={reaction.userIds.map(nameOf).join(', ')}
                 aria-label={`${reaction.emoji} ${reaction.count}. ${reaction.mine ? 'Remove your reaction' : 'React with this'}`}
-                onClick={() => actions.react(message, reaction.emoji)}
+                onClick={() => react?.(message, reaction.emoji)}
               >
                 {reaction.emoji} <span>{reaction.count}</span>
               </button>
             ))}
-            {message.reactions.length && canPost ? (
+            {message.reactions.length && canPost && react ? (
               <button type="button" className="pill" aria-label="Add another reaction" title="Add another reaction" onClick={(event) => setPicker({ element: event.currentTarget })}>
                 <Icon as={Smile} size={15} />
               </button>
             ) : null}
             {message.review ? (
-              <button type="button" className="pill review-pill" onClick={() => actions.openReview(message)}>
+              <button type="button" className="pill review-pill" onClick={() => openReview?.(message)}>
                 <Icon as={ClipboardCheck} size={14} />
                 v{message.review.ordinal} · {REVIEW_LABEL[message.review.state]}
               </button>
@@ -176,9 +176,9 @@ export const MessageItem = memo(function MessageItem(props: MessageItemProps) {
       </div>
       {items.length ? (
         <div className="actions" role="group" aria-label={`Actions for ${plainPreview(message.body, 40) || 'this message'}`}>
-          {interactive && canPost ? <IconButton icon={Smile} label="Add reaction" onClick={(event) => setPicker({ element: event.currentTarget })} /> : null}
+          {interactive && canPost && react ? <IconButton icon={Smile} label="Add reaction" onClick={(event) => setPicker({ element: event.currentTarget })} /> : null}
           {inThread ? null : <IconButton icon={MessageSquare} label="Reply in thread" onClick={() => actions.openThread(message)} />}
-          {interactive ? <IconButton icon={Bookmark} className="fill" active={message.saved} label={message.saved ? 'Remove from Later' : 'Save for later'} onClick={() => actions.toggleSaved(message)} /> : null}
+          {interactive && toggleSaved ? <IconButton icon={Bookmark} className="fill" active={message.saved} label={message.saved ? 'Remove from Later' : 'Save for later'} onClick={() => toggleSaved(message)} /> : null}
           <IconButton icon={Ellipsis} className="more" label="More actions" aria-haspopup="menu" aria-expanded={menu !== null} onClick={(event) => setMenu({ element: event.currentTarget })} />
         </div>
       ) : null}
@@ -191,7 +191,7 @@ export const MessageItem = memo(function MessageItem(props: MessageItemProps) {
           onPick={(emoji) => {
             setPicker(null);
             picker.element.focus();
-            actions.react(message, emoji);
+            react?.(message, emoji);
           }}
         />
       ) : null}
@@ -200,7 +200,7 @@ export const MessageItem = memo(function MessageItem(props: MessageItemProps) {
 });
 
 let fileUrl = (fileId: string) => `/api/v1/files/${fileId}`;
-/** Set once per workspace, because file reads are authorised inside a workspace. */
+/** Set once per workspace, because file reads are authorized inside a workspace. */
 export const setFileUrl = (build: (fileId: string) => string) => {
   fileUrl = build;
 };

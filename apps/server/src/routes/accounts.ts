@@ -106,7 +106,8 @@ export function accountRoutes(app: FastifyInstance, route: Router, { config, poo
     });
   }
 
-  route.open('POST', '/api/v1/auth/sign-out', { response: Ok }, async ({ request, reply }) => {
+  // Needs the page's own session, so a tab from an earlier account cannot sign out the person who came after.
+  route.user('POST', '/api/v1/auth/sign-out', { response: Ok }, async ({ request, reply }) => {
     await bridge.call(request, reply, 'POST', '/sign-out');
     return OK;
   });

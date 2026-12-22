@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { compareSeq, type Member } from '@threadbuz/contracts';
 import { ArrowDown, Icon } from '../ui/Icon.tsx';
+import { lastFromOthers } from '../data/timeline.ts';
 import { plainPreview } from '../lib/richtext.ts';
 import { dayKey, dayLabel } from '../lib/time.ts';
 import { personOf, useWorkspaceView, type MessageActions, type TimelineMessage } from '../lib/view.ts';
@@ -16,14 +17,18 @@ interface TimelineProps {
   hasOlder: boolean;
   loadingOlder?: boolean;
   onLoadOlder?: () => void;
-  /** False while viewing an old part of the history. */
+  /** Loading more failed. It then waits for the button instead of asking again on every scroll. */
+  moreFailed?: boolean;
+  /** True while viewing an old part of the history. */
   hasNewer?: boolean;
+  loadingNewer?: boolean;
+  onLoadNewer?: () => void;
   onJumpToLatest?: () => void;
   onRetry?: () => void;
   /** Read position when the room was opened. Messages after it get the "New" line. */
   unreadAfter?: string | null;
   /** Scroll to and highlight one message. */
-  target?: { id: string; nonce: number } | null;
+  target?: { id: string; nonce: string | number } | null;
   canPost: boolean;
   canRequestReview: boolean;
   inThread?: boolean;
@@ -33,13 +38,15 @@ interface TimelineProps {
   intro?: ReactNode;
   header?: ReactNode;
   footer?: ReactNode;
+  /** The message being changed, and what replaces its text meanwhile. */
+  editing?: { id: string; editor: ReactNode } | null;
   actions: MessageActions;
-  /** The newest message is on screen in a focused window. */
+  /** The newest message of someone else is on screen in a focused window. */
   onSeen?: (seq: string) => void;
 }
 
 export function Timeline(props: TimelineProps) {
-  const { messages, state, hasOlder, hasNewer, unreadAfter, target, inThread, onSeen, onLoadOlder } = props;
+  const { messages, state, hasOlder, hasNewer, unreadAfter, target, inThread, onSeen, onLoadOlder, onLoadNewer, editing } = props;
   const view = useWorkspaceView();
   const scroller = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
@@ -63,14 +70,20 @@ export function Timeline(props: TimelineProps) {
 
   const reportSeen = useCallback(() => {
     if (!onSeen || !stick.current || hasNewer || document.visibilityState !== 'visible' || !document.hasFocus()) return;
-    const last = [...messages].reverse().find((message) => !message.local);
+    const last = lastFromOthers(messages, view.me.userId);
     if (last) onSeen(last.seq);
-  }, [messages, hasNewer, onSeen]);
+  }, [messages, hasNewer, onSeen, view.me.userId]);
 
   // Keep the reader's place: older pages push content down, new messages follow only at the bottom.
   useLayoutEffect(() => {
     const element = scroller.current;
-    if (!element || state !== 'ready') return;
+    if (!element) return;
+    if (state !== 'ready') {
+      // Whatever loads next is a new view and finds its own place.
+      positioned.current = false;
+      stick.current = true;
+      return;
+    }
     const firstId = messages[0]?.id;
     if (!positioned.current) {
       positioned.current = true;
@@ -138,7 +151,10 @@ export function Timeline(props: TimelineProps) {
     const distance = element.scrollHeight - element.scrollTop - element.clientHeight;
     stick.current = distance < NEAR_BOTTOM_PX && !hasNewer;
     setAtBottom(distance < NEAR_BOTTOM_PX);
-    if (element.scrollTop < 400 && hasOlder && !props.loadingOlder && positioned.current) onLoadOlder?.();
+    if (positioned.current && !props.moreFailed) {
+      if (element.scrollTop < 400 && hasOlder && !props.loadingOlder) onLoadOlder?.();
+      if (distance < 400 && hasNewer && !props.loadingNewer) onLoadNewer?.();
+    }
     if (stick.current) reportSeen();
   };
 
@@ -178,6 +194,7 @@ export function Timeline(props: TimelineProps) {
             inThread={inThread}
             canPost={props.canPost}
             canRequestReview={props.canRequestReview}
+            editor={editing?.id === message.id ? editing.editor : undefined}
             actions={props.actions}
             nameOf={(id) => personOf(view, id).displayName}
           />
@@ -194,11 +211,16 @@ export function Timeline(props: TimelineProps) {
           {props.header}
           {state === 'ready' && hasOlder ? (
             <div className="empty" style={{ padding: 14 }}>
-              {props.loadingOlder ? <span className="spinner" aria-label="Loading older messages" /> : <button type="button" className="btn quiet" onClick={onLoadOlder}>Load older messages</button>}
+              {props.loadingOlder ? <span className="spinner" aria-label="Loading older messages" /> : <button type="button" className="btn quiet" onClick={onLoadOlder}>{props.moreFailed ? 'Couldn’t load older messages. Try again' : 'Load older messages'}</button>}
             </div>
           ) : null}
           {state === 'ready' && !hasOlder ? props.intro : null}
           {body}
+          {state === 'ready' && hasNewer ? (
+            <div className="empty" style={{ padding: 14 }}>
+              {props.loadingNewer ? <span className="spinner" aria-label="Loading newer messages" /> : <button type="button" className="btn quiet" onClick={onLoadNewer}>{props.moreFailed ? 'Couldn’t load newer messages. Try again' : 'Load newer messages'}</button>}
+            </div>
+          ) : null}
           {props.footer}
         </div>
       </div>

@@ -1,0 +1,318 @@
+import { Id, type Bootstrap, type Me, type Room } from '@threadbuz/contracts';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Link, Navigate, useLocation, useNavigate, useNavigationType, useParams } from 'react-router';
+import { useStore } from '../../lib/store.ts';
+import { WorkspaceStore, type WorkspaceState } from '../../data/workspace.ts';
+import { useDrafts } from '../../lib/drafts.ts';
+import { keepNext, rememberWorkspace } from '../../lib/pending.ts';
+import { setPrefs, usePrefs } from '../../lib/prefs.ts';
+import { useTitle } from '../../lib/title.ts';
+import { roomLabel, WorkspaceViewContext, type WorkspaceView } from '../../lib/view.ts';
+import { HelpDialog } from '../../shell/HelpDialog.tsx';
+import { Rail } from '../../shell/Rail.tsx';
+import { Shell } from '../../shell/Shell.tsx';
+import { Sidebar } from '../../shell/Sidebar.tsx';
+import { TopBar } from '../../shell/TopBar.tsx';
+import { Button } from '../../ui/Button.tsx';
+import { Empty } from '../../ui/Empty.tsx';
+import { Bell, Bookmark, CircleHelp, ClipboardCheck, File, Hash, LogOut, MessageSquare, MessagesSquare, MessageSquareText, Plus, Settings2, SquarePen, UserPlus, UserRound, Users } from '../../ui/Icon.tsx';
+import { Menu, type Anchor, type MenuItem } from '../../ui/Menu.tsx';
+import { Frame, Problem, Splash } from '../account/Frame.tsx';
+import { isManager, parsePlace, ShellContext, useShell, type DialogState, type Place, type ShellTools } from './context.ts';
+import { Conversation, Thread, type Target } from './Conversation.tsx';
+import { BrowseChannels, CreateChannel, InvitePeople, NewDirect, Preferences, ProfileCard, RoomDetails, SignOutDialog, Switcher } from './dialogs.tsx';
+import { RoomMenu } from './RoomMenu.tsx';
+import { Settings } from './Settings.tsx';
+
+export default function Workspace({ me }: { me: Me }) {
+  const { workspaceId = '' } = useParams();
+  if (!Id.safeParse(workspaceId).success) return <NoAccess />;
+  return <Opened key={`${me.user.id}:${workspaceId}`} me={me} workspaceId={workspaceId} />;
+}
+
+const NoAccess = () => (
+  <Frame title="This workspace isn’t available" lead="The address may be wrong, or you’re no longer a member. Ask a workspace owner if you think you should be.">
+    <Link className="btn primary wide" to="/">Go to ThreadBuz</Link>
+  </Frame>
+);
+
+function Opened({ me, workspaceId }: { me: Me; workspaceId: string }) {
+  const [store] = useState(() => new WorkspaceStore(me.user.id, workspaceId));
+  const state = useStore(store);
+  useEffect(() => {
+    // Arrived. A later sign-in starts from its own address again.
+    keepNext(null);
+    store.start();
+    return () => store.stop();
+  }, [store]);
+  const ready = state.status === 'ready';
+  useEffect(() => {
+    if (ready) rememberWorkspace(me.user.id, workspaceId);
+  }, [ready, me.user.id, workspaceId]);
+
+  if (state.status === 'gone') return <NoAccess />;
+  if (state.boot) return <Inside me={me} store={store} state={state} boot={state.boot} />;
+  if (state.status === 'error') return <Problem error={state.error} onRetry={() => void store.refresh()} />;
+  return <Splash label="Opening the workspace" />;
+}
+
+/** Remembers the last place per workspace, so coming back continues there. */
+const placeKey = (userId: string, workspaceId: string) => `threadbuz.place.v1:${userId}:${workspaceId}`;
+function lastRoom(userId: string, workspaceId: string, rooms: readonly Room[]): Room | undefined {
+  let id: string | null = null;
+  try {
+    id = localStorage.getItem(placeKey(userId, workspaceId));
+  } catch {
+    // Falls back to the default channel.
+  }
+  return rooms.find((room) => room.id === id) ?? rooms.find((room) => room.isDefault) ?? rooms.find((room) => room.joined);
+}
+
+/** Which way the browser's own history can still go within this tab. */
+function useHistory(): { back: boolean; forward: boolean } {
+  const type = useNavigationType();
+  useLocation();
+  const index = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+  const [furthest, setFurthest] = useState(index);
+  // A new address cuts off whatever lay ahead. Going back keeps it reachable.
+  const next = type === 'PUSH' ? index : Math.max(furthest, index);
+  if (next !== furthest) setFurthest(next);
+  return { back: index > 0, forward: index < next };
+}
+
+function Inside({ me, store, state, boot }: { me: Me; store: WorkspaceStore; state: WorkspaceState; boot: Bootstrap }) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const history = useHistory();
+  const prefs = usePrefs();
+  const [drawer, setDrawer] = useState(false);
+  const [dialog, setDialog] = useState<DialogState | null>(null);
+  const [menu, setMenu] = useState<{ anchor: Anchor; label: string; items: MenuItem[] } | null>(null);
+  const [roomMenu, setRoomMenu] = useState<{ room: Room; anchor: Anchor } | null>(null);
+  const [visited, setVisited] = useState<string[]>([]);
+  const place = useMemo(() => parsePlace(location.pathname, store.id), [location.pathname, store.id]);
+  const drafts = useDrafts(useMemo(() => ({ userId: me.user.id, workspaceId: store.id }), [me.user.id, store.id]));
+
+  const { online, away, connection } = state;
+  const { workspace, members, rooms } = boot;
+  const view = useMemo<WorkspaceView>(
+    () => ({
+      workspace,
+      workspaces: [workspace, ...me.workspaces.filter((item) => item.id !== workspace.id)],
+      me: boot.me,
+      members,
+      memberById: new Map(members.map((member) => [member.userId, member])),
+      rooms,
+      presenceOf: (id) => (online.has(id) ? 'online' : away.has(id) ? 'away' : 'offline'),
+      connection,
+    }),
+    [workspace, boot.me, members, rooms, me.workspaces, online, away, connection],
+  );
+
+  const go = useCallback(
+    (path: string, options?: { replace?: boolean }) => {
+      setDrawer(false);
+      void navigate(`/w/${store.id}${path ? `/${path}` : ''}`, options);
+    },
+    [navigate, store.id],
+  );
+  const openRoom = useCallback((roomId: string) => go(`c/${roomId}`), [go]);
+  const tools = useMemo<ShellTools>(() => ({ me, store, go, openRoom, open: setDialog }), [me, store, go, openRoom]);
+
+  const room = place.kind === 'room' ? rooms.find((item) => item.id === place.roomId) : undefined;
+  const roomId = room?.id;
+  if (roomId && visited[0] !== roomId) setVisited([roomId, ...visited.filter((id) => id !== roomId)].slice(0, 12));
+  useEffect(() => {
+    if (!roomId) return;
+    try {
+      localStorage.setItem(placeKey(me.user.id, store.id), roomId);
+    } catch {
+      // Only a convenience.
+    }
+  }, [roomId, me.user.id, store.id]);
+
+  const waiting = rooms.filter((item) => item.joined && !item.muted && !item.archivedAt && item.unread > 0);
+  useTitle(`${waiting.length ? `(${waiting.length}) ` : ''}${room ? roomLabel(view, room) : place.kind === 'settings' ? 'Settings' : 'Home'} · ${workspace.name}`);
+
+  const latest = useRef({ openRoom, waiting, roomId, blocked: false });
+  useEffect(() => {
+    latest.current = { openRoom, waiting, roomId, blocked: dialog !== null };
+  });
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const { waiting: next, roomId: here, blocked } = latest.current;
+      if (blocked || event.isComposing) return;
+      const mod = event.metaKey || event.ctrlKey;
+      if (mod && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'k') setDialog({ kind: 'switcher' });
+      else if (mod && !event.altKey && event.key === '/') setDialog({ kind: 'help' });
+      else if (event.altKey && event.shiftKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+        const others = next.filter((item) => item.id !== here);
+        const target = event.key === 'ArrowDown' ? others[0] : others.at(-1);
+        if (target) latest.current.openRoom(target.id);
+      } else return;
+      event.preventDefault();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const manager = isManager(boot.me.role);
+  const workspaceMenu = (element: HTMLElement) =>
+    setMenu({
+      anchor: { element },
+      label: 'Workspace',
+      items: [
+        { heading: workspace.name },
+        ...(manager ? [{ label: 'Invite people', icon: UserPlus, onSelect: () => setDialog({ kind: 'invite' }) }] : []),
+        { label: manager ? 'Workspace settings' : 'Your settings', icon: Settings2, onSelect: () => go(manager ? 'settings/general' : 'settings/profile') },
+        ...(me.workspaces.length > 1 || me.canCreateWorkspace ? (['separator', { heading: 'Switch workspace' }] as MenuItem[]) : []),
+        ...(me.workspaces.length > 1 ? me.workspaces.map((item) => ({ label: item.name, checked: item.id === workspace.id, onSelect: () => void navigate(`/w/${item.id}`) })) : []),
+        ...(me.canCreateWorkspace ? [{ label: 'Create a workspace', icon: Plus, onSelect: () => void navigate('/start') }] : []),
+        'separator',
+        { label: 'Sign out', icon: LogOut, onSelect: () => setDialog({ kind: 'sign-out' }) },
+      ],
+    });
+  const createMenu = (element: HTMLElement) =>
+    setMenu({
+      anchor: { element },
+      label: 'Create',
+      items: [
+        { label: 'New message', icon: SquarePen, onSelect: () => setDialog({ kind: 'new-dm' }) },
+        { label: 'New channel', icon: Hash, onSelect: () => setDialog({ kind: 'create-channel' }) },
+        ...(manager ? [{ label: 'Invite people', icon: UserPlus, onSelect: () => setDialog({ kind: 'invite' }) }] : []),
+      ],
+    });
+  const moreMenu = (element: HTMLElement) =>
+    setMenu({
+      anchor: { element },
+      label: 'More',
+      items: [
+        { label: 'Browse channels', icon: Hash, onSelect: () => setDialog({ kind: 'browse' }) },
+        { label: 'All reviews', icon: ClipboardCheck, onSelect: () => go('reviews') },
+        { label: 'Drafts', icon: SquarePen, onSelect: () => go('drafts') },
+        ...(manager ? [{ label: 'Members', icon: Users, onSelect: () => go('settings/members') }] : []),
+        { label: 'Help and shortcuts', icon: CircleHelp, onSelect: () => setDialog({ kind: 'help' }) },
+      ],
+    });
+  const profileMenu = (element: HTMLElement) =>
+    setMenu({
+      anchor: { element },
+      label: 'You',
+      items: [
+        { heading: `${boot.me.displayName} · ${me.user.email}` },
+        { label: 'Your profile', icon: UserRound, onSelect: () => go('settings/profile') },
+        { label: 'Preferences', icon: Settings2, onSelect: () => setDialog({ kind: 'preferences' }) },
+        { label: 'Sign-in and devices', onSelect: () => go('settings/security') },
+        'separator',
+        { label: 'Sign out', icon: LogOut, onSelect: () => setDialog({ kind: 'sign-out' }) },
+      ],
+    });
+  const historyMenu = (element: HTMLElement) => {
+    const items = visited.flatMap((id) => rooms.find((item) => item.id === id) ?? []).filter((item) => item.id !== roomId);
+    setMenu({
+      anchor: { element },
+      label: 'Recent conversations',
+      items: items.length ? [{ heading: 'Recent' }, ...items.map((item) => ({ label: roomLabel(view, item), onSelect: () => openRoom(item.id) }))] : [{ heading: 'Conversations you visit appear here' }],
+    });
+  };
+
+  const params = new URLSearchParams(location.search);
+  const linked = params.get('m');
+  const target = useMemo<Target | null>(() => (linked && Id.safeParse(linked).success ? { id: linked, nonce: location.key } : null), [linked, location.key]);
+  const threadTarget = useMemo<Target | null>(() => (place.kind === 'room' && place.rootId && target ? { id: place.rootId, nonce: target.nonce } : target), [place, target]);
+
+  let main: ReactNode;
+  if (place.kind === 'home') {
+    const first = lastRoom(me.user.id, store.id, rooms);
+    main = first ? <Navigate to={`/w/${store.id}/c/${first.id}`} replace /> : <Empty icon={Hash} title="No channels yet" action={<Button variant="primary" onClick={() => setDialog({ kind: 'create-channel' })}>Create a channel</Button>} />;
+  } else if (place.kind === 'room') {
+    main = room ? (
+      <Conversation key={room.id} room={room} target={threadTarget} inThread={place.rootId !== null} />
+    ) : (
+      <Empty icon={MessageSquare} title="This conversation isn’t available" action={<Button onClick={() => go('')}>Go to your conversations</Button>}>It may be private, or the link is incomplete.</Empty>
+    );
+  } else if (place.kind === 'settings') main = <Settings tab={place.tab} />;
+  else if (place.kind === 'section') main = <Section id={place.id} />;
+  else main = <Empty title="Page not found" action={<Button onClick={() => go('')}>Go to your conversations</Button>} />;
+
+  const railSection = place.kind === 'section' && (place.id === 'dms' || place.id === 'activity' || place.id === 'files' || place.id === 'later') ? place.id : place.kind === 'settings' ? null : 'home';
+  const close = () => setDialog(null);
+  const detailsRoom = dialog?.kind === 'details' ? rooms.find((item) => item.id === dialog.roomId) : undefined;
+  return (
+    <WorkspaceViewContext.Provider value={view}>
+      <ShellContext.Provider value={tools}>
+        <Shell
+          drawerOpen={drawer}
+          onCloseDrawer={() => setDrawer(false)}
+          onReconnect={() => store.reconnect()}
+          topbar={
+            <TopBar
+              onHome={() => go('')}
+              drawerOpen={drawer}
+              onToggleDrawer={() => setDrawer(!drawer)}
+              onSearch={() => setDialog({ kind: 'switcher' })}
+              onHelp={() => setDialog({ kind: 'help' })}
+              {...(history.back ? { onBack: () => void navigate(-1) } : {})}
+              {...(history.forward ? { onForward: () => void navigate(1) } : {})}
+              onHistory={historyMenu}
+            />
+          }
+          rail={<Rail section={railSection} activityCount={0} onSection={(section) => go(section === 'home' ? '' : section)} onWorkspace={workspaceMenu} onMore={moreMenu} onCreate={createMenu} onProfile={profileMenu} />}
+          sidebar={
+            <Sidebar
+              selectedRoomId={roomId ?? null}
+              page={place.kind === 'section' && (place.id === 'threads' || place.id === 'drafts' || place.id === 'reviews') ? place.id : null}
+              draftCount={drafts.length}
+              reviewCount={0}
+              onRoom={(next) => openRoom(next.id)}
+              onPage={go}
+              onWorkspace={workspaceMenu}
+              onNewMessage={() => setDialog({ kind: 'new-dm' })}
+              onCreateChannel={() => setDialog({ kind: 'create-channel' })}
+              onAddChannels={() => setDialog({ kind: 'browse' })}
+              onNewDm={() => setDialog({ kind: 'new-dm' })}
+              onRoomMenu={(next, element, point) => setRoomMenu({ room: next, anchor: { element, point } })}
+              onPreferences={() => setDialog({ kind: 'preferences' })}
+              onHide={() => setPrefs({ sidebar: !prefs.sidebar })}
+            />
+          }
+          thread={place.kind === 'room' && place.rootId && room ? <Thread key={place.rootId} room={room} rootId={place.rootId} target={target?.id === place.rootId ? null : target} /> : undefined}
+        >
+          {main}
+        </Shell>
+        {menu ? <Menu anchor={menu.anchor} label={menu.label} items={menu.items} onClose={() => setMenu(null)} /> : null}
+        {roomMenu ? <RoomMenu room={roomMenu.room} anchor={roomMenu.anchor} onClose={() => setRoomMenu(null)} /> : null}
+        {dialog?.kind === 'help' ? <HelpDialog onClose={close} /> : null}
+        {dialog?.kind === 'switcher' ? <Switcher onClose={close} /> : null}
+        {dialog?.kind === 'create-channel' ? <CreateChannel onClose={close} /> : null}
+        {dialog?.kind === 'browse' ? <BrowseChannels onClose={close} /> : null}
+        {dialog?.kind === 'new-dm' ? <NewDirect onClose={close} /> : null}
+        {dialog?.kind === 'invite' ? <InvitePeople onClose={close} /> : null}
+        {dialog?.kind === 'preferences' ? <Preferences onClose={close} /> : null}
+        {dialog?.kind === 'profile' ? <ProfileCard userId={dialog.userId} onClose={close} /> : null}
+        {dialog?.kind === 'sign-out' ? <SignOutDialog onClose={close} /> : null}
+        {dialog?.kind === 'details' && detailsRoom ? <RoomDetails room={detailsRoom} tab={dialog.tab} onTab={(tab) => setDialog({ ...dialog, tab })} onClose={close} /> : null}
+      </ShellContext.Provider>
+    </WorkspaceViewContext.Provider>
+  );
+}
+
+const SECTIONS: Record<Extract<Place, { kind: 'section' }>['id'], [string, typeof Bell, string]> = {
+  dms: ['Direct messages', MessagesSquare, 'Your conversations with one person are in the list on the left.'],
+  activity: ['Activity', Bell, 'Mentions, replies and client decisions will appear here.'],
+  files: ['Files', File, 'Images from your conversations will appear here.'],
+  later: ['Later', Bookmark, 'Messages you save will appear here.'],
+  threads: ['Threads', MessageSquareText, 'Threads you take part in will appear here.'],
+  drafts: ['Drafts', SquarePen, 'Messages you started will appear here.'],
+  reviews: ['All reviews', ClipboardCheck, 'Work sent to clients for approval will appear here.'],
+};
+function Section({ id }: { id: keyof typeof SECTIONS }) {
+  const { go } = useShell();
+  const [title, icon, text] = SECTIONS[id];
+  return (
+    <>
+      <header className="page-head"><h1>{title}</h1></header>
+      <Empty icon={icon} title="Nothing here yet" action={<Button onClick={() => go('')}>Go to your conversations</Button>}>{text}</Empty>
+    </>
+  );
+}

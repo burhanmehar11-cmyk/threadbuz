@@ -1,0 +1,72 @@
+import { SignInInput, type SignInResult } from '@threadbuz/contracts';
+import { useState } from 'react';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
+import { api, isCode } from '../../data/api.ts';
+import { refreshMe, useConfig, useMe } from '../../data/session.ts';
+import { useForm } from '../../lib/form.ts';
+import { pendingInvite, rememberedEmail, rememberEmail } from '../../lib/pending.ts';
+import { Button } from '../../ui/Button.tsx';
+import { Field, FormError, PasswordField } from '../../ui/Field.tsx';
+import { Frame, GoogleButton, Or, Problem, Splash, useInvite } from './Frame.tsx';
+import { ResendButton } from './Resend.tsx';
+
+/** What Google's answer means for the person. Codes come back in the address after a failed round trip. */
+const GOOGLE_ERRORS: Record<string, string> = {
+  access_denied: 'You cancelled signing in with Google.',
+  account_not_linked: 'This address has an account that isn’t confirmed yet. Reset its password to confirm it’s yours, then continue with Google.',
+  invite_required: 'ThreadBuz is invitation-only here. Open the link in your invitation, then sign in with the address it was sent to.',
+  email_not_verified: 'Google hasn’t confirmed that email address yet. Confirm it with Google, then try again.',
+};
+
+export function SignIn() {
+  const me = useMe();
+  const config = useConfig();
+  const navigate = useNavigate();
+  const invite = useInvite(pendingInvite());
+  const [params] = useSearchParams();
+  // Kept for this visit and removed from the address, so a reload does not repeat an old message.
+  const [googleError] = useState(() => {
+    const code = params.get('error');
+    return code ? (GOOGLE_ERRORS[code] ?? 'Signing in with Google didn’t finish. Try again.') : null;
+  });
+  const [email, setEmail] = useState(rememberedEmail);
+  const form = useForm(SignInInput, async (value) => {
+    await api.post<SignInResult>('/auth/sign-in', value);
+    rememberEmail(null);
+    await refreshMe();
+    await navigate('/', { replace: true });
+  });
+
+  if (me.data) return <Navigate to="/" replace />;
+  if (config.isPending || (me.isPending && !me.isError)) return <Splash />;
+  if (config.isError) return <Problem error={config.error} onRetry={() => void config.refetch()} />;
+  const { google, email: withEmail, publicSignup } = config.data;
+  const open = invite.data?.state === 'open' ? invite.data : null;
+  const canSignUp = withEmail && (publicSignup || open !== null);
+
+  return (
+    <Frame
+      title="Sign in"
+      heading="Sign in to ThreadBuz"
+      lead={open ? <>Use <b>{open.email}</b> to {open.kind === 'owner' ? 'set up your workspace' : <>join <b>{open.workspaceName}</b></>}.</> : undefined}
+    >
+      <FormError>{googleError && !form.busy && !form.failure ? googleError : null}</FormError>
+      {google ? <GoogleButton /> : null}
+      {google && withEmail ? <Or /> : null}
+      {withEmail ? (
+        <form onSubmit={form.onSubmit({ remember: true })} noValidate>
+          <Field label="Email" name="email" type="email" autoComplete="username" inputMode="email" required value={email} onChange={(event) => setEmail(event.target.value)} error={form.fields.email} autoFocus={!google && !email} />
+          <PasswordField label="Password" name="password" autoComplete="current-password" required error={form.fields.password} aside={<Link to="/forgot" onClick={() => rememberEmail(email || null)}>Forgot password?</Link>} />
+          {isCode(form.failure, 'unverified') ? (
+            <div className="notice warn" role="alert">
+              <span>Confirm your email address first. We sent you a link when you signed up. <ResendButton email={email} /></span>
+            </div>
+          ) : <FormError>{form.error}</FormError>}
+          <Button type="submit" variant="primary" wide busy={form.busy}>Sign in</Button>
+        </form>
+      ) : null}
+      {canSignUp ? <p className="switch">New to ThreadBuz? <Link to="/signup">Create an account</Link></p> : null}
+      {!publicSignup && !open ? <p className="switch sub">New here? Ask your workspace owner for an invitation.</p> : null}
+    </Frame>
+  );
+}

@@ -1,0 +1,41 @@
+/* Settings, lists and pickers. */
+.page-body { flex: 1; min-height: 0; padding: 22px 24px 40px; overflow: auto; }
+.panel { max-width: 520px; margin-bottom: 34px; }
+.panel.wide { max-width: 860px; }
+.panel h2 { margin-bottom: 10px; }
+.panel .sub { line-height: 1.5; }
+.panel-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 6px; }
+.panel-head h2 { margin: 0; }
+
+.rows { padding: 0; list-style: none; }
+.rows > li { border-bottom: 1px solid var(--line); }
+.rows > li:last-child { border-bottom: 0; }
+.person { display: flex; align-items: center; gap: 11px; min-height: 58px; padding: 9px 2px; }
+.person .btn { flex-shrink: 0; min-height: 34px; padding: 5px 12px; }
+.modal .person { min-height: 0; padding: 2px 0; }
+.stack { display: grid; gap: 2px; min-width: 0; text-align: left; }
+.option .stack { flex: 1; }
+.option .detail { flex-shrink: 0; }
+.option.active { background: var(--chip); }
+
+.toolbar { display: flex; gap: 10px; margin-bottom: 12px; }
+.toolbar .input { flex: 1; min-width: 0; }
+.picker .option-list, .modal .input + .option-list { margin-top: 8px; }
+.picker .option-list { max-height: min(264px, 34vh); }
+.picker-empty { padding: 12px 10px; }
+fieldset.field { min-width: 0; margin-inline: 0; padding: 0; border: 0; }
+fieldset .label { margin-bottom: 6px; padding: 0; font-size: 14px; font-weight: 600; }
+fieldset .check { margin: 7px 0; }
+
+.segments { display: flex; gap: 6px; margin-bottom: 6px; padding: 4px; border-radius: 10px; background: var(--chip); }
+.segments button { flex: 1; min-height: 34px; border-radius: 7px; font-size: 14px; font-weight: 600; color: var(--sub); }
+.segments button[aria-selected='true'] { background: var(--bg); color: var(--fg); box-shadow: 0 1px 3px #0002; }
+.profile { display: flex; align-items: center; gap: 18px; }
+.intro-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+
+@media (max-width: 820px) {
+  .page-body { padding: 16px 14px 40px; }
+  .person { flex-wrap: wrap; }
+  .modal .person { flex-wrap: nowrap; }
+  .segments button { min-height: var(--touch); }
+}

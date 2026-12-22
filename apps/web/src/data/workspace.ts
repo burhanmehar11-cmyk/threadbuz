@@ -1,0 +1,345 @@
+import { compareSeq, type Bootstrap, type Message, type Room, type RoomHint, type RoomPreferencesInput, type TypingHint } from '@threadbuz/contracts';
+import { Store } from '../lib/store.ts';
+import { apiAs, isCode, type Api } from './api.ts';
+import { Feed } from './feed.ts';
+import { Live, type LiveState } from './live.ts';
+import { Outbox } from './outbox.ts';
+import { refreshMe } from './session.ts';
+import { countAfter, fresh } from './timeline.ts';
+
+export type Connection = 'online' | 'connecting' | 'polling' | 'offline';
+export interface Typist extends TypingHint {
+  until: number;
+}
+export interface WorkspaceState {
+  status: 'loading' | 'ready' | 'error' | 'gone';
+  error: unknown;
+  boot: Bootstrap | null;
+  connection: Connection;
+  online: ReadonlySet<string>;
+  away: ReadonlySet<string>;
+  typing: readonly Typist[];
+}
+
+const NOBODY: ReadonlySet<string> = new Set();
+const FEEDS_KEPT = 12;
+const ROOMS_EVERY_MS = 1000;
+const POLL_MS = 10_000;
+const RECONCILE_MS = 60_000;
+const READ_DELAY_MS = 400;
+const TYPING_MS = 5000;
+const TYPING_EVERY_MS = 2500;
+const IDLE_MS = 5 * 60_000;
+
+/** True while someone is actually looking at this page. */
+export const attentive = () => document.visibilityState === 'visible' && document.hasFocus();
+
+/**
+ * Everything one open workspace knows. Signals from the socket only say that something changed; what it is now
+ * always comes from the API, so a lost or repeated signal cannot leave wrong content behind.
+ */
+export class WorkspaceStore extends Store<WorkspaceState> {
+  readonly userId: string;
+  readonly id: string;
+  readonly api: Api;
+  readonly outbox: Outbox;
+  readonly #live: Live;
+  readonly #feeds = new Map<string, Feed>();
+  #activeRoom: string | null = null;
+  #unfollow: () => void = () => undefined;
+  #liveState: LiveState = 'online';
+  #unreachable = false;
+  /** Raised by every local change to the room list. An answer from before the change is asked for again. */
+  #epoch = 0;
+  readonly #reads = new Map<string, string>();
+  #readTimer: ReturnType<typeof setTimeout> | undefined;
+  #ownReadAt = 0;
+  #roomsTimer: ReturnType<typeof setTimeout> | undefined;
+  #roomsAt = 0;
+  #checkedAt = 0;
+  #typedAt = 0;
+  #movedAt = Date.now();
+  #timers: ReturnType<typeof setInterval>[] = [];
+  /** Neither fails: what went wrong is in the state, and the next round asks again. */
+  readonly refresh = fresh(() => this.#bootstrap().catch(() => undefined));
+  readonly refreshRooms = fresh(() => this.#rooms().catch(() => undefined));
+
+  constructor(userId: string, id: string) {
+    super({ status: 'loading', error: null, boot: null, connection: 'online', online: NOBODY, away: NOBODY, typing: [] });
+    this.userId = userId;
+    this.id = id;
+    this.api = apiAs(userId, `/workspaces/${id}`);
+    this.outbox = new Outbox(this.api, { userId, workspaceId: id }, (message) => {
+      const feed = this.feed(message.roomId);
+      feed.apply([message]);
+      void feed.hint(message.seq, message.roomId === this.#activeRoom);
+    });
+    this.#live = new Live(userId, id, {
+      state: (state) => {
+        this.#liveState = state;
+        this.#showConnection();
+      },
+      ready: ({ rooms, presence }, again) => {
+        this.#unreachable = false;
+        this.#showConnection();
+        this.set({ online: new Set(presence.online), away: new Set(presence.away) });
+        for (const { roomId, headSeq } of rooms) void this.#feeds.get(roomId)?.hint(headSeq, roomId === this.#activeRoom);
+        const known = new Map(this.state.boot?.rooms.map((room) => [room.id, room.headSeq]));
+        // Names, members and settings may have changed while the socket was away.
+        if (again) void this.refresh();
+        else if (this.state.boot && rooms.some((room) => known.get(room.roomId) !== room.headSeq)) this.#roomsSoon();
+        this.outbox.resume();
+      },
+      room: (hint) => this.#onRoom(hint),
+      workspace: ({ what }) => {
+        if (what === 'read' && Date.now() - this.#ownReadAt < 2000) return;
+        if (what === 'read' || what === 'rooms') this.#roomsSoon();
+        else if (what === 'resync') void this.reconcile();
+        else void this.refresh();
+      },
+      typing: (hint) => {
+        const rest = this.state.typing.filter((item) => item.userId !== hint.userId);
+        this.set({ typing: [...rest, { ...hint, until: Date.now() + TYPING_MS }] });
+      },
+      presence: ({ online, away }) => this.set({ online: new Set(online), away: new Set(away) }),
+      revoked: () => this.#revoked(),
+      ended: () => void refreshMe(),
+    });
+  }
+
+  start(): void {
+    void this.refresh();
+    this.#live.start();
+    this.outbox.start();
+    this.#timers = [setInterval(() => this.#tick(), 1000)];
+    document.addEventListener('visibilitychange', this.#onAttention);
+    for (const type of ['focus', 'blur'] as const) window.addEventListener(type, this.#onAttention);
+    for (const type of ['online', 'offline'] as const) window.addEventListener(type, this.#onNetwork);
+    for (const type of ['pointerdown', 'keydown', 'pointermove', 'wheel'] as const) window.addEventListener(type, this.#onInput, { passive: true });
+    window.addEventListener('pagehide', this.#onLeave);
+  }
+  stop(): void {
+    this.#flushReads(true);
+    this.#live.stop();
+    this.outbox.stop();
+    this.#timers.forEach(clearInterval);
+    clearTimeout(this.#roomsTimer);
+    this.#roomsTimer = undefined;
+    document.removeEventListener('visibilitychange', this.#onAttention);
+    for (const type of ['focus', 'blur'] as const) window.removeEventListener(type, this.#onAttention);
+    for (const type of ['online', 'offline'] as const) window.removeEventListener(type, this.#onNetwork);
+    for (const type of ['pointerdown', 'keydown', 'pointermove', 'wheel'] as const) window.removeEventListener(type, this.#onInput);
+    window.removeEventListener('pagehide', this.#onLeave);
+  }
+
+  /* Rooms */
+  room(id: string | null | undefined): Room | undefined {
+    return this.state.boot?.rooms.find((room) => room.id === id);
+  }
+  feed(roomId: string): Feed {
+    let feed = this.#feeds.get(roomId);
+    if (feed) this.#feeds.delete(roomId);
+    else feed = new Feed(this.api, roomId, (messages) => this.outbox.delivered(messages));
+    this.#feeds.set(roomId, feed);
+    if (this.#feeds.size > FEEDS_KEPT) {
+      const oldest = [...this.#feeds.keys()].find((id) => id !== this.#activeRoom && id !== roomId);
+      if (oldest) this.#feeds.delete(oldest);
+    }
+    return feed;
+  }
+  /** The conversation on screen. Only this one is followed message by message. */
+  show(roomId: string | null): void {
+    if (this.#activeRoom === roomId) return;
+    this.#flushReads();
+    this.#unfollow();
+    this.#activeRoom = roomId;
+    this.#live.view(roomId);
+    if (roomId) this.#unfollow = this.feed(roomId).subscribe(() => this.#fromFeed(roomId));
+    else this.#unfollow = () => undefined;
+  }
+  markRead(roomId: string, seq: string): void {
+    const room = this.room(roomId);
+    if (!room?.joined || compareSeq(seq, room.lastReadSeq) <= 0) return;
+    this.#patchRoom(roomId, { lastReadSeq: seq, unread: 0, mentions: 0 });
+    this.#reads.set(roomId, seq);
+    this.#readTimer ??= setTimeout(() => this.#flushReads(), READ_DELAY_MS);
+  }
+  /** Shown at once, and taken back if the server says no. */
+  async setPreferences(roomId: string, change: RoomPreferencesInput): Promise<void> {
+    this.#patchRoom(roomId, change as Partial<Room>);
+    try {
+      await this.api.patch(`/rooms/${roomId}/preferences`, change);
+    } finally {
+      this.#epoch++;
+      void this.refreshRooms();
+    }
+  }
+  typing(roomId: string, rootId: string | null): void {
+    const now = Date.now();
+    if (now - this.#typedAt < TYPING_EVERY_MS) return;
+    this.#typedAt = now;
+    this.#live.typing(roomId, rootId);
+  }
+  reconnect(): void {
+    this.#live.nudge();
+    void this.reconcile();
+  }
+  /** Asks the server what is new, without waiting for a signal. */
+  async reconcile(): Promise<void> {
+    this.#checkedAt = Date.now();
+    await (this.state.boot ? this.refreshRooms() : this.refresh());
+    if (this.#activeRoom) await this.feed(this.#activeRoom).check();
+  }
+
+  #onRoom({ roomId, seq }: RoomHint): void {
+    const active = roomId === this.#activeRoom;
+    void this.#feeds.get(roomId)?.hint(seq, active);
+    if (active && this.room(roomId)) this.#patchRoom(roomId, { headSeq: seq }, false);
+    else this.#roomsSoon();
+    const typing = this.state.typing.filter((item) => item.roomId !== roomId);
+    // Whoever just wrote is done typing. If not, the next keystroke says so.
+    if (typing.length !== this.state.typing.length) this.set({ typing });
+  }
+  /** The open conversation knows its own state better than the list does. */
+  #fromFeed(roomId: string): void {
+    const room = this.room(roomId);
+    const { messages, status, hasNewer } = this.feed(roomId).state;
+    if (status === 'gone') return void this.refresh();
+    if (!room || status !== 'ready' || hasNewer) return;
+    const unread = room.joined ? Math.min(100, countAfter(messages, room.lastReadSeq, this.userId)) : 0;
+    const lastMessageAt = messages.at(-1)?.createdAt ?? null;
+    if (unread !== room.unread || lastMessageAt !== room.lastMessageAt) this.#patchRoom(roomId, { unread, lastMessageAt }, false);
+  }
+  #patchRoom(roomId: string, change: Partial<Room>, mine = true): void {
+    const { boot } = this.state;
+    if (!boot) return;
+    if (mine) this.#epoch++;
+    this.set({ boot: { ...boot, rooms: boot.rooms.map((room) => (room.id === roomId ? { ...room, ...change } : room)) } });
+  }
+  #flushReads(leaving = false): void {
+    clearTimeout(this.#readTimer);
+    this.#readTimer = undefined;
+    for (const [roomId, seq] of this.#reads) {
+      this.#ownReadAt = Date.now();
+      this.api.put(`/rooms/${roomId}/read`, { seq }, { keepalive: leaving }).then(
+        () => this.#readSaved(roomId, seq),
+        (error: unknown) => {
+          // Reading still counts when the network returns. The next round sends it.
+          if (!isCode(error, 'offline', 'unavailable', 'rate_limited')) this.#readSaved(roomId, seq);
+        },
+      );
+    }
+  }
+  #readSaved(roomId: string, seq: string): void {
+    this.#epoch++;
+    this.#ownReadAt = Date.now();
+    if (this.#reads.get(roomId) === seq) this.#reads.delete(roomId);
+  }
+
+  /* Loading */
+  async #bootstrap(): Promise<void> {
+    try {
+      const boot = await this.api.get<Bootstrap>('/bootstrap');
+      this.#roomsAt = Date.now();
+      this.#answered(true);
+      this.set({ status: 'ready', error: null, boot: { ...boot, rooms: this.#keepReads(boot.rooms) } });
+      this.#dropLostRooms(boot.rooms);
+    } catch (error) {
+      if (isCode(error, 'not_found')) return this.#revoked();
+      this.#answered(!isCode(error, 'offline'));
+      if (!this.state.boot) this.set({ status: 'error', error });
+      throw error;
+    }
+  }
+  async #rooms(): Promise<void> {
+    clearTimeout(this.#roomsTimer);
+    this.#roomsTimer = undefined;
+    for (let round = 0; ; round++) {
+      const epoch = this.#epoch;
+      this.#roomsAt = Date.now();
+      let rooms: Room[];
+      try {
+        ({ rooms } = await this.api.get<{ rooms: Room[] }>('/rooms'));
+      } catch (error) {
+        if (isCode(error, 'not_found')) return this.#revoked();
+        this.#answered(!isCode(error, 'offline'));
+        throw error;
+      }
+      this.#answered(true);
+      if (epoch !== this.#epoch && round < 3) continue;
+      const { boot } = this.state;
+      if (boot) this.set({ boot: { ...boot, rooms: this.#keepReads(rooms) } });
+      this.#dropLostRooms(rooms);
+      return;
+    }
+  }
+  #roomsSoon(): void {
+    this.#roomsTimer ??= setTimeout(() => {
+      this.#roomsTimer = undefined;
+      void this.refreshRooms();
+    }, Math.max(30, ROOMS_EVERY_MS - (Date.now() - this.#roomsAt)));
+  }
+  /** What was read here but not saved yet stays read. */
+  #keepReads(rooms: Room[]): Room[] {
+    if (!this.#reads.size) return rooms;
+    return rooms.map((room) => {
+      const seq = this.#reads.get(room.id);
+      return seq && compareSeq(seq, room.lastReadSeq) > 0 ? { ...room, lastReadSeq: seq, unread: 0, mentions: 0 } : room;
+    });
+  }
+  /** A room that disappeared from the list is no longer ours to read, so its content goes too. */
+  #dropLostRooms(rooms: readonly Room[]): void {
+    const allowed = new Set(rooms.map((room) => room.id));
+    for (const [id, feed] of this.#feeds) {
+      if (allowed.has(id)) continue;
+      feed.purge();
+      this.#feeds.delete(id);
+    }
+  }
+  #revoked(): void {
+    for (const feed of this.#feeds.values()) feed.purge();
+    this.#feeds.clear();
+    this.#live.stop();
+    this.set({ status: 'gone', boot: null, typing: [], online: NOBODY, away: NOBODY });
+    void refreshMe();
+  }
+
+  /* Connection */
+  #answered(reached: boolean): void {
+    if (this.#unreachable === !reached) return;
+    this.#unreachable = !reached;
+    this.#showConnection();
+    if (reached) this.outbox.resume();
+  }
+  #showConnection(): void {
+    const connection: Connection = !navigator.onLine ? 'offline' : this.#liveState === 'online' ? 'online' : this.#unreachable ? 'offline' : this.#liveState === 'down' ? 'polling' : 'connecting';
+    if (connection !== this.state.connection) this.set({ connection });
+  }
+  #tick(): void {
+    const now = Date.now();
+    if (this.state.typing.some((item) => item.until <= now)) this.set({ typing: this.state.typing.filter((item) => item.until > now) });
+    this.#live.active(document.visibilityState === 'visible' && now - this.#movedAt < IDLE_MS);
+    if (this.#reads.size && !this.#readTimer && now - this.#ownReadAt > 5000) this.#flushReads();
+    const live = this.#liveState === 'online';
+    if (this.state.status === 'gone' || (live && document.visibilityState === 'hidden')) return;
+    if (now - this.#checkedAt >= (live ? RECONCILE_MS : POLL_MS)) void this.reconcile();
+  }
+  readonly #onAttention = () => {
+    this.#onInput();
+    if (!attentive()) return this.#flushReads();
+    if (Date.now() - this.#checkedAt > 5000) void this.reconcile();
+  };
+  readonly #onNetwork = () => {
+    this.#showConnection();
+    if (navigator.onLine) this.reconnect();
+  };
+  readonly #onInput = () => {
+    this.#movedAt = Date.now();
+  };
+  readonly #onLeave = () => this.#flushReads(true);
+
+  /** Results of editing or deleting, shown before the signal about them arrives. */
+  apply(message: Message): void {
+    this.feed(message.roomId).apply([message]);
+  }
+}

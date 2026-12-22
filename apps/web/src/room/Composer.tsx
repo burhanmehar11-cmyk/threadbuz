@@ -1,17 +1,14 @@
-import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react';
+import { useEffect, useId, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
 import { LIMITS, type FileRef, type Member } from '@threadbuz/contracts';
-import type { LucideIcon } from 'lucide-react';
-import { Avatar } from '../ui/Avatar.tsx';
 import { IconButton } from '../ui/Button.tsx';
 import { EmojiPicker } from '../ui/Emoji.tsx';
-import { AtSign, Bold, CodeXml, FileImage, Icon, Italic, Link2, List, Plus, RefreshCw, SendHorizontal, Smile, Strikethrough, Type, X } from '../ui/Icon.tsx';
+import { AtSign, FileImage, Icon, Plus, RefreshCw, SendHorizontal, Smile, Type, X } from '../ui/Icon.tsx';
 import type { Anchor } from '../ui/Menu.tsx';
 import { useToast } from '../ui/Toast.tsx';
-import { mentionedIds, toggleMarker, togglePrefix, triggerAt, type Edit, type Trigger } from '../lib/compose.ts';
+import { mentionedIds } from '../lib/compose.ts';
 import { useDraft } from '../lib/drafts.ts';
-import { EMOJI } from '../lib/emoji.ts';
-import { useEscapeLayer } from '../lib/escape.ts';
 import { setPrefs, usePrefs } from '../lib/prefs.ts';
+import { FORMATS, useEditor } from './editor.tsx';
 
 export interface Outgoing {
   body: string;
@@ -55,73 +52,36 @@ interface ComposerProps {
   compactBar?: boolean;
 }
 
-const FORMATS: readonly { icon: LucideIcon; label: string; keys?: string; apply: (text: string, start: number, end: number) => Edit }[] = [
-  { icon: Bold, label: 'Bold', keys: 'b', apply: (t, s, e) => toggleMarker(t, s, e, '**') },
-  { icon: Italic, label: 'Italic', keys: 'i', apply: (t, s, e) => toggleMarker(t, s, e, '_') },
-  { icon: Strikethrough, label: 'Strikethrough', apply: (t, s, e) => toggleMarker(t, s, e, '~') },
-  { icon: CodeXml, label: 'Code', keys: 'e', apply: (t, s, e) => toggleMarker(t, s, e, '`') },
-  { icon: List, label: 'Bulleted list', apply: (t, s, e) => togglePrefix(t, s, e, '• ') },
-  { icon: Link2, label: 'Link', apply: (t, s, e) => ({ text: `${t.slice(0, s)}https://${t.slice(s, e)}${t.slice(e)}`, start: s + 8, end: s + 8 + (e - s) }) },
-];
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
-
-interface Suggestion {
-  id: string;
-  insert: string;
-  label: string;
-  lead: ReactNode;
-  detail: string;
-}
-function suggest(trigger: Trigger, members: readonly Member[], allowEveryone: boolean): Suggestion[] {
-  const query = trigger.query.toLowerCase();
-  if (trigger.kind === 'emoji') {
-    return EMOJI.filter(([, names]) => names.split(' ').some((name) => name.startsWith(query))).slice(0, 7)
-      .map(([char, names]) => ({ id: char, insert: `${char} `, label: names.split(' ')[0]!, lead: <span aria-hidden="true">{char}</span>, detail: '' }));
-  }
-  const people = members
-    .filter((member) => member.status === 'active' && [...member.displayName.toLowerCase().split(/\s+/), member.displayName.toLowerCase()].some((part) => part.startsWith(query)))
-    .sort((a, b) => a.displayName.localeCompare(b.displayName))
-    .slice(0, 7)
-    .map((member) => ({ id: member.userId, insert: `@${member.displayName} `, label: member.displayName, lead: <Avatar id={member.userId} name={member.displayName} src={member.avatar} size={26} />, detail: member.title }));
-  return allowEveryone && 'channel'.startsWith(query)
-    ? [...people, { id: 'channel', insert: '@channel ', label: '@channel', lead: <Icon as={AtSign} />, detail: 'Notify everyone here' }]
-    : people;
-}
 
 export function Composer({ ref, ...props }: ComposerProps) {
   const { draftKey, label, placeholder, members, locked, onSend, onUpload, onTyping } = props;
   const [text, setText] = useDraft(draftKey);
   const prefs = usePrefs();
   const toast = useToast();
-  const area = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const [emoji, setEmoji] = useState<Anchor | null>(null);
   const [files, setFiles] = useState<PendingFile[]>([]);
-  const [trigger, setTrigger] = useState<Trigger | null>(null);
-  const [active, setActive] = useState(0);
-  const listId = useId();
   const limitId = useId();
   const showBar = prefs.formatBar && !props.compactBar;
-  const nextSelection = useRef<{ start: number; end: number } | null>(null);
-
-  const suggestions = trigger ? suggest(trigger, members, props.allowEveryone === true) : [];
-  const open = trigger !== null && suggestions.length > 0;
-  useEscapeLayer(open, () => setTrigger(null), () => area.current);
-
-  useLayoutEffect(() => {
-    const element = area.current;
-    if (!element) return;
-    if (nextSelection.current) {
-      element.setSelectionRange(nextSelection.current.start, nextSelection.current.end);
-      nextSelection.current = null;
-    }
-    element.style.height = 'auto';
-    element.style.height = `${Math.min(element.scrollHeight, window.innerHeight * 0.4)}px`;
-  }, [text, showBar]);
+  const { area, field, popup, format, insert, mention, closePopup } = useEditor({
+    text,
+    setText,
+    members,
+    allowEveryone: props.allowEveryone,
+    layout: showBar,
+    onType: onTyping,
+    onSubmit: () => send(),
+    onKey: (event) => {
+      if (event.key !== 'ArrowUp' || text || files.length || !props.onEditLast) return false;
+      props.onEditLast();
+      return true;
+    },
+  });
 
   useEffect(() => {
     if (props.autoFocus && !window.matchMedia('(pointer: coarse)').matches) area.current?.focus();
-  }, [draftKey, props.autoFocus]);
+  }, [area, draftKey, props.autoFocus]);
 
   // Attachments belong to one conversation. Moving away drops uploads that were not sent.
   const held = useRef<PendingFile[]>([]);
@@ -167,32 +127,6 @@ export function Composer({ ref, ...props }: ComposerProps) {
   };
   useImperativeHandle(ref, () => ({ focus: () => area.current?.focus(), addFiles }));
 
-  const change = (next: string, caret: number) => {
-    setText(next);
-    setTrigger(triggerAt(next, caret));
-    setActive(0);
-    if (next.trim()) onTyping?.();
-  };
-  const applyEdit = (edit: Edit) => {
-    nextSelection.current = edit;
-    change(edit.text, edit.end);
-    area.current?.focus();
-  };
-  const insertText = (value: string) => {
-    const element = area.current;
-    const start = element?.selectionStart ?? text.length;
-    const end = element?.selectionEnd ?? text.length;
-    applyEdit({ text: text.slice(0, start) + value + text.slice(end), start: start + value.length, end: start + value.length });
-  };
-  const pick = (index: number) => {
-    const choice = suggestions[index];
-    if (!choice || !trigger) return;
-    const caret = area.current?.selectionStart ?? text.length;
-    const position = trigger.from + choice.insert.length;
-    applyEdit({ text: text.slice(0, trigger.from) + choice.insert + text.slice(caret), start: position, end: position });
-    setTrigger(null);
-  };
-
   const body = text.trim();
   const over = body.length > LIMITS.messageChars;
   const uploading = files.some((file) => file.state === 'uploading');
@@ -213,42 +147,8 @@ export function Composer({ ref, ...props }: ComposerProps) {
     held.current = [];
     setFiles([]);
     setText('');
-    setTrigger(null);
+    closePopup();
     area.current?.focus();
-  };
-
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    // Enter confirms an input-method candidate first. 229 covers browsers that clear isComposing early.
-    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-    if (open) {
-      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-        event.preventDefault();
-        setActive((index) => (index + (event.key === 'ArrowDown' ? 1 : -1) + suggestions.length) % suggestions.length);
-        return;
-      }
-      if (event.key === 'Enter' || event.key === 'Tab') {
-        event.preventDefault();
-        pick(active);
-        return;
-      }
-    }
-    if (event.key === 'Enter' && !event.shiftKey && !event.altKey) {
-      event.preventDefault();
-      send();
-      return;
-    }
-    if (event.key === 'ArrowUp' && !text && !files.length && props.onEditLast) {
-      event.preventDefault();
-      props.onEditLast();
-      return;
-    }
-    if ((event.metaKey || event.ctrlKey) && !event.altKey) {
-      const format = FORMATS.find((item) => item.keys === event.key.toLowerCase());
-      if (format) {
-        event.preventDefault();
-        applyEdit(format.apply(text, event.currentTarget.selectionStart, event.currentTarget.selectionEnd));
-      }
-    }
   };
 
   if (locked) return (
@@ -271,57 +171,21 @@ export function Composer({ ref, ...props }: ComposerProps) {
           addFiles([...event.dataTransfer.files]);
         }}
       >
-        {open ? (
-          <div className="suggest" role="listbox" id={listId} aria-label={trigger.kind === 'mention' ? 'People' : 'Emoji'}>
-            {suggestions.map((item, index) => (
-              <button
-                key={item.id}
-                id={`${listId}-${index}`}
-                type="button"
-                role="option"
-                tabIndex={-1}
-                aria-selected={index === active}
-                className="option"
-                onPointerDown={(event) => event.preventDefault()}
-                onClick={() => pick(index)}
-                onPointerMove={() => setActive(index)}
-              >
-                {item.lead}
-                <span className="truncate">{item.label}</span>
-                {item.detail ? <span className="detail truncate">{item.detail}</span> : null}
-              </button>
-            ))}
-          </div>
-        ) : null}
+        {popup}
         {showBar ? (
           <div className="bar format" role="toolbar" aria-label="Formatting">
-            {FORMATS.map((format) => (
-              <IconButton
-                key={format.label}
-                icon={format.icon}
-                label={format.label}
-                onPointerDown={(event) => event.preventDefault()}
-                onClick={() => applyEdit(format.apply(text, area.current?.selectionStart ?? text.length, area.current?.selectionEnd ?? text.length))}
-              />
+            {FORMATS.map((item) => (
+              <IconButton key={item.label} icon={item.icon} label={item.label} onPointerDown={(event) => event.preventDefault()} onClick={() => format(item)} />
             ))}
           </div>
         ) : null}
         <textarea
-          ref={area}
-          rows={1}
+          {...field}
           aria-label={label}
           placeholder={placeholder}
-          value={text}
-          aria-autocomplete="list"
-          aria-controls={open ? listId : undefined}
-          aria-activedescendant={open ? `${listId}-${active}` : undefined}
           aria-describedby={over ? limitId : undefined}
           aria-invalid={over || undefined}
           enterKeyHint="send"
-          onChange={(event) => change(event.target.value, event.target.selectionStart)}
-          onSelect={(event) => setTrigger(triggerAt(text, event.currentTarget.selectionStart))}
-          onBlur={() => setTrigger(null)}
-          onKeyDown={onKeyDown}
           onPaste={(event) => {
             const pasted = [...event.clipboardData.files];
             if (pasted.length) {
@@ -376,15 +240,7 @@ export function Composer({ ref, ...props }: ComposerProps) {
           )}
           {props.compactBar ? null : <IconButton icon={Type} label={showBar ? 'Hide formatting' : 'Show formatting'} active={showBar} aria-pressed={showBar} onClick={() => setPrefs({ formatBar: !prefs.formatBar })} />}
           <IconButton icon={Smile} label="Emoji" aria-haspopup="dialog" onClick={(event) => setEmoji({ element: event.currentTarget })} />
-          <IconButton
-            icon={AtSign}
-            label="Mention someone"
-            onPointerDown={(event) => event.preventDefault()}
-            onClick={() => {
-              const at = area.current?.selectionStart ?? text.length;
-              insertText(at > 0 && !/\s/.test(text[at - 1]!) ? ' @' : '@');
-            }}
-          />
+          <IconButton icon={AtSign} label="Mention someone" onPointerDown={(event) => event.preventDefault()} onClick={mention} />
           <button type="button" className="send" aria-label="Send" title="Send" disabled={!canSend} onClick={send}>
             <Icon as={SendHorizontal} />
           </button>
@@ -404,7 +260,7 @@ export function Composer({ ref, ...props }: ComposerProps) {
           onClose={() => setEmoji(null)}
           onPick={(value) => {
             setEmoji(null);
-            insertText(value);
+            insert(value);
           }}
         />
       ) : null}

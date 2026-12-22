@@ -35,7 +35,7 @@
 .message .body { flex: 1; min-width: 0; }
 .by { display: flex; align-items: center; flex-wrap: wrap; gap: 0 8px; }
 /* 24 px tall for pointers, without moving the line. */
-.by .name { margin-block: -3px; padding-block: 3px; font-size: 15.5px; font-weight: 700; letter-spacing: -.22px; }
+.by .name { margin-block: -3px; padding-block: 3px; font-size: 15.5px; line-height: 20px; font-weight: 700; letter-spacing: -.22px; }
 .by .name:hover { text-decoration: underline; }
 .by time, .by .edited { color: var(--sub); font-size: 12.5px; }
 .copy { margin-top: 2px; line-height: 1.48; letter-spacing: -.13px; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -154,3 +154,10 @@
   .tab { height: 34px; }
   .day { display: none; }
 }
+
+.edit .composer { margin: 4px 0 0; }
+.edit .form-error { margin-top: 6px; }
+.edit-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.edit-actions .btn { min-height: 34px; padding: 5px 13px; }
+@media (hover: none) { .edit-actions .keys { display: none; } }
+.typing { display: inline-flex; align-items: center; gap: 6px; }

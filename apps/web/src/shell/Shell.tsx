@@ -14,6 +14,12 @@ interface ShellProps {
   children: ReactNode;
 }
 
+const BANNER = {
+  connecting: 'Reconnecting…',
+  polling: 'Live updates are paused. New messages still arrive every few seconds.',
+  offline: 'You’re offline. Messages will send when you reconnect.',
+} as const;
+
 /** The frame. Layout only: every region decides its own content. */
 export function Shell({ topbar, rail, sidebar, thread, drawerOpen, onCloseDrawer, onReconnect, children }: ShellProps) {
   const prefs = usePrefs();
@@ -35,9 +41,9 @@ export function Shell({ topbar, rail, sidebar, thread, drawerOpen, onCloseDrawer
       {sidebar}
       <main className="main surface" id="conversation" tabIndex={-1}>
         {view.connection === 'online' ? null : (
-          <div className="banner" role="status">
-            {view.connection === 'offline' ? 'You’re offline. Messages will send when you reconnect.' : 'Reconnecting…'}
-            {view.connection === 'offline' && onReconnect ? <button type="button" onClick={onReconnect}>Try now</button> : null}
+          <div className={`banner ${view.connection}`} role="status">
+            {BANNER[view.connection]}
+            {view.connection !== 'connecting' && onReconnect ? <button type="button" onClick={onReconnect}>Try now</button> : null}
           </div>
         )}
         {children}
