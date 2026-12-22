@@ -1,0 +1,64 @@
+/**
+ * Browser tests against the built application: a throwaway database, the bundled API and worker,
+ * and captured mail. Extra arguments go to Playwright, for example `pnpm test:e2e -- --project=app`.
+ */
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { loadEnv, ROOT } from './env.ts';
+
+loadEnv();
+const args = process.argv.slice(2).filter((arg) => arg !== '--');
+const skipBuild = args.includes('--no-build');
+const forwarded = args.filter((arg) => arg !== '--no-build');
+const node = process.execPath;
+
+if (!skipBuild) {
+  const builds = [spawn(node, ['node_modules/vite/bin/vite.js', 'build', '--logLevel', 'warn'], { cwd: path.join(ROOT, 'apps/web'), stdio: 'inherit' }), spawn(node, ['build.ts'], { cwd: path.join(ROOT, 'apps/server'), stdio: 'inherit' })];
+  const codes = await Promise.all(builds.map((child) => new Promise<number>((resolve) => child.on('exit', (code) => resolve(code ?? 1)))));
+  if (codes.some((code) => code !== 0)) process.exit(1);
+}
+
+const { createTestDatabase, prepareTemplate } = await import('../packages/testkit/src/database.ts');
+const { seed } = await import('../apps/server/src/seed.ts');
+await prepareTemplate();
+const db = await createTestDatabase();
+const files = mkdtempSync(path.join(tmpdir(), 'tb-e2e-files-'));
+const port = process.env.E2E_PORT ?? '3191';
+const origin = `http://localhost:${port}`;
+const env: NodeJS.ProcessEnv = { ...process.env, ...db.env, APP_ENV: 'test', APP_ORIGIN: origin, PORT: port, HOST: '127.0.0.1', FILE_ROOT: files, LOG_LEVEL: process.env.E2E_LOG_LEVEL ?? 'warn', WEB_ROOT: path.join(ROOT, 'apps/web/dist') };
+
+const children: ChildProcess[] = [];
+const start = (file: string) => {
+  const child = spawn(node, ['--enable-source-maps', path.join(ROOT, 'apps/server/dist', file)], { stdio: ['ignore', 'inherit', 'inherit'], env });
+  children.push(child);
+  return child;
+};
+let status = 1;
+try {
+  await seed(env, () => undefined);
+  start('main.js');
+  if (existsSync(path.join(ROOT, 'apps/server/dist/worker.js'))) start('worker.js');
+  const deadline = Date.now() + 20_000;
+  for (;;) {
+    const ready = await fetch(`${origin}/readyz`).then((response) => response.ok, () => false);
+    if (ready) break;
+    if (Date.now() > deadline || children[0]!.exitCode !== null) throw new Error('The server did not become ready.');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  const result = spawnSync(node, [path.join(ROOT, 'node_modules/@playwright/test/cli.js'), 'test', '-c', path.join(ROOT, 'tests/e2e/playwright.config.ts'), ...forwarded], {
+    stdio: 'inherit',
+    env: { ...env, E2E_BASE_URL: origin, E2E_ADMIN_URL: db.urls.migrator, FORCE_COLOR: process.env.FORCE_COLOR },
+  });
+  status = result.status ?? 1;
+} finally {
+  await Promise.all(children.map((child) => new Promise((resolve) => {
+    if (child.exitCode !== null) return resolve(null);
+    child.on('exit', resolve);
+    child.kill('SIGTERM');
+  })));
+  await db.destroy();
+  rmSync(files, { recursive: true, force: true });
+}
+process.exit(status);

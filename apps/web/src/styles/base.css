@@ -1,0 +1,152 @@
+@import '../../../../brand/tokens.css';
+
+/* Additions to the brand palette. Values keep 4.5:1 contrast on --bg in both themes. */
+:root {
+  --danger: #b3261e;
+  --danger-soft: #fdeceb;
+  --warn: #8a5300;
+  --warn-soft: #fff4de;
+  --ok: #08765b;
+  --ok-soft: #e4f5ef;
+  --focus: #1587bd;
+  --mention: #ffcedb;
+  --mention-text: #462341;
+  --online: #41d5a1;
+  --away: #a79bad;
+  --shadow: 0 6px 28px #1d12351f, 0 1px 3px #1d123514;
+  --radius: 12px;
+  --touch: 44px;
+}
+:root.dark {
+  --danger: #ff9d95;
+  --danger-soft: #4a2524;
+  --warn: #f3c26b;
+  --warn-soft: #43351c;
+  --ok: #6fd6b8;
+  --ok-soft: #1d3b33;
+  --focus: #73c4ff;
+  --shadow: 0 8px 32px #0008, 0 1px 3px #0006;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--rail);
+  color: var(--fg);
+  font: 16px system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+button, input, textarea, select { font: inherit; color: inherit; }
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button:disabled { cursor: default; }
+button:disabled:not(.send):not(.primary) { opacity: .45; }
+a { color: var(--blue); }
+svg { flex-shrink: 0; }
+h1, h2, h3, p, ul, ol { margin: 0; }
+h2 { font-size: 19px; letter-spacing: -.4px; }
+h3 { font-size: 17px; }
+small, .sub, time { font-size: 13px; color: var(--sub); }
+kbd { font: 12px system-ui, sans-serif; }
+
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+:focus:not(:focus-visible) { outline: none; }
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.truncate { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.push { flex: 1; }
+
+.icon-btn { position: relative; width: 30px; height: 30px; }
+.icon-btn:hover:not(:disabled) { background: var(--chip); }
+.icon-btn.active { color: var(--accent); background: var(--soft); }
+.icon-btn.active.fill svg { fill: currentColor; }
+
+.btn {
+  min-height: 38px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  font-size: 14px;
+  font-weight: 600;
+}
+.btn:hover:not(:disabled) { background: var(--chip); }
+.btn.primary { border-color: transparent; background: var(--send); color: #fff; }
+.btn.primary:hover:not(:disabled) { background: #055842; }
+.btn.primary:disabled { background: var(--chip); color: var(--sub); }
+.btn.danger { border-color: transparent; background: #b3261e; color: #fff; }
+.btn.danger:hover:not(:disabled) { background: #8c1d17; }
+.btn.quiet { border-color: transparent; background: none; color: var(--blue); }
+.btn.wide { width: 100%; }
+
+.field { display: grid; gap: 6px; margin: 14px 0; }
+.field > label, .field > .label { font-size: 14px; font-weight: 600; }
+.field .hint { font-size: 13px; color: var(--sub); line-height: 1.45; }
+.field .error, .form-error { color: var(--danger); font-size: 13.5px; line-height: 1.45; }
+.input, .textarea, .select {
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 11px;
+  border: 1px solid color-mix(in srgb, var(--fg) 45%, transparent);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+}
+.textarea { min-height: 96px; line-height: 1.45; resize: vertical; }
+.input[aria-invalid='true'], .textarea[aria-invalid='true'] { border-color: var(--danger); }
+.input::placeholder, .textarea::placeholder { color: var(--sub); opacity: 1; }
+.check { display: flex; align-items: flex-start; gap: 10px; margin: 12px 0; font-size: 15px; line-height: 1.4; }
+.check input { width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--accent); }
+
+.notice { display: flex; gap: 10px; margin: 12px 0; padding: 11px 13px; border-radius: 9px; background: var(--chip); font-size: 14px; line-height: 1.45; }
+.notice.warn { background: var(--warn-soft); color: var(--warn); }
+.notice.error { background: var(--danger-soft); color: var(--danger); }
+.notice.ok { background: var(--ok-soft); color: var(--ok); }
+
+.tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 20px; background: var(--chip); color: var(--sub); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.tag.ok { background: var(--ok-soft); color: var(--ok); }
+.tag.warn { background: var(--warn-soft); color: var(--warn); }
+.tag.error { background: var(--danger-soft); color: var(--danger); }
+.tag.accent { background: var(--soft); color: var(--accent); }
+
+.empty { display: grid; justify-items: center; gap: 10px; padding: 56px 20px; color: var(--sub); text-align: center; line-height: 1.5; }
+.empty h3 { color: var(--fg); }
+.empty .btn { margin-top: 6px; }
+
+.skeleton { border-radius: 6px; background: linear-gradient(90deg, var(--chip) 25%, var(--hover) 50%, var(--chip) 75%); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+.spinner { width: 18px; height: 18px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(1turn); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+/* Fingers get a 44 px target without changing the drawn size. */
+@media (pointer: coarse) {
+  .icon-btn::after { content: ''; position: absolute; inset: 50% auto auto 50%; width: var(--touch); height: var(--touch); transform: translate(-50%, -50%); }
+  .btn { min-height: var(--touch); }
+}
+@media (forced-colors: active) {
+  .channel.selected, .rail-item.selected > span, .tab[aria-selected='true'] { outline: 2px solid Highlight; }
+}

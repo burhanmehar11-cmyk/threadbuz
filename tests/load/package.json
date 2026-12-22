@@ -1,0 +1,14 @@
+{
+  "name": "@threadbuz/load",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "dependencies": {
+    "@threadbuz/contracts": "workspace:*",
+    "@threadbuz/db": "workspace:*",
+    "pg": "catalog:",
+    "socket.io-client": "catalog:"
+  },
+  "devDependencies": { "@types/pg": "catalog:" }
+}

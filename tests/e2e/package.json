@@ -1,0 +1,15 @@
+{
+  "name": "@threadbuz/e2e",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "dependencies": {
+    "@axe-core/playwright": "catalog:",
+    "@playwright/test": "catalog:",
+    "@threadbuz/contracts": "workspace:*",
+    "@threadbuz/db": "workspace:*",
+    "pg": "catalog:"
+  },
+  "devDependencies": { "@types/pg": "catalog:" }
+}

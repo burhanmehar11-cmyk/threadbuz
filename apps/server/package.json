@@ -1,0 +1,34 @@
+{
+  "name": "@threadbuz/server",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./seed": "./src/seed.ts"
+  },
+  "scripts": {
+    "build": "node build.ts"
+  },
+  "dependencies": {
+    "@fastify/cookie": "catalog:",
+    "@fastify/helmet": "catalog:",
+    "@fastify/multipart": "catalog:",
+    "@fastify/static": "catalog:",
+    "@threadbuz/contracts": "workspace:*",
+    "@threadbuz/db": "workspace:*",
+    "better-auth": "catalog:",
+    "fastify": "catalog:",
+    "nodemailer": "catalog:",
+    "pg": "catalog:",
+    "sharp": "catalog:",
+    "socket.io": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/nodemailer": "catalog:",
+    "@types/pg": "catalog:",
+    "esbuild": "catalog:"
+  }
+}

@@ -1,0 +1,41 @@
+import { IconButton } from '../ui/Button.tsx';
+import { ArrowLeft, ArrowRight, CircleHelp, History, Icon, Menu, Search } from '../ui/Icon.tsx';
+import { useWorkspaceView } from '../lib/view.ts';
+
+export const isMac = /mac|iphone|ipad/i.test(navigator.userAgent);
+export const modKey = isMac ? '⌘' : 'Ctrl';
+
+interface TopBarProps {
+  onHome: () => void;
+  onToggleDrawer: () => void;
+  drawerOpen: boolean;
+  onSearch: () => void;
+  onHelp: () => void;
+  onBack?: () => void;
+  onForward?: () => void;
+  onHistory: (anchor: HTMLElement) => void;
+}
+
+export function TopBar({ onHome, onToggleDrawer, drawerOpen, onSearch, onHelp, onBack, onForward, onHistory }: TopBarProps) {
+  const { workspace } = useWorkspaceView();
+  return (
+    <header className="topbar">
+      <button type="button" className="brand" onClick={onHome} aria-label="ThreadBuz home">
+        <img src="/ThreadBuz.svg" alt="" width={28} height={28} />
+        ThreadBuz
+      </button>
+      <IconButton icon={Menu} size={23} label={drawerOpen ? 'Close navigation' : 'Open navigation'} className="menu-btn" aria-expanded={drawerOpen} onClick={onToggleDrawer} />
+      <div className="searchbar" role="search">
+        <IconButton icon={ArrowLeft} label="Back" onClick={onBack} disabled={!onBack} />
+        <IconButton icon={ArrowRight} label="Forward" onClick={onForward} disabled={!onForward} />
+        <IconButton icon={History} label="History" aria-haspopup="menu" onClick={(event) => onHistory(event.currentTarget)} />
+        <button type="button" className="find" onClick={onSearch} aria-keyshortcuts={isMac ? 'Meta+K' : 'Control+K'}>
+          <Icon as={Search} />
+          <span className="truncate">Search {workspace.name}</span>
+          <kbd>{modKey} K</kbd>
+        </button>
+      </div>
+      <IconButton icon={CircleHelp} label="Help and shortcuts" onClick={onHelp} />
+    </header>
+  );
+}

@@ -1,0 +1,116 @@
+import { z } from 'zod';
+import { Email, Id, LIMITS, MemberStatus, Role, Timestamp } from './common.ts';
+
+const DisplayName = z.string().trim().min(1, 'Enter a name.').max(LIMITS.nameChars);
+const WorkspaceName = z.string().trim().min(1, 'Enter a workspace name.').max(LIMITS.nameChars);
+export const TimeZone = z
+  .string()
+  .max(64)
+  .refine((zone) => {
+    try {
+      new Intl.DateTimeFormat('en', { timeZone: zone });
+      return true;
+    } catch {
+      return false;
+    }
+  }, 'Choose a valid time zone.');
+
+export const WorkspaceSummary = z.object({
+  id: Id,
+  name: z.string(),
+  slug: z.string(),
+  role: Role,
+  status: z.enum(['active', 'read_only']),
+});
+export type WorkspaceSummary = z.infer<typeof WorkspaceSummary>;
+
+export const Me = z.object({
+  user: z.object({
+    id: Id,
+    email: z.string(),
+    name: z.string(),
+    emailVerified: z.boolean(),
+    mfaEnabled: z.boolean(),
+  }),
+  workspaces: z.array(WorkspaceSummary),
+  canCreateWorkspace: z.boolean(),
+});
+export type Me = z.infer<typeof Me>;
+
+export const CreateWorkspaceInput = z.object({
+  name: WorkspaceName,
+  displayName: DisplayName,
+  timezone: TimeZone.default('UTC'),
+  channelName: z.string().optional(),
+  inviteToken: z.string().max(100).optional(),
+});
+export type CreateWorkspaceInput = z.input<typeof CreateWorkspaceInput>;
+export const CreateWorkspaceResult = z.object({ workspaceId: Id, roomId: Id });
+
+export const Member = z.object({
+  userId: Id,
+  displayName: z.string(),
+  title: z.string(),
+  role: Role,
+  status: MemberStatus,
+  joinedAt: Timestamp,
+  avatar: z.string().nullable(),
+  statusEmoji: z.string().nullable(),
+  statusText: z.string().nullable(),
+});
+export type Member = z.infer<typeof Member>;
+
+/** Member management view. Email and sharing permission are visible to owners and admins only. */
+export const ManagedMember = Member.extend({ email: z.string(), canShare: z.boolean(), mfaEnabled: z.boolean() });
+export type ManagedMember = z.infer<typeof ManagedMember>;
+
+export const UpdateMemberInput = z
+  .object({
+    role: Role.optional(),
+    status: z.enum(['active', 'suspended']).optional(),
+    canShare: z.boolean().optional(),
+  })
+  .refine((value) => Object.values(value).some((item) => item !== undefined), 'Nothing to change.');
+export type UpdateMemberInput = z.infer<typeof UpdateMemberInput>;
+
+export const UpdateProfileInput = z.object({
+  displayName: DisplayName.optional(),
+  title: z.string().trim().max(80).optional(),
+});
+export const UpdateWorkspaceInput = z.object({
+  name: WorkspaceName.optional(),
+  timezone: TimeZone.optional(),
+  sharingEnabled: z.boolean().optional(),
+});
+
+export const InviteInput = z.object({
+  emails: z.array(Email).min(1).max(20),
+  role: z.enum(['admin', 'member']).default('member'),
+});
+export type InviteInput = z.input<typeof InviteInput>;
+export const Invite = z.object({
+  id: Id,
+  email: z.string(),
+  role: z.enum(['admin', 'member']),
+  state: z.enum(['open', 'expired']),
+  expiresAt: Timestamp,
+  createdAt: Timestamp,
+  inviterName: z.string(),
+});
+export type Invite = z.infer<typeof Invite>;
+export const InviteResult = z.object({
+  results: z.array(z.object({ email: z.string(), outcome: z.enum(['sent', 'already_member']) })),
+});
+
+export const InvitePeek = z.object({
+  kind: z.enum(['member', 'owner']),
+  state: z.enum(['open', 'used', 'revoked', 'expired', 'unavailable']),
+  workspaceName: z.string().nullable(),
+  role: Role,
+  email: z.string(),
+  hasAccount: z.boolean(),
+});
+export type InvitePeek = z.infer<typeof InvitePeek>;
+export const InviteToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+export const AcceptInviteInput = z.object({ token: InviteToken, displayName: DisplayName });
+export const AcceptInviteResult = z.object({ workspaceId: Id });

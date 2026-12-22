@@ -1,0 +1,18 @@
+{
+  "name": "@threadbuz/integration",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "dependencies": {
+    "@threadbuz/contracts": "workspace:*",
+    "@threadbuz/db": "workspace:*",
+    "@threadbuz/server": "workspace:*",
+    "@threadbuz/testkit": "workspace:*",
+    "better-auth": "catalog:",
+    "pg": "catalog:",
+    "sharp": "catalog:",
+    "socket.io-client": "catalog:"
+  },
+  "devDependencies": { "@types/pg": "catalog:" }
+}

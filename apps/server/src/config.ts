@@ -1,0 +1,116 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { z } from 'zod';
+
+/**
+ * Environment contract. Production rules apply unless APP_ENV says otherwise, so a server started
+ * with missing settings refuses to run instead of running unsafely.
+ */
+const EXAMPLE_VALUES = new Set(['generate_locally', 'generate_separately', 'generate_third_value', 'dev_only', 'changeme', 'secret']);
+const REPO_ROOT = fileURLToPath(new URL('../../..', import.meta.url));
+
+const flag = z.enum(['true', 'false']).transform((value) => value === 'true');
+const secret = z.string().min(32, 'must be at least 32 characters. Run pnpm setup:local').refine((value) => !EXAMPLE_VALUES.has(value), 'is an example value');
+const dsn = (role: string) =>
+  z.url({ protocol: /^postgres(ql)?$/ }).refine((value) => URL.parse(value)?.username === role, `must connect as the ${role} role`);
+
+const Env = z.object({
+  APP_ENV: z.enum(['development', 'test', 'staging', 'production']).default('production'),
+  APP_ORIGIN: z.url({ protocol: /^https?$/ }).refine((value) => URL.parse(value)?.origin === value, 'must be an origin without a path or trailing slash'),
+  HOST: z.string().default('127.0.0.1'),
+  PORT: z.coerce.number().int().min(0).max(65_535).default(3000),
+  /** Addresses or subnets of the reverse proxy whose X-Forwarded-For header can be believed. */
+  TRUST_PROXY: z.string().default(''),
+  LOG_LEVEL: z.enum(['silent', 'error', 'warn', 'info', 'debug']).default('info'),
+  WEB_ROOT: z.string().default(path.join(REPO_ROOT, 'apps/web/dist')),
+
+  DATABASE_URL: dsn('app'),
+  WORKER_DATABASE_URL: dsn('worker'),
+  REVIEW_DATABASE_URL: dsn('review_portal'),
+  OPS_DATABASE_URL: dsn('ops_reader'),
+  DATABASE_POOL_MAX: z.coerce.number().int().min(2).max(100).default(20),
+
+  BETTER_AUTH_SECRET: secret,
+  REVIEW_AUTH_SECRET: secret,
+  OUTBOX_SECRET: secret,
+
+  MAIL_DRIVER: z.enum(['mailpit', 'resend']),
+  SMTP_HOST: z.string().default('localhost'),
+  SMTP_PORT: z.coerce.number().int().default(1025),
+  MAIL_FROM: z.string().min(3).default('ThreadBuz <no-reply@threadbuz.localhost>'),
+  RESEND_API_KEY: z.string().optional(),
+  RESEND_API_URL: z.url().default('https://api.resend.com'),
+  /** Messages per UTC day across all kinds. Sign-in and recovery mail keep a reserved share. */
+  MAIL_DAILY_LIMIT: z.coerce.number().int().positive().default(100),
+  MAIL_AUTH_RESERVE: z.coerce.number().int().min(0).default(40),
+
+  FILE_DRIVER: z.enum(['local', 's3']).default('local'),
+  FILE_ROOT: z.string().default('./var/private'),
+  MAX_UPLOAD_BYTES: z.coerce.number().int().min(1).max(52_428_800).default(10_485_760),
+  S3_ENDPOINT: z.url().optional(),
+  S3_REGION: z.string().default('auto'),
+  S3_BUCKET: z.string().optional(),
+  S3_ACCESS_KEY_ID: z.string().optional(),
+  S3_SECRET_ACCESS_KEY: z.string().optional(),
+
+  BILLING_DRIVER: z.enum(['manual', 'fixture']).default('manual'),
+  BILLING_WEBHOOK_SECRET: z.string().optional(),
+  ALLOW_PUBLIC_SIGNUP: flag.default(false),
+  ENABLE_WEB_PUSH: flag.default(false),
+  ENABLE_MEDIA_CALLS: flag.default(false),
+  REQUIRE_PRIVILEGED_MFA: flag.default(false),
+  EVENT_RETENTION_DAYS: z.coerce.number().int().min(1).max(365).default(14),
+});
+
+export type Config = ReturnType<typeof loadConfig>;
+
+export class ConfigError extends Error {
+  constructor(problems: string[]) {
+    super(`Configuration is not valid:\n${problems.map((problem) => `  - ${problem}`).join('\n')}`);
+    this.name = 'ConfigError';
+  }
+}
+
+export function loadConfig(source: NodeJS.ProcessEnv = process.env) {
+  // An empty line in .env means "not set".
+  const given = Object.fromEntries(Object.entries(source).filter(([, value]) => value !== ''));
+  const parsed = Env.safeParse(given);
+  // Only names and rules are printed. A rejected value could be a mistyped secret.
+  if (!parsed.success) throw new ConfigError(parsed.error.issues.map((issue) => `${issue.path.join('.')} ${issue.message}`));
+  const env = parsed.data;
+  const hosted = env.APP_ENV === 'staging' || env.APP_ENV === 'production';
+  const origin = new URL(env.APP_ORIGIN);
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname) || origin.hostname.endsWith('.localhost');
+
+  const problems: string[] = [];
+  const secrets = [env.BETTER_AUTH_SECRET, env.REVIEW_AUTH_SECRET, env.OUTBOX_SECRET];
+  if (new Set(secrets).size !== secrets.length) problems.push('BETTER_AUTH_SECRET, REVIEW_AUTH_SECRET and OUTBOX_SECRET must all be different');
+  if (env.MAIL_DRIVER === 'resend' && !env.RESEND_API_KEY) problems.push('RESEND_API_KEY is required when MAIL_DRIVER=resend');
+  if (env.FILE_DRIVER === 's3' && !(env.S3_ENDPOINT && env.S3_BUCKET && env.S3_ACCESS_KEY_ID && env.S3_SECRET_ACCESS_KEY)) {
+    problems.push('S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY are required when FILE_DRIVER=s3');
+  }
+  if (env.BILLING_DRIVER === 'fixture' && (env.BILLING_WEBHOOK_SECRET?.length ?? 0) < 32) {
+    problems.push('BILLING_WEBHOOK_SECRET of at least 32 characters is required when BILLING_DRIVER=fixture');
+  }
+  if (env.MAIL_AUTH_RESERVE > env.MAIL_DAILY_LIMIT) problems.push('MAIL_AUTH_RESERVE cannot exceed MAIL_DAILY_LIMIT');
+  if (hosted) {
+    if (origin.protocol !== 'https:') problems.push('APP_ORIGIN must use https outside development');
+    if (local) problems.push('APP_ORIGIN cannot be a localhost address outside development');
+    if (env.MAIL_DRIVER === 'mailpit') problems.push('MAIL_DRIVER=mailpit is a development mail viewer');
+    if (env.BILLING_DRIVER === 'fixture') problems.push('BILLING_DRIVER=fixture is for tests');
+    for (const key of ['DATABASE_URL', 'WORKER_DATABASE_URL', 'REVIEW_DATABASE_URL', 'OPS_DATABASE_URL'] as const) {
+      const { password } = new URL(env[key]);
+      if (EXAMPLE_VALUES.has(decodeURIComponent(password)) || password.length < 16) problems.push(`${key} needs a generated password of at least 16 characters`);
+    }
+  } else if (!local) problems.push('APP_ORIGIN must be a localhost address in development and test');
+  if (problems.length) throw new ConfigError(problems);
+
+  return {
+    ...env,
+    FILE_ROOT: path.resolve(REPO_ROOT, env.FILE_ROOT),
+    hosted,
+    secureCookies: origin.protocol === 'https:',
+    host: origin.host,
+    trustProxy: env.TRUST_PROXY ? env.TRUST_PROXY.split(',').map((item) => item.trim()) : false,
+  };
+}

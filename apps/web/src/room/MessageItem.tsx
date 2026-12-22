@@ -1,0 +1,213 @@
+import { memo, useState } from 'react';
+import type { Member } from '@threadbuz/contracts';
+import { Avatar } from '../ui/Avatar.tsx';
+import { IconButton } from '../ui/Button.tsx';
+import { EmojiPicker } from '../ui/Emoji.tsx';
+import { Menu, type Anchor, type MenuItem } from '../ui/Menu.tsx';
+import { Bookmark, BookmarkCheck, ChevronDown, ClipboardCheck, Copy, Ellipsis, Icon, Link2, MailOpen, MessageSquare, PenLine, Pin, PinOff, Smile, Trash2 } from '../ui/Icon.tsx';
+import { isEmojiOnly, plainPreview } from '../lib/richtext.ts';
+import { clock, fullDate, when } from '../lib/time.ts';
+import type { MessageActions, TimelineMessage } from '../lib/view.ts';
+import { RichText } from './RichText.tsx';
+
+export const REVIEW_LABEL = {
+  draft: 'Draft',
+  pending: 'Waiting on client',
+  approved: 'Approved',
+  changes_requested: 'Changes requested',
+  withdrawn: 'Withdrawn',
+  superseded: 'Replaced',
+  expired: 'Expired',
+} as const;
+
+interface MessageItemProps {
+  message: TimelineMessage;
+  author: { displayName: string; avatar: string | null };
+  /** Members who replied, most recent first. */
+  repliers: Member[];
+  meId: string;
+  compact: boolean;
+  inThread?: boolean;
+  canPost: boolean;
+  canRequestReview: boolean;
+  avatarSize?: number;
+  flash?: boolean;
+  actions: MessageActions;
+  nameOf: (userId: string) => string;
+}
+
+export const MessageItem = memo(function MessageItem(props: MessageItemProps) {
+  const { message, author, repliers, meId, compact, inThread, canPost, canRequestReview, actions, nameOf } = props;
+  const [menu, setMenu] = useState<Anchor | null>(null);
+  const [picker, setPicker] = useState<Anchor | null>(null);
+  const mine = message.senderId === meId;
+  const deleted = message.deletedAt !== null;
+  const settled = !message.local;
+  const interactive = settled && !deleted;
+  const domId = `${inThread ? 'reply' : 'message'}-${message.id}`;
+
+  if (message.kind === 'system') {
+    return (
+      <article className="message" id={domId} data-message={message.id}>
+        <div className="gutter" />
+        <div className="body"><p className="sub">{message.body} · {clock(message.createdAt)}</p></div>
+      </article>
+    );
+  }
+
+  const items: MenuItem[] = [];
+  if (interactive && canPost) items.push({ label: 'Add reaction', icon: Smile, onSelect: () => menu && setPicker(menu) });
+  if (settled && !inThread) items.push({ label: canPost && !deleted ? 'Reply in thread' : 'Open thread', icon: MessageSquare, onSelect: () => actions.openThread(message) });
+  if (interactive) {
+    items.push(
+      { label: message.saved ? 'Remove from Later' : 'Save for later', icon: message.saved ? BookmarkCheck : Bookmark, onSelect: () => actions.toggleSaved(message) },
+      { label: 'Copy link', icon: Link2, onSelect: () => actions.copyLink(message) },
+      { label: 'Copy text', icon: Copy, disabled: !message.body, onSelect: () => void navigator.clipboard?.writeText(message.body) },
+    );
+    if (!inThread) items.push({ label: 'Mark unread from here', icon: MailOpen, onSelect: () => actions.markUnread(message) });
+    if (canPost) items.push({ label: message.pinned ? 'Unpin from conversation' : 'Pin to conversation', icon: message.pinned ? PinOff : Pin, onSelect: () => actions.togglePinned(message) });
+    if (canRequestReview) items.push('separator', { label: 'Request review', icon: ClipboardCheck, onSelect: () => actions.requestReview(message) });
+    if (mine && canPost) {
+      items.push('separator', { label: 'Edit message', icon: PenLine, onSelect: () => actions.edit(message) }, { label: 'Delete message', icon: Trash2, danger: true, onSelect: () => actions.remove(message) });
+    }
+  }
+
+  const time = <time dateTime={message.createdAt} title={fullDate(message.createdAt)}>{clock(message.createdAt)}</time>;
+  const classes = ['message', compact ? 'compact' : '', deleted ? 'deleted' : '', menu || picker ? 'menu-open' : '', message.local ? (message.local.state === 'failed' ? 'failed' : 'pending') : '', props.flash ? 'flash' : '', !deleted && !message.files.length && isEmojiOnly(message.body) ? 'jumbo' : ''].filter(Boolean).join(' ');
+
+  return (
+    <article
+      id={domId}
+      data-message={message.id}
+      className={classes}
+      aria-label={`${author.displayName}, ${when(message.createdAt)}`}
+      onKeyDown={(event) => {
+        // Shift+F10 and the menu key open the same actions a pointer reaches by hovering.
+        if ((event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) && items.length) {
+          event.preventDefault();
+          setMenu({ element: event.target as HTMLElement });
+        }
+      }}
+    >
+      {compact ? (
+        <div className="gutter">{time}</div>
+      ) : (
+        <button type="button" className="portrait" tabIndex={-1} aria-label={`${author.displayName}’s profile`} onClick={() => actions.openProfile(message.senderId)}>
+          <Avatar id={message.senderId} name={author.displayName} src={author.avatar} size={props.avatarSize ?? (inThread ? 31 : 39)} />
+        </button>
+      )}
+      <div className="body">
+        {compact ? null : (
+          <div className="by">
+            <button type="button" className="name" onClick={() => actions.openProfile(message.senderId)}>{author.displayName}</button>
+            {time}
+            <span className="marks">
+              {message.pinned ? <span title="Pinned"><Icon as={Pin} size={13} /><span className="sr-only">Pinned</span></span> : null}
+              {message.saved ? <span title="Saved for later"><Icon as={BookmarkCheck} size={14} /><span className="sr-only">Saved for later</span></span> : null}
+            </span>
+          </div>
+        )}
+        {deleted ? (
+          <div className="copy">This message was deleted.</div>
+        ) : message.body ? (
+          <div className="copy">
+            <RichText body={message.body} mentions={message.mentions} meId={meId} onMention={actions.openProfile} />
+            {message.editedAt ? <small title={`Edited ${fullDate(message.editedAt)}`}> (edited)</small> : null}
+          </div>
+        ) : null}
+        {message.files.map((file) => (
+          <div key={file.id}>
+            <button type="button" className="file-line" onClick={() => actions.openImage(message, file.id)}>
+              {file.name}
+              <Icon as={ChevronDown} size={13} />
+            </button>
+            <button type="button" className="art" aria-label={`Open ${file.name}`} onClick={() => actions.openImage(message, file.id)}>
+              <FileImageView roomFile={file.id} name={file.name} width={file.width} height={file.height} />
+            </button>
+          </div>
+        ))}
+        {message.local?.previews?.map((preview) => (
+          <div key={preview.url} className="art"><img src={preview.url} alt={preview.name} /></div>
+        ))}
+        {message.reactions.length || message.review ? (
+          <div className="pills">
+            {message.reactions.map((reaction) => (
+              <button
+                key={reaction.emoji}
+                type="button"
+                className="pill"
+                aria-pressed={reaction.mine}
+                disabled={!canPost}
+                title={reaction.userIds.map(nameOf).join(', ')}
+                aria-label={`${reaction.emoji} ${reaction.count}. ${reaction.mine ? 'Remove your reaction' : 'React with this'}`}
+                onClick={() => actions.react(message, reaction.emoji)}
+              >
+                {reaction.emoji} <span>{reaction.count}</span>
+              </button>
+            ))}
+            {message.reactions.length && canPost ? (
+              <button type="button" className="pill" aria-label="Add another reaction" title="Add another reaction" onClick={(event) => setPicker({ element: event.currentTarget })}>
+                <Icon as={Smile} size={15} />
+              </button>
+            ) : null}
+            {message.review ? (
+              <button type="button" className="pill review-pill" onClick={() => actions.openReview(message)}>
+                <Icon as={ClipboardCheck} size={14} />
+                v{message.review.ordinal} · {REVIEW_LABEL[message.review.state]}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+        {message.replyCount && !inThread ? (
+          <button type="button" className="replies" onClick={() => actions.openThread(message)}>
+            {repliers.map((person) => <Avatar key={person.userId} id={person.userId} name={person.displayName} src={person.avatar} size={21} />)}
+            <b>{message.replyCount} {message.replyCount === 1 ? 'reply' : 'replies'}</b>
+            {message.lastReplyAt ? <small>Last reply {when(message.lastReplyAt)}</small> : null}
+          </button>
+        ) : null}
+        {message.local?.state === 'sending' ? <div className="send-state sub" role="status">Sending…</div> : null}
+        {message.local?.state === 'failed' ? (
+          <div className="send-state failed" role="alert">
+            {message.local.error ?? 'Couldn’t send.'}
+            <button type="button" onClick={() => actions.retry(message)}>Retry</button>
+            <button type="button" onClick={() => actions.discard(message)}>Discard</button>
+          </div>
+        ) : null}
+      </div>
+      {items.length ? (
+        <div className="actions" role="group" aria-label={`Actions for ${plainPreview(message.body, 40) || 'this message'}`}>
+          {interactive && canPost ? <IconButton icon={Smile} label="Add reaction" onClick={(event) => setPicker({ element: event.currentTarget })} /> : null}
+          {inThread ? null : <IconButton icon={MessageSquare} label="Reply in thread" onClick={() => actions.openThread(message)} />}
+          {interactive ? <IconButton icon={Bookmark} className="fill" active={message.saved} label={message.saved ? 'Remove from Later' : 'Save for later'} onClick={() => actions.toggleSaved(message)} /> : null}
+          <IconButton icon={Ellipsis} className="more" label="More actions" aria-haspopup="menu" aria-expanded={menu !== null} onClick={(event) => setMenu({ element: event.currentTarget })} />
+        </div>
+      ) : null}
+      {menu ? <Menu anchor={menu} items={items} label="Message actions" onClose={() => setMenu(null)} /> : null}
+      {picker ? (
+        <EmojiPicker
+          anchor={picker}
+          label="Add a reaction"
+          onClose={() => setPicker(null)}
+          onPick={(emoji) => {
+            setPicker(null);
+            picker.element.focus();
+            actions.react(message, emoji);
+          }}
+        />
+      ) : null}
+    </article>
+  );
+});
+
+let fileUrl = (fileId: string) => `/api/v1/files/${fileId}`;
+/** Set once per workspace, because file reads are authorised inside a workspace. */
+export const setFileUrl = (build: (fileId: string) => string) => {
+  fileUrl = build;
+};
+export const urlForFile = (fileId: string) => fileUrl(fileId);
+
+function FileImageView({ roomFile, name, width, height }: { roomFile: string; name: string; width: number | null; height: number | null }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <span className="notice">Preview unavailable. The file may have been removed.</span>;
+  return <img src={urlForFile(roomFile)} alt={name} loading="lazy" decoding="async" width={width ?? undefined} height={height ?? undefined} onError={() => setFailed(true)} />;
+}

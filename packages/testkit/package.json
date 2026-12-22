@@ -1,0 +1,16 @@
+{
+  "name": "@threadbuz/testkit",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": {
+    "@threadbuz/contracts": "workspace:*",
+    "@threadbuz/db": "workspace:*",
+    "@threadbuz/server": "workspace:*",
+    "pg": "catalog:",
+    "socket.io-client": "catalog:"
+  },
+  "devDependencies": { "@types/pg": "catalog:" }
+}

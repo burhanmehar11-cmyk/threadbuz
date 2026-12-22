@@ -1,0 +1,52 @@
+{
+  "name": "threadbuz",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "description": "ThreadBuz. Team chat. Clear decisions.",
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22.22.0 <27",
+    "pnpm": ">=10.14.0"
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "24.24.0",
+      "onFail": "download"
+    }
+  },
+  "scripts": {
+    "setup:local": "node scripts/setup-local.ts",
+    "infra:up": "node scripts/infra.ts up",
+    "infra:down": "node scripts/infra.ts down",
+    "infra:reset": "node scripts/infra.ts reset",
+    "db:bootstrap": "node packages/db/src/cli.ts bootstrap",
+    "db:migrate": "node packages/db/src/cli.ts migrate",
+    "db:status": "node packages/db/src/cli.ts status",
+    "db:seed": "node --env-file-if-exists=.env apps/server/src/seed.ts",
+    "dev": "node scripts/dev.ts",
+    "build": "pnpm --filter @threadbuz/web build && pnpm --filter @threadbuz/server build && node scripts/notices.ts",
+    "start": "node --env-file-if-exists=.env apps/server/dist/main.js",
+    "start:worker": "node --env-file-if-exists=.env apps/server/dist/worker.js",
+    "lint": "eslint . --max-warnings=0",
+    "typecheck": "tsc -p tsconfig.json && tsc -p apps/web/tsconfig.json && tsc -p tests/e2e/tsconfig.json",
+    "test": "vitest run --project unit",
+    "test:integration": "vitest run --project integration",
+    "test:e2e": "node scripts/e2e.ts",
+    "test:e2e:ui": "playwright test -c tests/e2e/playwright.config.ts --project=ui",
+    "check": "pnpm lint && pnpm typecheck && pnpm test"
+  },
+  "devDependencies": {
+    "@eslint/js": "catalog:",
+    "@playwright/test": "catalog:",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "eslint-plugin-react-hooks": "catalog:",
+    "globals": "catalog:",
+    "typescript": "catalog:",
+    "typescript-eslint": "catalog:",
+    "vitest": "catalog:"
+  }
+}
