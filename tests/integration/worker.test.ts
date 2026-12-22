@@ -96,6 +96,22 @@ describe('the job queue', () => {
     expect((await owner.query('SELECT state FROM outbox_jobs')).rows).toEqual([{ state: 'done' }]);
     expect((await owner.query(`SELECT 1 FROM auth.session WHERE "userId" = $1`, [person.userId])).rowCount).toBe(0);
   });
+
+  it('announces new work, and stays quiet when it only looks again', async () => {
+    const pool = server.db.pool('worker', 1);
+    const ears = await pool.connect();
+    let signals = 0;
+    ears.on('notification', () => signals++);
+    await ears.query('LISTEN tb_job');
+    const at = new Date('2026-05-05T11:20:00Z');
+    for (let look = 0; look < 5; look++) await scheduleRecurring(server.worker.pool, at);
+    await ears.query('SELECT 1');
+    // A worker wakes up on each signal and then looks again. A signal for nothing would keep it running forever.
+    await expect.poll(() => signals).toBe(1);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(signals).toBe(1);
+    ears.release(true);
+  });
 });
 
 describe('the hosted mail provider', () => {
