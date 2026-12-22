@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { normalizeRoomName, type Bootstrap, type CreateWorkspaceInput, type ManagedMember, type Member, type UpdateMemberInput, type WorkspaceSummary } from '@threadbuz/contracts';
+import { normalizeRoomName, type Bootstrap, type CreateWorkspaceInput as CreateInput, type ManagedMember, type Member, type UpdateMemberInput, type WorkspaceSummary } from '@threadbuz/contracts';
 import { join, pgConstraint, sql, uuidv7, withUser, type Db } from '@threadbuz/db';
 import type pg from 'pg';
 import type { z } from 'zod';
@@ -24,7 +24,7 @@ const slugify = (name: string) =>
     .replace(/^-+|-+$/g, '') || 'team';
 
 /** Workspace, owner seat, plan and first channels in one transaction. */
-export async function createWorkspace(pool: pg.Pool, userId: string, input: z.output<typeof import('@threadbuz/contracts').CreateWorkspaceInput>, publicSignup: boolean): Promise<{ workspaceId: string; roomId: string }> {
+export async function createWorkspace(pool: pg.Pool, userId: string, input: z.output<typeof CreateInput>, publicSignup: boolean): Promise<{ workspaceId: string; roomId: string }> {
   const workspaceId = uuidv7();
   const generalId = uuidv7();
   const channel = normalizeRoomName(input.channelName ?? '');
@@ -49,7 +49,6 @@ export async function createWorkspace(pool: pg.Pool, userId: string, input: z.ou
     }
   }
 }
-export type { CreateWorkspaceInput };
 
 const MEMBER = sql`
   m.user_id AS "userId", m.display_name AS "displayName", m.title, m.role, m.status, m.joined_at AS "joinedAt", NULL::text AS avatar,

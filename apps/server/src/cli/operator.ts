@@ -33,7 +33,7 @@ try {
     await pool.end();
   }
   // Printed once. Only a digest is stored, so it cannot be shown again.
-  console.log(`Send this link to ${email.data}. It works once, for 7 days, and only with that address:\n\n${need('APP_ORIGIN')}/join#${token}`);
+  process.stdout.write(`Send this link to ${email.data}. It works once, for 7 days, and only with that address:\n\n${need('APP_ORIGIN')}/join#${token}\n`);
 } catch (error) {
   console.error((error as Error).message);
   process.exitCode = 1;

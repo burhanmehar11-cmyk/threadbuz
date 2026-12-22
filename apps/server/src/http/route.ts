@@ -90,7 +90,10 @@ export function createRouter(app: FastifyInstance, { config, pool, sessions }: {
     spec: Spec<P, Q, B, R>,
     run: (call: UserCall<P, Q, B>) => Promise<z.input<R>>,
   ): void {
-    open(method, url, spec, async (call) => run({ ...call, me: await sessions.require(call.request.headers, (cookie) => call.reply.header('set-cookie', cookie)) }));
+    open(method, url, spec, async (call) => {
+      const renew = (cookie: string) => void call.reply.header('set-cookie', cookie);
+      return run({ ...call, me: await sessions.require(call.request.headers, renew) });
+    });
   }
 
   /** `path` is relative to one workspace. The handler runs inside a transaction that can see only that workspace. */
