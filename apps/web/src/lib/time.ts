@@ -17,7 +17,10 @@ function format(key: string, options: Intl.DateTimeFormatOptions): Intl.DateTime
   return formatter;
 }
 
-export const clock = (iso: string) => format('clock', { hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
+const clockFormat = () => format('clock', { hour: 'numeric', minute: '2-digit' });
+export const clock = (iso: string) => clockFormat().format(new Date(iso));
+/** Without AM or PM, for the narrow column in front of a message. */
+export const clockFace = (iso: string) => clockFormat().formatToParts(new Date(iso)).map((part) => (part.type === 'dayPeriod' ? '' : part.value)).join('').trim();
 export const fullDate = (iso: string) => format('full', { dateStyle: 'full', timeStyle: 'short' }).format(new Date(iso));
 export const shortDate = (iso: string) => format('short', { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(iso));
 const dayFormat = () => format('day', { year: 'numeric', month: '2-digit', day: '2-digit' });

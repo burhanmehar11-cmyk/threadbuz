@@ -1,12 +1,12 @@
-import { memo, useState, type ReactNode } from 'react';
-import type { Member } from '@threadbuz/contracts';
+import { memo, useState, type CSSProperties, type ReactNode } from 'react';
+import type { FileRef, Member } from '@threadbuz/contracts';
 import { Avatar } from '../ui/Avatar.tsx';
 import { IconButton } from '../ui/Button.tsx';
 import { EmojiPicker } from '../ui/Emoji.tsx';
 import { Menu, type Anchor, type MenuItem } from '../ui/Menu.tsx';
 import { Bookmark, BookmarkCheck, ChevronDown, ClipboardCheck, Copy, Ellipsis, Icon, Link2, MailOpen, MessageSquare, PenLine, Pin, PinOff, Smile, Trash2 } from '../ui/Icon.tsx';
 import { isEmojiOnly, plainPreview } from '../lib/richtext.ts';
-import { clock, fullDate, when } from '../lib/time.ts';
+import { clock, clockFace, fullDate, when } from '../lib/time.ts';
 import type { MessageActions, TimelineMessage } from '../lib/view.ts';
 import { RichText } from './RichText.tsx';
 
@@ -72,7 +72,7 @@ export const MessageItem = memo(function MessageItem(props: MessageItemProps) {
     }
   }
 
-  const time = <time dateTime={message.createdAt} title={fullDate(message.createdAt)}>{clock(message.createdAt)}</time>;
+  const time = <time dateTime={message.createdAt} title={fullDate(message.createdAt)}>{(compact ? clockFace : clock)(message.createdAt)}</time>;
   const classes = ['message', compact ? 'compact' : '', deleted ? 'deleted' : '', menu || picker ? 'menu-open' : '', message.local ? (message.local.state === 'failed' ? 'failed' : 'pending') : '', props.flash ? 'flash' : '', !deleted && !message.files.length && isEmojiOnly(message.body) ? 'jumbo' : ''].filter(Boolean).join(' ');
 
   return (
@@ -121,9 +121,7 @@ export const MessageItem = memo(function MessageItem(props: MessageItemProps) {
               {file.name}
               <Icon as={ChevronDown} size={13} />
             </button>
-            <button type="button" className="art" aria-label={`Open ${file.name}`} onClick={() => openImage?.(message, file.id)}>
-              <FileImageView roomFile={file.id} name={file.name} width={file.width} height={file.height} />
-            </button>
+            <Picture file={file} onOpen={() => openImage?.(message, file.id)} />
           </div>
         ))}
         {message.local?.previews?.map((preview) => (
@@ -206,8 +204,18 @@ export const setFileUrl = (build: (fileId: string) => string) => {
 };
 export const urlForFile = (fileId: string) => fileUrl(fileId);
 
-function FileImageView({ roomFile, name, width, height }: { roomFile: string; name: string; width: number | null; height: number | null }) {
+/** The space comes from the stored measurements, so the conversation doesn't jump when the picture arrives. */
+function Picture({ file, onOpen }: { file: FileRef; onOpen: () => void }) {
   const [failed, setFailed] = useState(false);
-  if (failed) return <span className="notice">Preview unavailable. The file may have been removed.</span>;
-  return <img src={urlForFile(roomFile)} alt={name} loading="lazy" decoding="async" width={width ?? undefined} height={height ?? undefined} onError={() => setFailed(true)} />;
+  const { name, width, height } = file;
+  const space = width && height ? ({ '--wide': width, '--shape': width / height } as CSSProperties) : undefined;
+  return (
+    <button type="button" className={space ? 'art sized' : 'art'} style={space} aria-label={`Open ${name}`} onClick={onOpen}>
+      {failed ? (
+        <span className="notice">Preview unavailable. The file may have been removed.</span>
+      ) : (
+        <img src={urlForFile(file.id)} alt={name} loading="lazy" decoding="async" width={width ?? undefined} height={height ?? undefined} onError={() => setFailed(true)} />
+      )}
+    </button>
+  );
 }
