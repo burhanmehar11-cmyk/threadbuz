@@ -30,6 +30,37 @@ test.describe('layout', () => {
     });
   }
 
+  test('messages of one person follow each other closely', async ({ page }) => {
+    await open(page);
+    await page.getByRole('textbox', { name: /^Message / }).fill('First');
+    await page.keyboard.press('Enter');
+    await page.getByRole('textbox', { name: /^Message / }).fill('Second');
+    await page.keyboard.press('Enter');
+    const second = page.locator('.timeline article', { hasText: 'Second' });
+    await expect(second).toHaveClass(/compact/);
+    // The time in front of it takes one line, whatever the hour.
+    expect((await second.locator('.gutter').boundingBox())!.height).toBeLessThan(26);
+  });
+  test('a picture has its space before it has loaded', async ({ page }) => {
+    let arrive = () => {};
+    const waiting = new Promise<void>((resolve) => (arrive = resolve));
+    await page.route(/sola.*\.png/, async (route) => {
+      if (route.request().resourceType() === 'image') await waiting;
+      await route.continue();
+    });
+    const loaded = () => page.locator('.timeline .art img').first().evaluate((image: HTMLImageElement) => image.naturalWidth > 0);
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 860 });
+      await open(page);
+      const space = (await page.locator('.timeline .art').first().boundingBox())!;
+      expect(space.width / space.height).toBeCloseTo(1896 / 830, 1);
+      expect(space.width).toBeGreaterThan(300);
+      if (width === 390) expect(await loaded()).toBe(false);
+      arrive();
+      await expect.poll(loaded).toBe(true);
+      expect(await page.locator('.timeline .art').first().boundingBox()).toEqual(space);
+    }
+  });
   test('shows one pane at a time on a phone', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page);
@@ -113,6 +144,8 @@ test.describe('states', () => {
     await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
     await open(page, 'offline');
     await expect(page.getByRole('status').filter({ hasText: 'You’re offline' })).toBeVisible();
+    await open(page, 'trouble');
+    await expect(page.getByRole('status').filter({ hasText: 'ThreadBuz is having trouble' })).toBeVisible();
   });
   test('remembers the theme across a reload', async ({ page }) => {
     await open(page);

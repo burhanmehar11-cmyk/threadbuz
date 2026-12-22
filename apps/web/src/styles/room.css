@@ -29,7 +29,7 @@
 .message:hover, .message:focus-within, .message.menu-open { background: var(--hover); }
 .message.compact { padding-block: 2px; }
 .message .gutter { flex: 0 0 39px; padding-top: 3px; text-align: right; }
-.message .gutter time { font-size: 11px; opacity: 0; }
+.message .gutter time { font-size: 11px; white-space: nowrap; opacity: 0; }
 .message:hover .gutter time, .message:focus-within .gutter time { opacity: 1; }
 .message .portrait { margin-top: 2px; border-radius: 20%; }
 .message .body { flex: 1; min-width: 0; }
@@ -59,8 +59,11 @@
 .marks { display: inline-flex; align-items: center; gap: 4px; color: var(--sub); font-size: 12px; }
 
 .file-line { display: flex; align-items: center; gap: 6px; max-width: 100%; margin: 7px 0 6px; color: var(--sub); font-size: 13px; font-weight: 530; overflow-wrap: anywhere; text-align: left; justify-content: flex-start; }
-.art { display: block; max-width: 100%; border-radius: 9px; cursor: zoom-in; }
-.art img { display: block; width: auto; height: auto; max-width: min(100%, 470px); max-height: clamp(155px, 22vh, 270px); border: 1px solid var(--line); border-radius: 9px; background: var(--chip); object-fit: contain; }
+.art { --tall: clamp(155px, 22vh, 270px); display: block; max-width: 100%; border-radius: 9px; cursor: zoom-in; }
+.art img { display: block; width: auto; height: auto; max-width: min(100%, 470px); max-height: var(--tall); border: 1px solid var(--line); border-radius: 9px; background: var(--chip); object-fit: contain; }
+/* The size of a stored picture is known, so the conversation doesn't jump when it arrives. */
+.art.sized { width: min(100%, 470px, var(--tall) * var(--shape), var(--wide) * 1px); aspect-ratio: var(--shape); }
+.art.sized img { width: 100%; height: 100%; max-height: none; }
 
 .pills { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
 .pill { height: 27px; padding: 3px 9px; border: 1px solid transparent; border-radius: 18px; background: var(--chip); font-size: 14px; line-height: 18px; }
@@ -79,7 +82,7 @@
 .density-compact .copy { font-size: 14px; }
 .thread .message { gap: 9px; padding: 12px 16px; }
 .thread .copy { font-size: 15px; }
-.thread .art img { width: 100%; }
+.thread .art img, .thread .art.sized { width: 100%; }
 .thread .actions { top: 1px; right: 8px; }
 .reply-count { margin: 4px 14px 0; padding: 8px 0; border-bottom: 1px solid var(--line); color: var(--sub); font-size: 13px; }
 
@@ -114,7 +117,7 @@
 @media (max-height: 820px) {
   .message { padding-block: 6px; }
   .message.compact { padding-block: 2px; }
-  .art img { max-height: clamp(130px, 21.5vh, 174px); }
+  .art { --tall: clamp(130px, 21.5vh, 174px); }
   .day { margin: 8px 0 2px; }
 }
 @media (max-width: 1130px) {
@@ -131,6 +134,8 @@
   .by { padding-right: 34px; }
   .copy { font-size: 15px; }
   .art img { width: 100%; max-width: 450px; height: auto; max-height: none; }
+  .art.sized { width: min(100%, 450px); }
+  .art.sized img { height: 100%; }
   .composer { margin: 4px 9px 0; }
   .composer textarea { font-size: 16px; }
   .composer-foot { margin: 0 14px; }

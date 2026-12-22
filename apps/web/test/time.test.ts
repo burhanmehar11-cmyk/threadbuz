@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from 'vitest';
-import { clock, dayKey, dayLabel, setTimeZone } from '../src/lib/time.ts';
+import { clock, clockFace, dayKey, dayLabel, setTimeZone } from '../src/lib/time.ts';
 
 afterEach(() => setTimeZone(undefined));
 
@@ -19,4 +19,5 @@ it('names today and yesterday in the chosen zone', () => {
 it('shows the local clock', () => {
   setTimeZone('UTC');
   expect(clock('2026-12-22T09:05:00.000Z')).toMatch(/9:05/);
+  expect(clockFace('2026-12-22T21:05:00.000Z')).toMatch(/^(?:9|21):05$/);
 });
