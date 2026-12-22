@@ -52,7 +52,7 @@ function Preview({ people }: { people: Member[] }) {
     memberById: new Map(people.map((person) => [person.userId, person])),
     rooms,
     presenceOf: (id) => (id === fixtures.PEOPLE.leo ? 'away' : 'online'),
-    connection: state === 'offline' ? 'offline' : 'online',
+    connection: state === 'offline' || state === 'trouble' ? state : 'online',
   };
   const room = rooms.find((item) => item.id === selected)!;
   const thread = roots.find((message) => message.id === threadId);

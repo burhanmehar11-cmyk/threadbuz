@@ -82,6 +82,23 @@ export function pgCode(error: unknown): string | undefined {
     : undefined;
 }
 
+/** What the network says when nobody answers at an address. */
+export const NETWORK_FAILURE = /^(ECONNREFUSED|ECONNRESET|ECONNABORTED|EPIPE|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|ENETDOWN|ENOTFOUND|EAI_AGAIN)$/;
+/** Connection trouble, a full or restarting server, and a statement that took too long. */
+const SERVER_AWAY = /^(08...|53300|57P0[1-35]|57014)$/;
+/** The driver reports these without a code. */
+const LOST = /^(Connection terminated|Query read timeout|timeout expired|timeout exceeded when trying to connect|Client (has encountered a connection error|was closed))/;
+
+/** The database did not answer, or stopped halfway. Nothing is wrong with the request, so the same one can work later. */
+export function isAway(error: unknown): boolean {
+  let reason = error;
+  for (let depth = 0; reason instanceof Error && depth < 5; depth++, reason = reason.cause) {
+    const code = pgCode(reason) ?? '';
+    if (NETWORK_FAILURE.test(code) || SERVER_AWAY.test(code) || LOST.test(reason.message)) return true;
+  }
+  return false;
+}
+
 export function pgConstraint(error: unknown): string | undefined {
   return typeof error === 'object' && error !== null && 'constraint' in error && typeof error.constraint === 'string'
     ? error.constraint

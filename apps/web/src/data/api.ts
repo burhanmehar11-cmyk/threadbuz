@@ -94,14 +94,26 @@ export interface Api {
 
 /**
  * Requests made on behalf of one account. The server refuses them if someone else has signed in to this
- * browser since, so a tab left open can never act as another person.
+ * browser since, so a tab left open can never act as another person. `answered` hears how each of them ended.
  */
-export const apiAs = (userId: string | null, base = ''): Api => ({
-  get: (path, options) => request(userId, 'GET', base + path, undefined, options),
-  post: (path, body = {}, options) => request(userId, 'POST', base + path, body, options),
-  put: (path, body = {}, options) => request(userId, 'PUT', base + path, body, options),
-  patch: (path, body = {}, options) => request(userId, 'PATCH', base + path, body, options),
-  del: (path, options) => request(userId, 'DELETE', base + path, undefined, options),
-});
+export function apiAs(userId: string | null, base = '', answered: (failure: FailureCode | null) => void = () => undefined): Api {
+  const ask = async <T>(method: Method, path: string, body?: unknown, options?: Options): Promise<T> => {
+    try {
+      const result = await request<T>(userId, method, base + path, body, options);
+      answered(null);
+      return result;
+    } catch (error) {
+      if (error instanceof ApiError) answered(error.code);
+      throw error;
+    }
+  };
+  return {
+    get: (path, options) => ask('GET', path, undefined, options),
+    post: (path, body = {}, options) => ask('POST', path, body, options),
+    put: (path, body = {}, options) => ask('PUT', path, body, options),
+    patch: (path, body = {}, options) => ask('PATCH', path, body, options),
+    del: (path, options) => ask('DELETE', path, undefined, options),
+  };
+}
 /** For pages that work without an account, and for finding out who is signed in. */
 export const api = apiAs(null);

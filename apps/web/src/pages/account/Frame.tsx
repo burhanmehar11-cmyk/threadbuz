@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import type { GoogleResult, InvitePeek } from '@threadbuz/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useState, type ReactNode } from 'react';
 import googleG from '../../assets/google-g.png';
 import { api, ApiError, isCode, messageOf } from '../../data/api.ts';
 import { keepInvite, pendingInvite } from '../../lib/pending.ts';
@@ -45,6 +45,24 @@ export function Splash({ label = 'Loading' }: { label?: string }) {
 /** What a new installation still needs, in the order to do it. The server says which of these are open. */
 const STEP: Record<string, string> = { database: 'Connect a database', signin: 'Turn on sign-in', owner: 'Say who the owner is', settings: 'Correct a setting' };
 
+const LOOK_AGAIN_MS = 6000;
+/** Asks quietly whether the server works again, so nobody has to sit there pressing the button. */
+function useRecovery(error: unknown, recovered: () => void) {
+  const again = useEffectEvent(recovered);
+  const passing = error instanceof ApiError && error.passing;
+  useEffect(() => {
+    if (!passing) return;
+    // Being signed out is an answer too.
+    const look = () => void api.get('/me').then(again, (reason: unknown) => reason instanceof ApiError && !reason.passing && again());
+    const timer = setInterval(() => document.visibilityState === 'visible' && look(), LOOK_AGAIN_MS);
+    window.addEventListener('online', look);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('online', look);
+    };
+  }, [passing]);
+}
+
 export function Problem({ error, onRetry }: { error: unknown; onRetry: () => Promise<unknown> }) {
   const [busy, setBusy] = useState(false);
   const waiting = isCode(error, 'not_configured');
@@ -53,6 +71,7 @@ export function Problem({ error, onRetry }: { error: unknown; onRetry: () => Pro
     setBusy(true);
     void onRetry().finally(() => setBusy(false));
   };
+  useRecovery(error, retry);
   return (
     <Frame title={waiting ? 'Almost ready' : isCode(error, 'rate_limited') ? 'One moment' : 'Can’t connect'} lead={messageOf(error)}>
       {open.length ? (

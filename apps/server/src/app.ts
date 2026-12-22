@@ -77,6 +77,9 @@ export async function buildApp({ config, pool, suspends }: AppDeps): Promise<Fas
       known = new AppError('internal');
     } else if (known.status === 403 || known.status === 404) {
       request.log.info({ route: request.routeOptions.url, code: known.code }, 'denied');
+    } else if (known.code === 'unavailable' && known !== error) {
+      const reason = error.cause instanceof Error ? error.cause : error;
+      request.log.warn({ route: request.routeOptions.url, reason: 'code' in reason ? reason.code : reason.message }, 'the database did not answer');
     }
     if (known.retryAfter) reply.header('retry-after', known.retryAfter);
     const body: ErrorBody = {
@@ -108,7 +111,7 @@ export async function buildApp({ config, pool, suspends }: AppDeps): Promise<Fas
 
   await securityHeaders(app, config);
   healthRoutes(app, pool);
-  accountRoutes(app, route, { config, pool, bridge: createBridge(auth, config) });
+  accountRoutes(app, route, { config, pool, bridge: createBridge(auth, config, authPool) });
   workspaceRoutes(route, { config, pool, sealer, limiter });
   roomRoutes(route, { config, limiter });
 

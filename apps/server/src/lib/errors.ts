@@ -1,6 +1,6 @@
 import type { ErrorCode } from '@threadbuz/contracts';
 import { ERROR_CODES } from '@threadbuz/contracts';
-import { pgCode, pgConstraint } from '@threadbuz/db';
+import { isAway, pgCode, pgConstraint } from '@threadbuz/db';
 
 const STATUS: Record<ErrorCode, number> = {
   bad_request: 400,
@@ -115,8 +115,9 @@ const known = new Set<string>(ERROR_CODES);
 const FALLBACK: Record<string, ErrorCode> = { TB400: 'bad_request', TB403: 'forbidden', TB404: 'not_found', TB409: 'conflict' };
 const CONSTRAINT: Record<string, ErrorCode> = { rooms_public_name: 'name_taken' };
 
-/** Turns errors raised by database functions and constraints into the public contract. */
+/** Turns errors raised by the database into the public contract. */
 export function fromDatabase(error: unknown): AppError | null {
+  if (isAway(error)) return new AppError('unavailable');
   const code = pgCode(error);
   if (!code) return null;
   const fallback = FALLBACK[code];
@@ -127,6 +128,5 @@ export function fromDatabase(error: unknown): AppError | null {
   if (code === '23505') return new AppError(CONSTRAINT[pgConstraint(error) ?? ''] ?? 'conflict');
   // Row security refused a write. The caller does not learn which rule.
   if (code === '42501') return new AppError('forbidden');
-  if (code === '57014' || code === '53300' || code.startsWith('08')) return new AppError('unavailable');
   return null;
 }
