@@ -1,9 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import type { ClientEvents, PresenceSnapshot, RoomHint, ServerEvents, TypingHint, WatchReply, WorkspaceHint } from '@threadbuz/contracts';
 import { buildApp } from '@threadbuz/server';
-import { io, type Socket } from 'socket.io-client';
-import { createWorkspace, ORIGIN, startServer, type Browser, type TestServer, type Workspace } from './support.ts';
+import { createWorkspace, ORIGIN, startServer, Tab, until, type Browser, type TestServer, type Workspace } from './support.ts';
 
 let server: TestServer;
 let address: string;
@@ -22,44 +20,16 @@ afterEach(() => {
 });
 afterAll(() => server.close());
 
-/** One browser tab's socket, remembering everything it was sent. */
-class Tab {
-  readonly socket: Socket<ServerEvents, ClientEvents>;
-  readonly rooms: RoomHint[] = [];
-  readonly changes: WorkspaceHint[] = [];
-  readonly typing: TypingHint[] = [];
-  readonly revoked: string[] = [];
-  presence: PresenceSnapshot | null = null;
-  ended = false;
-  constructor(url: string, headers: Record<string, string>) {
-    this.socket = io(url, { transports: ['websocket'], extraHeaders: headers, reconnection: false, forceNew: true });
-    this.socket.on('room.changed', (hint) => this.rooms.push(hint));
-    this.socket.on('workspace.changed', (hint) => this.changes.push(hint));
-    this.socket.on('typing', (hint) => this.typing.push(hint));
-    this.socket.on('presence', (snapshot) => (this.presence = snapshot));
-    this.socket.on('access.revoked', (hint) => this.revoked.push(hint.workspaceId));
-    this.socket.on('session.ended', () => (this.ended = true));
-    open.push(this);
-  }
-  connected = () =>
-    new Promise<void>((resolve, reject) => {
-      this.socket.once('connect', resolve);
-      this.socket.once('connect_error', reject);
-    });
-  watch = (workspaceId: string) => new Promise<WatchReply>((resolve) => this.socket.emit('watch', { workspaceId }, resolve));
-}
+const dial = (url: string, headers: Record<string, string>) => {
+  const tab = new Tab(url, headers);
+  open.push(tab);
+  return tab;
+};
 const connect = async (who: Browser, workspaceId: string | null = studio.id, url = address) => {
-  const tab = new Tab(url, { origin: ORIGIN, cookie: who.cookie });
+  const tab = dial(url, { origin: ORIGIN, cookie: who.cookie });
   await tab.connected();
   if (workspaceId) expect((await tab.watch(workspaceId)).ok).toBe(true);
   return tab;
-};
-const until = async (check: () => boolean, what: string, ms = 5000) => {
-  const deadline = Date.now() + ms;
-  while (!check()) {
-    if (Date.now() > deadline) throw new Error(`Waited too long for: ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
 };
 /** Long enough for a hint that should not come to have come. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 250));
@@ -68,7 +38,7 @@ describe('connecting', () => {
   it('needs this site’s origin and a live, confirmed session', async () => {
     const attempt = async (headers: Record<string, string>) => {
       try {
-        await new Tab(address, headers).connected();
+        await dial(address, headers).connected();
         return 'connected';
       } catch (error) {
         return (error as Error).message;

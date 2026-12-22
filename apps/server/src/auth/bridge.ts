@@ -1,4 +1,5 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import type pg from 'pg';
 import type { ErrorCode } from '@threadbuz/contracts';
 import type { Config } from '../config.ts';
 import { AppError } from '../lib/errors.ts';
@@ -23,7 +24,7 @@ const ERRORS: Record<string, ErrorCode> = {
  * Calls the sign-in library as if a browser had, so its rate limits and cookies apply, while the
  * outside world only ever sees this application's own endpoints and error codes.
  */
-export function createBridge(auth: StaffAuth, config: Config) {
+export function createBridge(auth: StaffAuth, config: Config, authPool: pg.Pool) {
   const send = (request: FastifyRequest, method: 'GET' | 'POST', path: string, options: { body?: unknown; invite?: string | undefined } = {}): Promise<Response> => {
     const headers = new Headers({ origin: config.APP_ORIGIN, [CLIENT_IP_HEADER]: request.ip });
     if (request.headers.cookie) headers.set('cookie', request.headers.cookie);
@@ -46,7 +47,11 @@ export function createBridge(auth: StaffAuth, config: Config) {
       const known = ERRORS[data?.code ?? ''];
       if (known) throw new AppError(known);
       if (data?.code?.startsWith('PASSWORD_TOO_')) throw new AppError('validation_failed', { fields: { password: 'Use 10 to 128 characters.' } });
-      if (response.status >= 500) throw new Error(`Sign-in library answered ${response.status} for ${path.split('?')[0]}`);
+      if (response.status >= 500) {
+        // The library keeps the reason to itself. If the database doesn't answer here either, that is the reason.
+        await authPool.query('SELECT 1');
+        throw new Error(`Sign-in library answered ${response.status} for ${path.split('?')[0]}`);
+      }
       throw new AppError(response.status === 401 ? 'unauthenticated' : 'bad_request');
     },
   };

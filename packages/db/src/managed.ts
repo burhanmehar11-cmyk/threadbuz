@@ -1,5 +1,6 @@
 import pg from 'pg';
 import { RUNTIME_ROLES, type RuntimeRole } from './bootstrap.ts';
+import { NETWORK_FAILURE } from './client.ts';
 import { migrate } from './migrate.ts';
 
 export type LoginRole = RuntimeRole | 'migrator';
@@ -161,7 +162,6 @@ async function prepareRoles(admin: pg.Client, urls: ManagedDatabase['urls'], dat
   }
 }
 
-const UNREACHABLE = /^(ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|EPIPE)$/;
 const CERTIFICATE = /CERT|SELF_SIGNED|UNABLE_TO_(GET|VERIFY)/;
 /** Says what the owner can do about it. */
 function explain(error: unknown): SetupRefused {
@@ -169,8 +169,8 @@ function explain(error: unknown): SetupRefused {
   const { code = '', message } = error as { code?: string; message: string };
   const because = (text: string) => new SetupRefused(text, code ? `${code}: ${message}` : message, error);
   if (WRONG_LOGIN.has(code)) return because('The connected database refuses its own login. Connect it again under Storage in Vercel.');
-  if (CERTIFICATE.test(code)) return because('The connected database has no certificate that can be checked, so the connection isn’t safe.');
-  if (UNREACHABLE.test(code) || /timeout/i.test(message)) return because('The connected database can’t be reached.');
+  if (CERTIFICATE.test(code) || /does not support SSL/.test(message)) return because('The connected database has no certificate that can be checked, so the connection isn’t safe.');
+  if (NETWORK_FAILURE.test(code) || /timeout/i.test(message)) return because('The connected database can’t be reached.');
   if (code === '42501') return because('The connected database’s login may not create other logins. ThreadBuz needs that to keep its parts apart. A Neon database allows it.');
   return because('The connected database couldn’t be prepared. The deployment log says why.');
 }

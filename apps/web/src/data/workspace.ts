@@ -1,15 +1,15 @@
 import { compareSeq, type Bootstrap, type Message, type Room, type RoomHint, type RoomPreferencesInput, type TypingHint } from '@threadbuz/contracts';
 import { Rest } from '../lib/rest.ts';
 import { Store } from '../lib/store.ts';
-import { apiAs, isCode, type Api } from './api.ts';
+import { apiAs, isCode, type Api, type FailureCode } from './api.ts';
 import { Feed } from './feed.ts';
 import { Live, type LiveState } from './live.ts';
 import { Outbox } from './outbox.ts';
 import { refreshMe } from './session.ts';
 import { countAfter, fresh } from './timeline.ts';
 
-/** Resting: nobody has been active for a while, so this browser hung up on purpose. */
-export type Connection = 'online' | 'connecting' | 'polling' | 'offline' | 'resting';
+/** Trouble: the server is there but can't do its work. Resting: nobody has been active for a while, so this browser hung up. */
+export type Connection = 'online' | 'connecting' | 'polling' | 'offline' | 'trouble' | 'resting';
 export interface Typist extends TypingHint {
   until: number;
 }
@@ -32,6 +32,8 @@ const READ_DELAY_MS = 400;
 const TYPING_MS = 5000;
 const TYPING_EVERY_MS = 2500;
 const IDLE_MS = 5 * 60_000;
+/** One failed request is not worth a banner. */
+const TROUBLE_MS = 1500;
 
 /** True while someone is actually looking at this page. */
 export const attentive = () => document.visibilityState === 'visible' && document.hasFocus();
@@ -50,7 +52,9 @@ export class WorkspaceStore extends Store<WorkspaceState> {
   #activeRoom: string | null = null;
   #unfollow: () => void = () => undefined;
   #liveState: LiveState = 'online';
-  #unreachable = false;
+  /** Why requests are failing, and since when. */
+  #trouble: { why: 'offline' | 'unavailable'; since: number } | null = null;
+  #troubleTimer: ReturnType<typeof setTimeout> | undefined;
   /** Raised by every local change to the room list. An answer from before the change is asked for again. */
   #epoch = 0;
   readonly #reads = new Map<string, string>();
@@ -71,7 +75,7 @@ export class WorkspaceStore extends Store<WorkspaceState> {
     super({ status: 'loading', error: null, boot: null, connection: 'online', online: NOBODY, away: NOBODY, typing: [] });
     this.userId = userId;
     this.id = id;
-    this.api = apiAs(userId, `/workspaces/${id}`);
+    this.api = apiAs(userId, `/workspaces/${id}`, (failure) => this.#answered(failure));
     this.outbox = new Outbox(this.api, { userId, workspaceId: id }, (message) => {
       const feed = this.feed(message.roomId);
       feed.apply([message]);
@@ -85,7 +89,7 @@ export class WorkspaceStore extends Store<WorkspaceState> {
       ready: ({ rooms, presence, restMs }, again) => {
         // A server from before this setting, as after a rollback, doesn't send it.
         this.#rest.after = restMs ?? null;
-        this.#unreachable = false;
+        this.#answered(null);
         this.#showConnection();
         this.set({ online: new Set(presence.online), away: new Set(presence.away) });
         for (const { roomId, headSeq } of rooms) void this.#feeds.get(roomId)?.hint(headSeq, roomId === this.#activeRoom);
@@ -128,6 +132,7 @@ export class WorkspaceStore extends Store<WorkspaceState> {
     this.#live.stop();
     this.outbox.stop();
     this.#timers.forEach(clearInterval);
+    clearTimeout(this.#troubleTimer);
     clearTimeout(this.#roomsTimer);
     this.#roomsTimer = undefined;
     document.removeEventListener('visibilitychange', this.#onAttention);
@@ -248,14 +253,12 @@ export class WorkspaceStore extends Store<WorkspaceState> {
     try {
       const boot = await this.api.get<Bootstrap>('/bootstrap');
       this.#roomsAt = Date.now();
-      this.#answered(true);
       // Let back in while the page was still open.
       if (this.state.status === 'gone') this.#live.start();
       this.set({ status: 'ready', error: null, boot: { ...boot, rooms: this.#keepReads(boot.rooms) } });
       this.#dropLostRooms(boot.rooms);
     } catch (error) {
       if (isCode(error, 'not_found')) return this.#revoked();
-      this.#answered(!isCode(error, 'offline'));
       if (!this.state.boot) this.set({ status: 'error', error });
       throw error;
     }
@@ -271,10 +274,8 @@ export class WorkspaceStore extends Store<WorkspaceState> {
         ({ rooms } = await this.api.get<{ rooms: Room[] }>('/rooms'));
       } catch (error) {
         if (isCode(error, 'not_found')) return this.#revoked();
-        this.#answered(!isCode(error, 'offline'));
         throw error;
       }
-      this.#answered(true);
       if (epoch !== this.#epoch && round < 3) continue;
       const { boot } = this.state;
       if (boot) this.set({ boot: { ...boot, rooms: this.#keepReads(rooms) } });
@@ -317,15 +318,31 @@ export class WorkspaceStore extends Store<WorkspaceState> {
   }
 
   /* Connection */
-  #answered(reached: boolean): void {
-    if (this.#unreachable === !reached) return;
-    this.#unreachable = !reached;
+  /** Every request says whether the server can be reached and is able to work. */
+  #answered(failure: FailureCode | null): void {
+    const why = failure === 'offline' || failure === 'unavailable' ? failure : null;
+    if (why === (this.#trouble?.why ?? null)) return;
+    const before = this.#trouble;
+    this.#trouble = why && { why, since: before?.since ?? Date.now() };
+    clearTimeout(this.#troubleTimer);
+    if (why) this.#troubleTimer = setTimeout(() => this.#showConnection(), TROUBLE_MS);
     this.#showConnection();
-    if (reached) this.outbox.resume();
+    if (why || !before) return;
+    // What failed is asked for again. A message repeats by itself within a second, unless the trouble took longer.
+    if (this.#lasting(before)) this.outbox.resume();
+    void this.reconcile();
   }
+  readonly #lasting = ({ since }: { since: number }) => Date.now() - since >= TROUBLE_MS;
   #showConnection(): void {
-    const connection: Connection = this.#rest.resting ? 'resting' : !navigator.onLine ? 'offline' : this.#liveState === 'online' ? 'online' : this.#unreachable ? 'offline' : this.#liveState === 'down' ? 'polling' : 'connecting';
+    const connection = this.#connection();
     if (connection !== this.state.connection) this.set({ connection });
+  }
+  #connection(): Connection {
+    if (this.#rest.resting) return 'resting';
+    if (!navigator.onLine) return 'offline';
+    const live = this.#liveState === 'online';
+    if (this.#trouble && this.#lasting(this.#trouble)) return live || this.#trouble.why === 'unavailable' ? 'trouble' : 'offline';
+    return live ? 'online' : this.#liveState === 'down' ? 'polling' : 'connecting';
   }
   #tick(): void {
     const now = Date.now();
@@ -341,8 +358,8 @@ export class WorkspaceStore extends Store<WorkspaceState> {
     if (step === 'look' || step === 'wake') return void this.reconcile();
     if (this.#rest.resting) return;
     if (this.#reads.size && !this.#readTimer && now - this.#ownReadAt > 5000) this.#flushReads();
-    if (live && document.visibilityState === 'hidden') return;
-    if (now - this.#checkedAt >= (live ? RECONCILE_MS : POLL_MS)) void this.reconcile();
+    if (live && !this.#trouble && document.visibilityState === 'hidden') return;
+    if (now - this.#checkedAt >= (live && !this.#trouble ? RECONCILE_MS : POLL_MS)) void this.reconcile();
   }
   readonly #onAttention = () => {
     this.#onInput();

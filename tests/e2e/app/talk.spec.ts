@@ -54,6 +54,49 @@ test('two people talk, one loses the network, and nobody loses a message', async
   await expect.poll(() => texts(ayaan)).toEqual(await texts(maya));
 });
 
+/** The server answers, but its database is away. The integration tests check against a real outage that it says this. */
+async function trouble(seat: Seat): Promise<() => Promise<void>> {
+  const body = JSON.stringify({ error: { code: 'unavailable', message: 'The service is temporarily unavailable. Try again shortly.' } });
+  await seat.page.route('**/api/v1/**', (route) => route.fulfill({ status: 503, contentType: 'application/json', body }));
+  return () => seat.page.unroute('**/api/v1/**');
+}
+
+test('when the server is in trouble, the page says so, keeps what was written and goes on by itself', async ({ browser }) => {
+  const [maya, ayaan] = await Promise.all([sit(browser, 'Maya'), sit(browser, 'Ayaan')]);
+  const place = await studio(maya);
+  await admit(maya, place, ayaan);
+  const design = await maya.must<{ roomId: string }>('POST', `/workspaces/${place.id}/rooms`, { kind: 'public', name: 'design', memberIds: [ayaan.who.id] });
+  await maya.must('POST', `/workspaces/${place.id}/rooms/${design.roomId}/messages`, { clientMessageId: crypto.randomUUID(), body: 'The logo is final.' });
+  await ayaan.page.clock.install();
+  await Promise.all([enter(maya, place), enter(ayaan, place)]);
+
+  const over = await trouble(ayaan);
+  await ayaan.say('Written during the outage.');
+  await expect(banner(ayaan)).toContainText('ThreadBuz is having trouble. Your messages will send as soon as it’s back.');
+  await expect(ayaan.timeline.locator('article', { hasText: 'Written during the outage.' })).toContainText('Sending…');
+  await row(ayaan, 'design').click();
+  await expect(ayaan.page.getByRole('alert')).toContainText('ThreadBuz is having trouble. It opens as soon as that’s over. Nothing you wrote was lost.');
+
+  await over();
+  await ayaan.page.clock.runFor(12_000);
+  await expect(banner(ayaan)).toHaveCount(0);
+  await expect(ayaan.timeline).toContainText('The logo is final.');
+  await expect(maya.timeline).toContainText('Written during the outage.');
+  expect((await stored(place)).map((message) => message.body)).toEqual(['Written during the outage.']);
+});
+
+test('a page that was opened during an outage opens by itself afterwards', async ({ browser }) => {
+  const maya = await sit(browser, 'Maya');
+  const place = await studio(maya);
+  const over = await trouble(maya);
+  await maya.page.clock.install();
+  await maya.page.goto(place.at(`/c/${place.generalId}`));
+  await expect(maya.page.getByRole('heading', { name: 'Can’t connect' })).toBeVisible();
+  await over();
+  await maya.page.clock.runFor(7000);
+  await expect(maya.composer).toBeVisible();
+});
+
 test('without a live connection, messages still arrive', async ({ browser }) => {
   // The page first tries for twelve seconds to get the live connection back.
   test.slow();

@@ -19,6 +19,7 @@ const BANNER = {
   connecting: 'Reconnecting…',
   polling: 'Live updates are paused. New messages still arrive every few seconds.',
   offline: 'You’re offline. Messages will send when you reconnect.',
+  trouble: 'ThreadBuz is having trouble. Your messages will send as soon as it’s back.',
   resting: 'Updates are paused because nobody was here for a while. Tap or press a key to continue.',
 } as const;
 
@@ -53,7 +54,7 @@ export function Shell({ topbar, rail, sidebar, thread, drawerOpen, onCloseDrawer
         {view.connection === 'online' ? null : (
           <div className={`banner ${view.connection}`} role="status">
             {BANNER[view.connection]}
-            {(view.connection === 'polling' || view.connection === 'offline') && onReconnect ? <button type="button" onClick={onReconnect}>Try now</button> : null}
+            {view.connection !== 'connecting' && view.connection !== 'resting' && onReconnect ? <button type="button" onClick={onReconnect}>Try now</button> : null}
           </div>
         )}
         {children}

@@ -36,8 +36,8 @@ const withDatabase = (url: string, database: string) => {
   return next.toString();
 };
 /** Connection strings for a database other than the configured one, with the same roles and passwords. */
-export function urlsFor(database: string): Record<RuntimeRole | 'migrator', string> {
-  return Object.fromEntries(Object.entries(ENV_KEY).map(([role, key]) => [role, withDatabase(process.env[key]!, database)])) as Record<RuntimeRole | 'migrator', string>;
+export function urlsFor(database: string): Urls {
+  return Object.fromEntries(Object.entries(ENV_KEY).map(([role, key]) => [role, withDatabase(process.env[key]!, database)])) as Urls;
 }
 
 const templateName = () => `tb_template_${createHash('sha256').update(loadMigrations().map((item) => item.checksum).join()).digest('hex').slice(0, 16)}`;
@@ -64,15 +64,36 @@ export async function prepareTemplate(): Promise<void> {
   });
 }
 
-export interface TestDatabase {
-  name: string;
-  urls: Record<RuntimeRole | 'migrator', string>;
+type Urls = Record<RuntimeRole | 'migrator', string>;
+/** One database with a login per role, whoever made it. */
+export interface OpenDatabase {
+  urls: Urls;
   /** Environment overrides that point a server or worker at this database. */
   env: Record<string, string>;
   pool: (role: RuntimeRole | 'migrator', max?: number) => pg.Pool;
+  destroy: () => Promise<void>;
+}
+export interface TestDatabase extends OpenDatabase {
+  name: string;
   /** Changes the marker that says what kind of database this is. Only a superuser can. */
   markAs: (environment: string) => Promise<void>;
-  destroy: () => Promise<void>;
+}
+
+export function openDatabase(urls: Urls, remove: () => Promise<unknown> = async () => undefined): OpenDatabase {
+  const pools: pg.Pool[] = [];
+  return {
+    urls,
+    env: Object.fromEntries(Object.entries(ENV_KEY).map(([role, key]) => [key, urls[role as RuntimeRole]])),
+    pool(role, max = 5) {
+      const pool = createPool(urls[role], { max, applicationName: 'threadbuz-tests' });
+      pools.push(pool);
+      return pool;
+    },
+    async destroy() {
+      await Promise.all(pools.splice(0).map((pool) => pool.end()));
+      await remove();
+    },
+  };
 }
 
 export async function createTestDatabase(options: { migrated?: boolean } = {}): Promise<TestDatabase> {
@@ -81,21 +102,6 @@ export async function createTestDatabase(options: { migrated?: boolean } = {}): 
   if (migrated) await admin((client) => client.query(`CREATE DATABASE "${name}" TEMPLATE "${templateName()}" OWNER migrator`));
   const markAs = (environment: string) => bootstrap({ ...bootstrapOptionsFromEnv(process.env), database: name, environment });
   await markAs('test');
-  const urls = urlsFor(name);
-  const pools: pg.Pool[] = [];
-  return {
-    name,
-    urls,
-    markAs,
-    env: Object.fromEntries(Object.entries(ENV_KEY).map(([role, key]) => [key, urls[role as RuntimeRole]])),
-    pool(role, max = 5) {
-      const pool = createPool(urls[role], { max, applicationName: 'threadbuz-tests' });
-      pools.push(pool);
-      return pool;
-    },
-    async destroy() {
-      await Promise.all(pools.map((pool) => pool.end()));
-      await admin((client) => client.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`));
-    },
-  };
+  const drop = () => admin((client) => client.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`));
+  return { name, markAs, ...openDatabase(urlsFor(name), drop) };
 }

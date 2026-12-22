@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { hashPassword } from 'better-auth/crypto';
-import type { Bootstrap, Me } from '@threadbuz/contracts';
+import type { Bootstrap, ClientEvents, Me, PresenceSnapshot, RoomHint, ServerEvents, TypingHint, WatchReply, WorkspaceHint } from '@threadbuz/contracts';
 import { buildApp, createSealer, drain, loadConfig, type Config, type MailTransport, type OutgoingMail, type RunDeps } from '@threadbuz/server';
-import { createTestDatabase, type TestDatabase } from '@threadbuz/testkit';
+import { createTestDatabase, type OpenDatabase } from '@threadbuz/testkit';
+import { io, type Socket } from 'socket.io-client';
 
 export const ORIGIN = 'http://localhost:3000';
 export const PASSWORD = 'correct horse battery';
@@ -16,32 +17,48 @@ export interface Answer<T = unknown> {
   code: string | undefined;
 }
 
+type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+/** Carries a request to a server and brings back its answer. */
+export type Carry = (request: { method: Method; url: string; headers: Record<string, string>; remoteAddress: string; payload?: object }) => Promise<{
+  statusCode: number;
+  headers: Record<string, string | string[] | number | undefined>;
+  body: string;
+}>;
+
 /** A signed-in or signed-out person with their own cookies. */
 export class Browser {
   readonly cookies = new Map<string, string>();
-  readonly server: TestServer;
+  readonly #carry: Carry;
+  readonly #origin: string;
   ip = `10.0.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`;
   userId = '';
   email = '';
-  constructor(server: TestServer) {
-    this.server = server;
+  constructor(carry: Carry, origin = ORIGIN) {
+    this.#carry = carry;
+    this.#origin = origin;
+  }
+  /** The same person in the same browser, answered by another server. */
+  at(carry: Carry): Browser {
+    const same = new Browser(carry, this.#origin);
+    for (const [name, value] of this.cookies) same.cookies.set(name, value);
+    return Object.assign(same, { userId: this.userId, email: this.email });
   }
   get cookie(): string {
     return [...this.cookies].map(([name, value]) => `${name}=${value}`).join('; ');
   }
-  async request<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, body?: unknown, headers: Record<string, string | undefined> = {}): Promise<Answer<T>> {
-    const sent: Record<string, string> = { ...(method === 'GET' ? {} : { origin: ORIGIN }), ...(this.cookies.size ? { cookie: this.cookie } : {}), 'user-agent': 'integration-test' };
+  async request<T = unknown>(method: Method, url: string, body?: unknown, headers: Record<string, string | undefined> = {}): Promise<Answer<T>> {
+    const sent: Record<string, string> = { ...(method === 'GET' ? {} : { origin: this.#origin }), ...(this.cookies.size ? { cookie: this.cookie } : {}), 'user-agent': 'integration-test' };
     for (const [key, value] of Object.entries(headers)) if (value === undefined) delete sent[key];
     else sent[key] = value;
-    const response = await this.server.app.inject({ method, url, headers: sent, remoteAddress: this.ip, ...(body === undefined ? {} : { payload: body as object }) });
-    for (const line of [response.headers['set-cookie'] ?? []].flat()) {
+    const response = await this.#carry({ method, url, headers: sent, remoteAddress: this.ip, ...(body === undefined ? {} : { payload: body as object }) });
+    for (const line of [response.headers['set-cookie'] ?? []].flat().map(String)) {
       const [pair, ...attributes] = line.split(';');
       const at = pair!.indexOf('=');
       const [name, value] = [pair!.slice(0, at), pair!.slice(at + 1)];
       if (!value || attributes.some((item) => /^\s*max-age=0$/i.test(item))) this.cookies.delete(name);
       else this.cookies.set(name, value);
     }
-    const json = String(response.headers['content-type'] ?? '').includes('json') ? response.json() : response.body;
+    const json: unknown = String(response.headers['content-type'] ?? '').includes('json') ? JSON.parse(response.body) : response.body;
     return { status: response.statusCode, body: json as T, headers: response.headers, code: (json as { error?: { code?: string } } | null)?.error?.code };
   }
   get = <T = unknown>(url: string) => this.request<T>('GET', url);
@@ -62,7 +79,8 @@ export class Browser {
 
 export interface TestServer {
   app: App;
-  db: TestDatabase;
+  carry: Carry;
+  db: OpenDatabase;
   config: Config;
   sent: OutgoingMail[];
   worker: RunDeps;
@@ -76,8 +94,9 @@ export interface TestServer {
   close: () => Promise<void>;
 }
 
-export async function startServer(env: Record<string, string> = {}): Promise<TestServer> {
-  const db = await createTestDatabase();
+/** Runs on a fresh database, or on a given one that stays when the server closes. */
+export async function startServer(env: Record<string, string> = {}, own?: OpenDatabase): Promise<TestServer> {
+  const db = own ?? (await createTestDatabase());
   const config = loadConfig({
     ...process.env,
     GOOGLE_CLIENT_ID: '',
@@ -98,20 +117,22 @@ export async function startServer(env: Record<string, string> = {}): Promise<Tes
   const mail: MailTransport = { send: async (message) => (sent.push(message), `ref-${message.id}`), close: () => undefined };
   const quiet = { info: () => undefined, warn: () => undefined };
   const worker: RunDeps = { config, pool: db.pool('worker'), mail, sealer: createSealer(config.OUTBOX_SECRET), log: quiet };
+  const carry: Carry = (request) => app.inject(request);
   const server: TestServer = {
     app,
+    carry,
     db,
     config,
     sent,
     worker,
-    browser: () => new Browser(server),
+    browser: () => new Browser(carry),
     async person(name, email = `${name.toLowerCase().replace(/\W+/g, '.')}@example.com`) {
       hashed ??= hashPassword(PASSWORD);
       const id = randomUUID();
       const owner = db.pool('migrator', 2);
       await owner.query(`INSERT INTO auth."user" (id, name, email, "emailVerified") VALUES ($1, $2, $3, true)`, [id, name, email]);
       await owner.query(`INSERT INTO auth.account (id, "accountId", "providerId", "userId", password, "updatedAt") VALUES ($1, $2, 'credential', $3, $4, now())`, [randomUUID(), id, id, await hashed]);
-      return new Browser(server).signIn(email);
+      return new Browser(carry).signIn(email);
     },
     async flush() {
       // Mail is queued after the answer was sent, so give that a moment.
@@ -131,11 +152,44 @@ export async function startServer(env: Record<string, string> = {}): Promise<Tes
     listen: () => app.listen({ port: 0, host: '127.0.0.1' }),
     async close() {
       await app.close();
-      await db.destroy();
+      if (!own) await db.destroy();
     },
   };
   return server;
 }
+
+/** One browser tab's socket, remembering everything it was sent. */
+export class Tab {
+  readonly socket: Socket<ServerEvents, ClientEvents>;
+  readonly rooms: RoomHint[] = [];
+  readonly changes: WorkspaceHint[] = [];
+  readonly typing: TypingHint[] = [];
+  readonly revoked: string[] = [];
+  presence: PresenceSnapshot | null = null;
+  ended = false;
+  constructor(url: string, headers: Record<string, string>) {
+    this.socket = io(url, { transports: ['websocket'], extraHeaders: headers, reconnection: false, forceNew: true });
+    this.socket.on('room.changed', (hint) => this.rooms.push(hint));
+    this.socket.on('workspace.changed', (hint) => this.changes.push(hint));
+    this.socket.on('typing', (hint) => this.typing.push(hint));
+    this.socket.on('presence', (snapshot) => (this.presence = snapshot));
+    this.socket.on('access.revoked', (hint) => this.revoked.push(hint.workspaceId));
+    this.socket.on('session.ended', () => (this.ended = true));
+  }
+  connected = () =>
+    new Promise<void>((resolve, reject) => {
+      this.socket.once('connect', resolve);
+      this.socket.once('connect_error', reject);
+    });
+  watch = (workspaceId: string) => new Promise<WatchReply>((resolve) => this.socket.emit('watch', { workspaceId }, resolve));
+}
+export const until = async (check: () => boolean, what: string, ms = 5000) => {
+  const deadline = Date.now() + ms;
+  while (!check()) {
+    if (Date.now() > deadline) throw new Error(`Waited too long for: ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+};
 
 export interface Workspace {
   id: string;
