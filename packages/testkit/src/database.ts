@@ -85,7 +85,8 @@ export function openDatabase(urls: Urls, remove: () => Promise<unknown> = async 
     urls,
     env: Object.fromEntries(Object.entries(ENV_KEY).map(([role, key]) => [key, urls[role as RuntimeRole]])),
     pool(role, max = 5) {
-      const pool = createPool(urls[role], { max, applicationName: 'threadbuz-tests' });
+      // Tests open one for a single question. Kept for the usual half minute, they would use up all connections.
+      const pool = createPool(urls[role], { max, idleMs: 500, applicationName: 'threadbuz-tests' });
       pools.push(pool);
       return pool;
     },
