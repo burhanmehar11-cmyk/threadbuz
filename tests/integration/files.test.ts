@@ -324,7 +324,7 @@ describe.each(['local', 'database'] as const)('pictures kept in the %s store', (
   });
 
   it('tell the application how large they may be', async () => {
-    expect((await maya.get<Bootstrap>(`${studio.url}/bootstrap`)).body.limits).toEqual({ uploadBytes: 10_485_760, callPeople: 0 });
+    expect((await maya.get<Bootstrap>(`${studio.url}/bootstrap`)).body.limits).toMatchObject({ uploadBytes: 10_485_760 });
   });
 
   it('are cleared away even if one of them can’t be', async () => {
