@@ -76,9 +76,10 @@ onSignedOut(() => {
   if (queryClient.getQueryData(['me'])) void queryClient.invalidateQueries({ queryKey: ['me'] }, { cancelRefetch: false });
 });
 
-export async function signOut(userId: string): Promise<void> {
+/** `password` closes the account for good instead. */
+export async function signOut(userId: string, close?: { password: string | undefined }): Promise<void> {
   try {
-    await apiAs(userId).post('/auth/sign-out');
+    await apiAs(userId).post(close ? '/auth/close' : '/auth/sign-out', close);
   } catch (error) {
     // Already signed out is what was asked for. Anything else must be said.
     if (!isCode(error, 'unauthenticated')) throw error;

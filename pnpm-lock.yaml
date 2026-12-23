@@ -338,15 +338,24 @@ importers:
 
   tests/load:
     dependencies:
+      '@playwright/test':
+        specifier: 'catalog:'
+        version: 1.63.0
       '@threadbuz/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
       '@threadbuz/db':
         specifier: workspace:*
         version: link:../../packages/db
+      better-auth:
+        specifier: 'catalog:'
+        version: 1.7.31(pg@8.23.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)))
       pg:
         specifier: 'catalog:'
         version: 8.23.1
+      sharp:
+        specifier: 'catalog:'
+        version: 0.35.6(@types/node@26.6.12)
       socket.io-client:
         specifier: 'catalog:'
         version: 4.8.4

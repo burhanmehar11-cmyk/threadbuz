@@ -13,7 +13,9 @@ import { loadEnv, ROOT } from './env.ts';
 loadEnv();
 const args = process.argv.slice(2).filter((arg) => arg !== '--');
 const skipBuild = args.includes('--no-build');
-const forwarded = args.filter((arg) => arg !== '--no-build');
+/** `pnpm test:load [minutes]` measures the same built application under load instead. */
+const load = args.includes('--load');
+const forwarded = args.filter((arg) => arg !== '--no-build' && arg !== '--load');
 const node = process.execPath;
 
 const port = process.env.E2E_PORT ?? '3191';
@@ -59,9 +61,9 @@ try {
     if (Date.now() > deadline || children[0]!.exitCode !== null) throw new Error('The server did not become ready.');
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  const run = spawn(node, [path.join(ROOT, 'node_modules/@playwright/test/cli.js'), 'test', '-c', path.join(ROOT, 'tests/e2e/playwright.config.ts'), ...forwarded], {
+  const run = spawn(node, load ? [path.join(ROOT, 'tests/load/run.ts'), ...forwarded] : [path.join(ROOT, 'node_modules/@playwright/test/cli.js'), 'test', '-c', path.join(ROOT, 'tests/e2e/playwright.config.ts'), ...forwarded], {
     stdio: 'inherit',
-    env: { ...env, E2E_BASE_URL: origin, E2E_ADMIN_URL: db.urls.migrator, FORCE_COLOR: process.env.FORCE_COLOR },
+    env: { ...env, E2E_SERVER_PID: String(children[0]!.pid), E2E_BASE_URL: origin, E2E_ADMIN_URL: db.urls.migrator, FORCE_COLOR: process.env.FORCE_COLOR },
   });
   status = await new Promise<number>((resolve) => run.on('exit', (code) => resolve(code ?? 1)));
 } finally {

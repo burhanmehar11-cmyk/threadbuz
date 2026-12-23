@@ -7,7 +7,7 @@ import { fromOthers } from '../../../data/timeline.ts';
 import { activityOf, excerptOf } from '../../../lib/activity.ts';
 import { useStore } from '../../../lib/store.ts';
 import { fullDate, when } from '../../../lib/time.ts';
-import { personOf, roomLabel, useWorkspaceView } from '../../../lib/view.ts';
+import { authorOf, roomLabel, useWorkspaceView } from '../../../lib/view.ts';
 import { RoomIcon } from '../../../shell/Sidebar.tsx';
 import { Button, IconButton } from '../../../ui/Button.tsx';
 import { Empty } from '../../../ui/Empty.tsx';
@@ -95,7 +95,7 @@ function Line({ message, size, unread }: { message: Message; size: number; unrea
       <span className="entry-what">
         <span className="thread-by">
           {unread ? <span className="sr-only">New: </span> : null}
-          <b>{message.notice ? 'Client review' : personOf(view, message.senderId).displayName}</b> <time dateTime={message.createdAt} title={fullDate(message.createdAt)}>{when(message.createdAt)}</time>
+          <b>{message.notice ? 'Client review' : authorOf(view, message).displayName}</b> <time dateTime={message.createdAt} title={fullDate(message.createdAt)}>{when(message.createdAt)}</time>
         </span>
         <span className="entry-text" dir="auto">{excerptOf(message, 400)}</span>
       </span>

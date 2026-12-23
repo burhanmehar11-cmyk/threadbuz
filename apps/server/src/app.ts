@@ -23,6 +23,7 @@ import { activityRoutes } from './routes/activity.ts';
 import { billingRoutes } from './billing/webhook.ts';
 import { dataRoutes } from './routes/data.ts';
 import { fileListRoutes, fileRoutes } from './routes/files.ts';
+import { importRoutes } from './routes/imports.ts';
 import { operatorRoutes } from './routes/operator.ts';
 import { portalRoutes } from './routes/portal.ts';
 import { reviewRoutes } from './routes/reviews.ts';
@@ -69,7 +70,8 @@ export async function buildApp({ config, pool, logTo, suspends }: AppDeps): Prom
   const limiter = createLimiter();
   // Far above what an office behind one address needs. Everything that costs more has its own, lower limit.
   app.addHook('onRequest', async (request) => {
-    if (request.url.startsWith('/api/')) limiter.take(`address:${request.ip}`, 3000, 60_000);
+    // A whole office can share one address: 100 people in busy rooms ask 7000 times a minute, see tests/load/run.ts.
+    if (request.url.startsWith('/api/')) limiter.take(`address:${request.ip}`, 15_000, 60_000);
   });
   app.addHook('onResponse', async (request, reply) => {
     const route = request.routeOptions.url;
@@ -136,6 +138,7 @@ export async function buildApp({ config, pool, logTo, suspends }: AppDeps): Prom
   const bridge = createBridge(auth, config, authPool);
   accountRoutes(app, route, { config, pool, bridge, confirm, sessions });
   const opsPool = createPool(config.OPS_DATABASE_URL, { max: 2, dates: true, ...(suspends ? { idleMs: suspends.idleMs } : {}), applicationName: 'threadbuz-operator' });
+  importRoutes(route);
   operatorRoutes(route, { config, pool, opsPool, bridge });
   await billingRoutes(app, { config, pool: opsPool });
   dataRoutes(route, { config, confirm, files });

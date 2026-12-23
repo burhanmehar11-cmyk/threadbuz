@@ -1,0 +1,17 @@
+{
+  "id": "/open",
+  "name": "ThreadBuz",
+  "short_name": "ThreadBuz",
+  "description": "Team chat. Clear decisions.",
+  "start_url": "/open",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#321542",
+  "theme_color": "#321542",
+  "categories": ["business", "productivity"],
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

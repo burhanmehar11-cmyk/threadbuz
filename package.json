@@ -43,6 +43,7 @@
     "check:marketing": "pnpm --filter @threadbuz/web check",
     "test:integration": "vitest run --project integration",
     "test:e2e": "node scripts/e2e.ts",
+    "test:load": "node scripts/e2e.ts --load",
     "test:e2e:ui": "playwright test -c tests/e2e/playwright.config.ts --project=ui",
     "test:e2e:marketing": "playwright test -c tests/e2e/marketing.config.ts",
     "check": "pnpm lint && pnpm typecheck && pnpm test"

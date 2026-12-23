@@ -16,8 +16,9 @@ export const faq = ({ released, pricing, signin, signup }: SiteSettings): [quest
   ...(signin ? [['How do I get a workspace?', signup
     ? 'Choose “Start a workspace” and invite your team with a link.'
     : 'ThreadBuz is in a pilot. If a team has invited you, open the link in your invitation and sign in. New workspaces are not open to everyone yet, so the demo is the best place to start.'] satisfies [string, string]] : []),
+  ['Can we bring our conversations from Slack?', 'Yes, those of public channels. The owner of a workspace chooses the export file that Slack makes, sees what is in it, and picks the channels to bring. Names, times and threads come along. Files, private channels and direct messages stay out.'],
   ['Who can read a private channel?', 'In your workspace, only the people in it. Not even the owner sees its name or its messages until somebody in the channel adds them.'],
-  ['Do I have to install anything?', 'No. ThreadBuz opens in the browser on a computer, a tablet or a phone. Your unread messages are the same on each of them.'],
+  ['Do I have to install anything?', 'No. ThreadBuz opens in the browser on a computer, a tablet or a phone. If you like, your browser can put it in a window of its own with its own icon. Your unread messages are the same on each of them.'],
   // The pricing page has no sizes or limits to look up while they are held back.
   ['How much does it cost?', pricing === 'hidden' ? 'The demo is free. Prices for workspaces are still being tested.' : 'The demo is free. See the pricing page for workspace sizes, review limits and plan details.'],
 ];

@@ -18,7 +18,7 @@ import {
   VerifyEmailInput,
 } from '@threadbuz/contracts';
 import { PasswordInput, TwoStepCodes, TwoStepInput, TwoStepSetup, TwoStepStartInput } from '@threadbuz/contracts';
-import { withUser } from '@threadbuz/db';
+import { sql, withUser } from '@threadbuz/db';
 import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
@@ -164,6 +164,13 @@ export function accountRoutes(app: FastifyInstance, route: Router, { config, poo
   route.user('POST', '/api/v1/auth/password', { body: ChangePasswordInput, response: Ok }, async ({ request, reply, body, me }) => {
     await takeShared(pool, `password:${me.userId}`, 10, 900);
     await bridge.call(request, reply, 'POST', '/change-password', { body: { currentPassword: body.current, newPassword: body.password, revokeOtherSessions: true } });
+    return OK;
+  });
+
+  // Whoever is the only owner of a workspace hands it over or deletes it first.
+  route.user('POST', '/api/v1/auth/close', { body: TwoStepStartInput, response: Ok }, async ({ me, body }) => {
+    await confirm(me, body.password);
+    await withUser(pool, me.userId, (db) => db.exec(sql`SELECT authz.close_account()`));
     return OK;
   });
 

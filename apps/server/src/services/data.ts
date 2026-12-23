@@ -90,6 +90,7 @@ reviews.json         Client reviews with every version and decision.
 pictures/            The pictures, if you asked for them. Messages and reviews name them by their path.
 
 Private channels and direct messages you don't take part in are not included. Deleted messages are not included either.
+A message that was imported from another chat names its writer under importedFrom.
 Times are in UTC. The files are JSON in UTF-8.
 `;
 const PAGE = 500;
@@ -127,7 +128,7 @@ export async function* contents(within: Within, files: FileStore, pictures: bool
       yield `${JSON.stringify(about ?? room).slice(0, -1)},"messages":[`;
       for (let after = '0', first = true; ; ) {
         const rows = await read<{ seq: string; files: { id: string; name: string; mime: PictureMime; key: string }[] }>((db, { workspaceId }) => db.rows(sql`
-          SELECT m.created_seq::text AS seq, m.id, m.kind, m.sender_id AS "senderId", m.body AS text, m.created_at AS "createdAt", m.edited_at AS "editedAt", m.root_id AS "threadOf",
+          SELECT m.created_seq::text AS seq, m.id, m.kind, m.sender_id AS "senderId", m.body AS text, m.created_at AS "createdAt", m.edited_at AS "editedAt", m.root_id AS "threadOf", (SELECT x.author FROM imported_messages x WHERE x.message_id = m.id) AS "importedFrom",
             (SELECT coalesce(json_agg(json_build_object('emoji', x.emoji, 'userId', x.user_id) ORDER BY x.id), '[]') FROM reactions x WHERE x.message_id = m.id) AS reactions,
             (SELECT coalesce(json_agg(json_build_object('id', f.id, 'name', f.name, 'mime', f.mime, 'key', f.object_key) ORDER BY f.position), '[]') FROM files f WHERE f.message_id = m.id) AS files
           FROM messages m WHERE m.workspace_id = ${workspaceId} AND m.room_id = ${room.id} AND m.created_seq > ${after}::bigint AND m.deleted_at IS NULL ORDER BY m.created_seq LIMIT ${PAGE}`));

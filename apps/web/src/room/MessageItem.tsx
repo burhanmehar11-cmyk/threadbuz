@@ -69,7 +69,9 @@ export const MessageItem = memo(function MessageItem(props: MessageItemProps) {
     if (canPost && togglePinned) items.push({ label: message.pinned ? 'Unpin from conversation' : 'Pin to conversation', icon: message.pinned ? PinOff : Pin, onSelect: () => togglePinned(message) });
     if (canRequestReview && requestReview) items.push('separator', { label: 'Request review', icon: ClipboardCheck, onSelect: () => requestReview(message) });
     if (mine && canPost) {
-      items.push('separator', { label: 'Edit message', icon: PenLine, onSelect: () => actions.edit(message) }, { label: 'Delete message', icon: Trash2, danger: true, onSelect: () => actions.remove(message) });
+      items.push('separator');
+      if (!message.importedFrom) items.push({ label: 'Edit message', icon: PenLine, onSelect: () => actions.edit(message) });
+      items.push({ label: 'Delete message', icon: Trash2, danger: true, onSelect: () => actions.remove(message) });
     }
   }
 
@@ -114,14 +116,16 @@ export const MessageItem = memo(function MessageItem(props: MessageItemProps) {
       {compact ? (
         <div className="gutter">{time}</div>
       ) : (
-        <button type="button" className="portrait" tabIndex={-1} aria-label={`${author.displayName}’s profile`} onClick={() => actions.openProfile(message.senderId)}>
-          <Avatar id={message.senderId} name={author.displayName} src={author.avatar} size={props.avatarSize ?? (inThread ? 31 : 39)} />
+        <button type="button" className="portrait" tabIndex={-1} aria-label={`${author.displayName}’s profile`} disabled={Boolean(message.importedFrom)} onClick={() => actions.openProfile(message.senderId)}>
+          <Avatar id={message.importedFrom ?? message.senderId} name={author.displayName} src={author.avatar} size={props.avatarSize ?? (inThread ? 31 : 39)} />
         </button>
       )}
       <div className="body">
         {compact ? null : (
           <div className="by">
-            <button type="button" className="name" onClick={() => actions.openProfile(message.senderId)}>{author.displayName}</button>
+            {message.importedFrom
+              ? <><b className="name">{author.displayName}</b> <span className="tag" title={`${nameOf(message.senderId)} imported this message. The name comes from the file.`}>Imported</span></>
+              : <button type="button" className="name" onClick={() => actions.openProfile(message.senderId)}>{author.displayName}</button>}
             {author.statusEmoji ? <span className="status" title={author.statusText || undefined}>{author.statusEmoji}</span> : null}
             {time}
             <span className="marks">

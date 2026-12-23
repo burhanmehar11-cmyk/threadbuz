@@ -14,7 +14,7 @@ const messageQuery = (actor: Actor, filter: Sql, tail: Sql) => sql`
     m.root_id AS "rootId", m.body, m.created_seq::text AS seq, m.updated_seq::text AS "updatedSeq", m.revision, m.created_at AS "createdAt",
     m.edited_at AS "editedAt", m.deleted_at AS "deletedAt", m.reply_count AS "replyCount", m.last_reply_at AS "lastReplyAt",
     CASE WHEN m.reply_count = 0 THEN '{}'::uuid[] ELSE ARRAY(
-      SELECT x.sender_id FROM messages x WHERE x.workspace_id = m.workspace_id AND x.room_id = m.room_id AND x.root_id = m.id AND x.deleted_at IS NULL AND x.kind = 'user'
+      SELECT x.sender_id FROM messages x WHERE x.workspace_id = m.workspace_id AND x.room_id = m.room_id AND x.root_id = m.id AND x.deleted_at IS NULL AND x.kind = 'user' AND NOT EXISTS (SELECT 1 FROM imported_messages i WHERE i.message_id = x.id)
       GROUP BY x.sender_id ORDER BY max(x.created_seq) DESC LIMIT 4) END AS "replierIds",
     coalesce((SELECT json_agg(json_build_object('emoji', g.emoji, 'count', g.count, 'mine', g.mine, 'userIds', g.people) ORDER BY g.first, g.emoji) FROM (
       SELECT x.emoji, count(*)::int AS count, bool_or(x.user_id = ${actor.userId}) AS mine, json_agg(x.user_id ORDER BY x.id) AS people, min(x.created_at) AS first
@@ -23,6 +23,7 @@ const messageQuery = (actor: Actor, filter: Sql, tail: Sql) => sql`
     coalesce((SELECT json_agg(json_build_object('userId', x.user_id, 'label', x.label) ORDER BY x.label) FROM mentions x WHERE x.message_id = m.id), '[]'::json) AS mentions,
     EXISTS (SELECT 1 FROM pins x WHERE x.message_id = m.id) AS pinned,
     EXISTS (SELECT 1 FROM saved_messages x WHERE x.message_id = m.id AND x.user_id = ${actor.userId} AND x.done_at IS NULL) AS saved,
+    (SELECT x.author FROM imported_messages x WHERE x.message_id = m.id) AS "importedFrom",
     ${REVIEWS_OF_MESSAGE} AS reviews, ${NOTICE_OF_MESSAGE} AS notice
   FROM messages m WHERE m.workspace_id = ${actor.workspaceId} AND ${filter} ${tail}`;
 
@@ -73,7 +74,7 @@ export async function sendMessage(db: Db, actor: Actor, roomId: string, input: z
   if (room.kind === 'dm') {
     const peer = await db.maybe(sql`
       SELECT 1 FROM room_members rm JOIN memberships m ON m.workspace_id = rm.workspace_id AND m.user_id = rm.user_id
-      WHERE rm.room_id = ${roomId} AND rm.user_id <> ${actor.userId} AND m.status = 'active'`);
+      WHERE rm.room_id = ${roomId} AND rm.user_id <> ${actor.userId} AND m.status = 'active' LIMIT 1`);
     if (!peer) throw new AppError('forbidden', { message: 'This person is no longer in the workspace.' });
   }
   if (input.rootId) {

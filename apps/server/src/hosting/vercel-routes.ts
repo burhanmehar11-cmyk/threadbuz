@@ -52,6 +52,7 @@ export function hostingConfig(site: SiteManifest, security: Headers): HostingCon
     ],
     overrides: {
       ...Object.fromEntries(pages.filter(([address]) => address !== '/').map(([address, { file }]) => [file, { path: address.slice(1) }])),
+      'manifest.webmanifest': { contentType: 'application/manifest+json' },
       'feed.xml': { contentType: 'application/rss+xml; charset=utf-8' },
     },
     // Any request looks for overdue work. This one makes sure that there is one on a quiet day.

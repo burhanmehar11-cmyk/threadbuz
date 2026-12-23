@@ -12,7 +12,7 @@ const roomQuery = (actor: Actor, filter: Sql) => sql`
   SELECT r.id, r.kind, r.name, r.topic, r.is_default AS "isDefault", r.sharing_enabled AS "sharingEnabled", r.archived_at AS "archivedAt",
     r.created_at AS "createdAt", r.head_seq::text AS "headSeq", rm.user_id IS NOT NULL AS joined,
     (SELECT count(*)::int FROM room_members x WHERE x.room_id = r.id) AS "memberCount",
-    CASE WHEN r.kind = 'dm' THEN (SELECT x.user_id FROM room_members x WHERE x.room_id = r.id AND x.user_id <> ${actor.userId}) END AS "peerId",
+    CASE WHEN r.kind = 'dm' THEN (SELECT x.user_id FROM room_members x WHERE x.room_id = r.id AND x.user_id <> ${actor.userId} ORDER BY x.user_id LIMIT 1) END AS "peerId",
     coalesce(rm.last_read_seq, r.head_seq)::text AS "lastReadSeq",
     CASE WHEN rm.user_id IS NULL THEN 0 ELSE (SELECT count(*)::int FROM (
       SELECT 1 FROM messages m WHERE m.workspace_id = r.workspace_id AND m.room_id = r.id AND m.root_id IS NULL AND m.created_seq > rm.last_read_seq

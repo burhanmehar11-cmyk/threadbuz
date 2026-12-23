@@ -27,7 +27,8 @@ const pictures = (test: string) => ({ file: 'tests/e2e/app/pictures.spec.ts', te
 const marks = (test: string) => ({ file: 'tests/e2e/app/marks.spec.ts', test });
 const profile = (test: string) => ({ file: 'tests/e2e/app/profile.spec.ts', test });
 const data = (test: string) => ({ file: 'tests/e2e/app/data.spec.ts', test });
-const server = (file: 'accounts' | 'activity' | 'hosted' | 'messages' | 'migrations' | 'pilot' | 'realtime' | 'search' | 'workspaces', test: string) => ({ file: `tests/integration/${file}.test.ts`, test });
+const moving = (test: string) => ({ file: 'tests/e2e/app/moving.spec.ts', test });
+const server = (file: 'accounts' | 'activity' | 'hosted' | 'imports' | 'messages' | 'migrations' | 'pilot' | 'realtime' | 'search' | 'workspaces', test: string) => ({ file: `tests/integration/${file}.test.ts`, test });
 
 export const TODAY: readonly FeatureGroup[] = [
   {
@@ -80,6 +81,7 @@ export const TODAY: readonly FeatureGroup[] = [
       { icon: Users, title: 'Your devices at a glance', text: 'See where you are signed in and end any session.', proof: [accounts('people see where they are signed in, and end it from anywhere')] },
       { icon: Smartphone, title: 'Two-step sign-in', text: 'Protect your account with a code from an app on your phone.', proof: [data('asks for a code from the phone after the password, and lets a recovery code replace it once'), server('pilot', 'asks for a code after the password, once per code, and lets nobody in with the password alone')] },
       { icon: Download, title: 'Take your data with you', text: 'Download the conversations you can read, with their pictures, whenever you like. Or delete the whole workspace.', proof: [data('shows what is used, hands the data over, and closes the workspace for everybody'), server('pilot', 'hands over what this person can read, and nothing else'), server('pilot', 'closes a workspace at once, forgets it after a week, and leaves the others alone')] },
+      { icon: Hash, title: 'Bring your Slack channels', text: 'Look into a Slack export first, choose the public channels you want, and take the import back if you change your mind.', proof: [moving('an owner looks into a Slack export, brings one channel, and takes it back'), server('imports', 'arrive with their names, times and threads, once, and notify nobody')] },
       { icon: LogOut, title: 'Access ends at once', text: 'Remove somebody and their open windows lose the conversation.', proof: [server('workspaces', 'cuts a removed member off at once, from every address they knew'), talk('a removed member and a stranger get nothing')] },
     ],
   },

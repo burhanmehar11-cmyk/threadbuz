@@ -25,6 +25,10 @@ const UNKNOWN: Known = { displayName: 'Former member', avatar: null, statusEmoji
 export const personOf = (view: Pick<WorkspaceView, 'memberById'>, userId: string): Known =>
   view.memberById.get(userId) ?? UNKNOWN;
 
+/** Who wrote a message. An imported one carries the name that stood in the file. */
+export const authorOf = (view: Pick<WorkspaceView, 'memberById'>, message: Pick<Message, 'senderId' | 'importedFrom'>): Known =>
+  message.importedFrom ? { ...UNKNOWN, displayName: message.importedFrom } : personOf(view, message.senderId);
+
 export function roomTitle(view: Pick<WorkspaceView, 'memberById' | 'me'>, room: Room): string {
   return room.kind === 'dm' ? personOf(view, room.peerId ?? view.me.userId).displayName : (room.name ?? '');
 }

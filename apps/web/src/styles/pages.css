@@ -71,6 +71,9 @@ fieldset .check { margin: 7px 0; }
 .log { margin: 12px 0; padding: 0; list-style: none; }
 .log li { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; border-top: 1px solid var(--line); }
 .log time { flex: none; color: var(--sub); font-size: 13px; }
+.pick { max-height: 320px; margin: 8px 0; padding: 0; overflow: auto; list-style: none; }
+.import h3 { margin: 18px 0 0; font-size: 16px; }
+.log li { align-items: center; }
 .meter .hint { margin-top: 6px; font-size: 13px; color: var(--sub); }
 .panel > .sub + :is(.btn, .button-row, p) { margin-top: 12px; }
 
@@ -97,3 +100,5 @@ fieldset .check { margin: 7px 0; }
 .first-steps li .link { text-align: left; }
 .first-steps li[data-done] { color: var(--sub); }
 .first-steps li[data-done] svg { color: var(--ok); }
+.file-button { display: inline-flex; width: fit-content; }
+.file-button:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }

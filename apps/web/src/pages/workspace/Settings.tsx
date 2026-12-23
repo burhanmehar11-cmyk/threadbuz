@@ -1,9 +1,10 @@
-import { ChangePasswordInput, PASSWORD_MIN, UpdateProfileInput, UpdateWorkspaceInput, type Invite, type InviteResult, type ManagedMember, type SessionList } from '@threadbuz/contracts';
+import { ChangePasswordInput, PASSWORD_MIN, TwoStepStartInput, UpdateProfileInput, UpdateWorkspaceInput, type Invite, type InviteResult, type ManagedMember, type SessionList } from '@threadbuz/contracts';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useRef, useState, type ReactNode } from 'react';
 import { apiAs, Explained, messageOf } from '../../data/api.ts';
-import { queryClient, replaceSession } from '../../data/session.ts';
+import { queryClient, replaceSession, signOut } from '../../data/session.ts';
 import { useForm } from '../../lib/form.ts';
+import { useInstall } from '../../lib/install.ts';
 import { useStore } from '../../lib/store.ts';
 import { fullDate, when } from '../../lib/time.ts';
 import { useWorkspaceView } from '../../lib/view.ts';
@@ -357,6 +358,43 @@ function Security() {
           ))}
         </ul>
       </section>
+      <Install />
+      <CloseAccount hasPassword={list?.hasPassword ?? true} />
     </>
+  );
+}
+
+function Install() {
+  const { prompt, installed } = useInstall();
+  return (
+    <section className="panel" aria-labelledby="install">
+      <h2 id="install">ThreadBuz as an app</h2>
+      <p className="sub">{installed ? 'You’re using it as an app.' : prompt ? 'It gets its own window and its own icon. Nothing else changes.' : 'It can have its own window and its own icon. On an iPhone or iPad choose Share, then “Add to Home Screen”. In Chrome or Edge choose “Install” in the menu.'}</p>
+      {prompt ? <Button onClick={() => void prompt()}>Install</Button> : null}
+    </section>
+  );
+}
+
+function CloseAccount({ hasPassword }: { hasPassword: boolean }) {
+  const { me } = useShell();
+  const [open, setOpen] = useState(false);
+  const form = useForm(TwoStepStartInput, ({ password }) => signOut(me.user.id, { password }));
+  return (
+    <section className="panel" aria-labelledby="close">
+      <h2 id="close">Close your account</h2>
+      <p className="sub">You leave every workspace, and your name, address, picture and sign-in are removed at once. What you wrote stays in its conversations as “Former member”. If you’re the only owner of a workspace, make somebody else an owner or delete it first.</p>
+      <Button variant="danger" onClick={() => setOpen(true)}>Close account</Button>
+      {open ? (
+        <Dialog title="Close your account?" onClose={() => setOpen(false)}>
+          <form onSubmit={form.onSubmit()} noValidate>
+            <p>This can’t be undone. Your account is {me.user.email}.</p>
+            {hasPassword ? <PasswordField label="Your password" name="password" autoComplete="current-password" required error={form.fields.password} />
+              : <p className="hint">You sign in with Google. If you signed in more than 15 minutes ago, sign out and in again first.</p>}
+            <FormError>{form.error}</FormError>
+            <Button type="submit" variant="danger" busy={form.busy}>Close my account</Button>
+          </form>
+        </Dialog>
+      ) : null}
+    </section>
   );
 }

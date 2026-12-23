@@ -5,7 +5,7 @@ import { messageOf } from '../../../data/api.ts';
 import { excerptOf } from '../../../lib/activity.ts';
 import { REVIEW_TONE } from '../../../lib/reviews.ts';
 import { fullDate, when } from '../../../lib/time.ts';
-import { personOf, useWorkspaceView, type WorkspaceView } from '../../../lib/view.ts';
+import { authorOf, useWorkspaceView, type WorkspaceView } from '../../../lib/view.ts';
 import { Avatar } from '../../../ui/Avatar.tsx';
 import { Button } from '../../../ui/Button.tsx';
 import { Empty } from '../../../ui/Empty.tsx';
@@ -53,8 +53,8 @@ export function placeOf(view: WorkspaceView, roomId: string): string {
 export function Portrait({ message, size = 36 }: { message: Message; size?: number }) {
   const view = useWorkspaceView();
   if (message.notice) return <Decision outcome={message.notice.outcome} size={size} />;
-  const person = personOf(view, message.senderId);
-  return <Avatar id={message.senderId} name={person.displayName} src={person.avatar} size={size} />;
+  const person = authorOf(view, message);
+  return <Avatar id={message.importedFrom ?? message.senderId} name={person.displayName} src={person.avatar} size={size} />;
 }
 export function Decision({ outcome, size = 36 }: { outcome: 'approved' | 'changes_requested'; size?: number }) {
   return <span className={`event-mark ${REVIEW_TONE[outcome]}`} style={{ width: size, height: size }}><Icon as={outcome === 'approved' ? Check : PenLine} size={size * 0.5} /></span>;
@@ -96,7 +96,7 @@ export function Entry({ picture, lead, at, text, note, unread, onOpen, tools }: 
 /** A message with its author, for lists that show who said what. */
 export function MessageEntry({ message, text, note, tools, onOpen, place = true }: { message: Message; text?: ReactNode; note?: ReactNode; tools?: ReactNode; onOpen: () => void; place?: boolean }) {
   const view = useWorkspaceView();
-  const { displayName } = personOf(view, message.senderId);
+  const { displayName } = authorOf(view, message);
   return (
     <Entry
       picture={<Portrait message={message} />}

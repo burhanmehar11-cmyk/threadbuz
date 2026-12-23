@@ -9,7 +9,7 @@ import { queueQuery } from '../../../data/reviews.ts';
 import { activityOf, excerptOf, listed, pathTo } from '../../../lib/activity.ts';
 import { decisionLine, reviewStatus } from '../../../lib/reviews.ts';
 import { useStore } from '../../../lib/store.ts';
-import { personOf, useWorkspaceView, type WorkspaceView } from '../../../lib/view.ts';
+import { authorOf, personOf, useWorkspaceView, type WorkspaceView } from '../../../lib/view.ts';
 import { Avatar } from '../../../ui/Avatar.tsx';
 import { Button, IconButton } from '../../../ui/Button.tsx';
 import { Empty } from '../../../ui/Empty.tsx';
@@ -127,7 +127,7 @@ export function Activity() {
           </>
         }
         at={item.createdAt}
-        text={message.notice ? (message.notice.feedback ?? '') : `${several ? `${personOf(view, message.senderId).displayName}: ` : ''}${excerptOf(message)}`}
+        text={message.notice ? (message.notice.feedback ?? '') : `${several ? `${authorOf(view, message).displayName}: ` : ''}${excerptOf(message)}`}
         note={root && !message.notice ? <span className="truncate" dir="auto">Thread: {excerptOf(root, 90)}</span> : undefined}
         unread={item.unread}
         onOpen={() => {

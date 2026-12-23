@@ -5,7 +5,7 @@ import { fromOthers, lastFromOthers } from '../data/timeline.ts';
 import { decisionLine } from '../lib/reviews.ts';
 import { plainPreview } from '../lib/richtext.ts';
 import { dayKey, dayLabel } from '../lib/time.ts';
-import { personOf, useWorkspaceView, type MessageActions, type TimelineMessage } from '../lib/view.ts';
+import { authorOf, personOf, useWorkspaceView, type MessageActions, type TimelineMessage } from '../lib/view.ts';
 import { MessageItem } from './MessageItem.tsx';
 
 const GROUP_WINDOW_MS = 5 * 60_000;
@@ -142,7 +142,7 @@ export function Timeline(props: TimelineProps) {
   useEffect(() => {
     if (state !== 'ready' || !newest) return;
     if (lastAnnounced.current && lastAnnounced.current !== newest.id && newest.senderId !== view.me.userId && !newest.deletedAt) {
-      setAnnouncement(newest.kind === 'system' ? (newest.notice ? decisionLine(newest.notice) : newest.body) : `${personOf(view, newest.senderId).displayName}: ${plainPreview(newest.body) || 'sent a picture'}`);
+      setAnnouncement(newest.kind === 'system' ? (newest.notice ? decisionLine(newest.notice) : newest.body) : `${authorOf(view, newest).displayName}: ${plainPreview(newest.body) || 'sent a picture'}`);
     }
     lastAnnounced.current = newest.id;
   }, [newest, state, view]);
@@ -194,7 +194,7 @@ export function Timeline(props: TimelineProps) {
       previousDay = day;
       const isFirstUnread = message.id === firstUnreadId;
       const compact = !newDay && !isFirstUnread && previous !== undefined && previous.kind === 'user' && !previous.deletedAt && !message.deletedAt &&
-        previous.senderId === message.senderId && !previous.replyCount && !message.pinned && !message.saved &&
+        previous.senderId === message.senderId && previous.importedFrom === message.importedFrom && !previous.replyCount && !message.pinned && !message.saved &&
         Date.parse(message.createdAt) - Date.parse(previous.createdAt) < GROUP_WINDOW_MS;
       return (
         <div key={message.clientMessageId ?? message.id}>
@@ -203,7 +203,7 @@ export function Timeline(props: TimelineProps) {
           {isFirstUnread ? <div className="new-line" role="separator" aria-label="New messages">New</div> : null}
           <MessageItem
             message={message}
-            author={personOf(view, message.senderId)}
+            author={authorOf(view, message)}
             repliers={message.replierIds.map((id) => view.memberById.get(id)).filter((person): person is Member => person !== undefined)}
             meId={view.me.userId}
             compact={compact}

@@ -5,6 +5,9 @@
   "license": "UNLICENSED",
   "type": "module",
   "dependencies": {
+    "@playwright/test": "catalog:",
+    "better-auth": "catalog:",
+    "sharp": "catalog:",
     "@threadbuz/contracts": "workspace:*",
     "@threadbuz/db": "workspace:*",
     "pg": "catalog:",
