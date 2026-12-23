@@ -102,3 +102,8 @@ fieldset .check { margin: 7px 0; }
 .first-steps li[data-done] svg { color: var(--ok); }
 .file-button { display: inline-flex; width: fit-content; }
 .file-button:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+code.long { overflow-wrap: anywhere; user-select: all; }
+.short-answer { margin: 0 0 16px; }
+.short-answer h2 { margin: 0 0 6px; font-size: 15px; }
+.short-answer ul { margin: 0 0 6px; padding-left: 20px; }
+.short-answer li { margin: 4px 0; }

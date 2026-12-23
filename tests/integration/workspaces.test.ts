@@ -16,7 +16,7 @@ describe('creating a workspace', () => {
     const made = await owner.post<{ workspaceId: string; roomId: string }>('/api/v1/workspaces', { name: '  Bright & Co  ', displayName: 'Rae Kim', timezone: 'Asia/Karachi', channelName: '#Sola Launch!' });
     expect(made.status).toBe(201);
     const { body } = await owner.get<Bootstrap>(`/api/v1/workspaces/${made.body.workspaceId}/bootstrap`);
-    expect(body.workspace).toEqual({ id: made.body.workspaceId, name: 'Bright & Co', slug: 'bright-co', role: 'owner', status: 'active', timezone: 'Asia/Karachi', sharingEnabled: true, callsEnabled: false });
+    expect(body.workspace).toEqual({ id: made.body.workspaceId, name: 'Bright & Co', slug: 'bright-co', role: 'owner', status: 'active', timezone: 'Asia/Karachi', sharingEnabled: true, callsEnabled: false, assistEnabled: false });
     expect(body.me).toMatchObject({ userId: owner.userId, displayName: 'Rae Kim', role: 'owner', canShare: true });
     expect(body.rooms.map((room) => [room.name, room.isDefault, room.joined, room.memberCount])).toEqual([['general', true, true, 1], ['sola-launch', false, true, 1]]);
     expect(body.rooms.find((room) => room.name === 'sola-launch')!.id).toBe(made.body.roomId);

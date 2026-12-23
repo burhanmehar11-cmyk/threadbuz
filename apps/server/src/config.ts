@@ -93,6 +93,10 @@ const Env = z.object({
   CALL_TURN_SECRET: z.string().min(16).optional(),
   /** What may go through the relay per workspace and month. Afterwards calls go on without one. */
   CALL_RELAY_BYTES: z.coerce.number().int().min(0).default(10_737_418_240),
+  /** Who makes a short answer from what a search found. `local` picks sentences on this server and costs nothing. */
+  ASSIST_DRIVER: z.enum(['none', 'local']).default('none'),
+  /** What a workspace may have read for it per month. */
+  ASSIST_MONTHLY_CHARACTERS: z.coerce.number().int().min(0).default(2_000_000),
   /** Lets apps live on this machine, for trying them out. Never outside development. */
   HOOKS_ALLOW_LOCAL: flag.default(false),
   REQUIRE_PRIVILEGED_MFA: flag.default(false),

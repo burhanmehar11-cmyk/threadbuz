@@ -11,6 +11,8 @@ export interface LiveHandlers {
   typing: (hint: TypingHint) => void;
   presence: (snapshot: PresenceSnapshot) => void;
   revoked: () => void;
+  /** Still a member, but something is asked of them first. */
+  closed: () => void;
   /** The session is over, or this browser now belongs to another account. */
   ended: () => void;
 }
@@ -92,6 +94,7 @@ export class Live {
 
   #watch(): void {
     this.#socket.timeout(8000).emit('watch', { workspaceId: this.#workspaceId }, (error: Error | null, reply?: WatchReply) => {
+      if (reply && !reply.ok && reply.code === 'closed') return this.#on.closed();
       if (error || !reply || (!reply.ok && reply.code !== 'not_found')) {
         this.#lost();
         this.#socket.disconnect();

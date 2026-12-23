@@ -19,6 +19,7 @@
     "@threadbuz/db": "workspace:*",
     "better-auth": "catalog:",
     "fastify": "catalog:",
+    "jose": "catalog:",
     "nodemailer": "catalog:",
     "pg": "catalog:",
     "pino": "catalog:",

@@ -69,6 +69,7 @@ export async function readAudit(db: Db, actor: Actor, before: string | undefined
 
 export async function requestExport(db: Db, actor: Actor, pictures: boolean): Promise<{ id: string; expiresAt: string }> {
   requireManager(actor);
+  if (actor.role !== 'owner' && (await db.maybe(sql`SELECT 1 FROM workspaces WHERE id = ${actor.workspaceId} AND exports_by_owners`))) throw new AppError('forbidden', { message: 'In this workspace only owners export.' });
   await takeWithin(db, `export:${actor.userId}`, 10, 86_400);
   const id = uuidv7();
   await audit(db, actor, 'workspace.exported', 'export', id, { pictures });

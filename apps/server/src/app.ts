@@ -24,7 +24,10 @@ import { billingRoutes } from './billing/webhook.ts';
 import { dataRoutes } from './routes/data.ts';
 import { fileListRoutes, fileRoutes } from './routes/files.ts';
 import { callRoutes } from './routes/calls.ts';
+import { accessRoutes } from './routes/access.ts';
+import { assistantFor, type Assistant } from './lib/assistant.ts';
 import { appRoutes } from './routes/apps.ts';
+import { assistRoutes } from './routes/assist.ts';
 import { contentRoutes } from './routes/content.ts';
 import { importRoutes } from './routes/imports.ts';
 import { planningRoutes } from './routes/planning.ts';
@@ -40,6 +43,8 @@ export interface AppDeps {
   pool: pg.Pool;
   /** Where log lines go instead of standard output. */
   logTo?: { write: (line: string) => void };
+  /** Instead of the one named in the settings. */
+  assistant?: Assistant | null;
   /** For a host that suspends the process between requests. */
   suspends?: {
     /** How long an unused database connection may stay open. */
@@ -51,7 +56,7 @@ export interface AppDeps {
   };
 }
 
-export async function buildApp({ config, pool, logTo, suspends }: AppDeps): Promise<FastifyInstance> {
+export async function buildApp({ config, pool, logTo, suspends, assistant }: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({
     logger: { level: config.LOG_LEVEL, base: null, ...(logTo ? { stream: logTo } : {}) },
     // Raw addresses can contain review locators and invitation tokens. Only route patterns are logged.
@@ -142,6 +147,8 @@ export async function buildApp({ config, pool, logTo, suspends }: AppDeps): Prom
   const bridge = createBridge(auth, config, authPool);
   accountRoutes(app, route, { config, pool, bridge, confirm, sessions });
   const opsPool = createPool(config.OPS_DATABASE_URL, { max: 2, dates: true, ...(suspends ? { idleMs: suspends.idleMs } : {}), applicationName: 'threadbuz-operator' });
+  accessRoutes(route, { app, pool, config, limiter, sealer, sessions });
+  assistRoutes(route, { config, limiter, assistant: assistant ?? assistantFor(config) });
   contentRoutes(route, { limiter });
   appRoutes(route, { pool, config, limiter, sealer });
   callRoutes(route, { config, limiter });

@@ -47,7 +47,7 @@ export const sign = (body: string, at: number, secrets: readonly string[]): stri
 
 const LIMIT = 64_000;
 /** One request without following redirects. The address is resolved once, checked, and that same address is used. */
-export function send(address: string, body: string, headers: Record<string, string>, { local = false, timeoutMs = 10_000 } = {}): Promise<{ status: number; text: string }> {
+export function send(address: string, { method = 'POST', body = '', headers = {}, local = false, timeoutMs = 10_000 }: { method?: 'GET' | 'POST'; body?: string | Buffer; headers?: Record<string, string>; local?: boolean; timeoutMs?: number }): Promise<{ status: number; text: string }> {
   const refused = badAddress(address, local);
   if (refused) return Promise.reject(new SendError('address_refused', { permanent: true }));
   const url = new URL(address);
@@ -61,7 +61,7 @@ export function send(address: string, body: string, headers: Record<string, stri
   return new Promise((resolve, reject) => {
     const request = (url.protocol === 'https:' ? https : http).request(
       url,
-      { method: 'POST', agent: false, lookup, signal: AbortSignal.timeout(timeoutMs), headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body), 'user-agent': 'ThreadBuz-Apps/1', ...headers } },
+      { method, agent: false, lookup, signal: AbortSignal.timeout(timeoutMs), headers: { ...(method === 'POST' ? { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) } : {}), 'user-agent': 'ThreadBuz-Apps/1', ...headers } },
       (response) => {
         const status = response.statusCode ?? 0;
         const parts: Buffer[] = [];
@@ -82,6 +82,6 @@ export function send(address: string, body: string, headers: Record<string, stri
     const fail = (error: Error & { code?: string }) =>
       reject(error instanceof SendError ? error : new SendError(error.name === 'TimeoutError' || error.name === 'AbortError' ? 'timeout' : String(error.code ?? 'no_connection').toLowerCase().slice(0, 60)));
     request.on('error', fail);
-    request.end(body);
+    request.end(method === 'POST' ? body : undefined);
   });
 }

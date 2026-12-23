@@ -1,6 +1,7 @@
 import { QueryClient, queryOptions, useQuery } from '@tanstack/react-query';
 import type { Me, PublicConfig } from '@threadbuz/contracts';
 import { clearLocal } from '../lib/drafts.ts';
+import { forgetPush } from '../lib/push.ts';
 import { keepSignedIn } from '../lib/signed-in.ts';
 import { ApiError, api, apiAs, isCode, onSignedOut } from './api.ts';
 
@@ -84,6 +85,7 @@ export async function signOut(userId: string, close?: { password: string | undef
     // Already signed out is what was asked for. Anything else must be said.
     if (!isCode(error, 'unauthenticated')) throw error;
   }
+  void forgetPush();
   clearLocal(userId);
   keepSignedIn(false);
   left = true;

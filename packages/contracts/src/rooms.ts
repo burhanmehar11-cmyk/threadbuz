@@ -97,12 +97,12 @@ export type RoomList = z.infer<typeof RoomList>;
 
 /** Everything the shell needs on first load, read in one consistent snapshot. */
 export const Bootstrap = z.object({
-  workspace: WorkspaceSummary.extend({ timezone: z.string(), sharingEnabled: z.boolean(), callsEnabled: z.boolean().optional() }),
+  workspace: WorkspaceSummary.extend({ timezone: z.string(), sharingEnabled: z.boolean(), callsEnabled: z.boolean().optional(), assistEnabled: z.boolean().optional() }),
   me: Member.extend({ canShare: z.boolean() }),
   members: z.array(Member),
   rooms: z.array(Room),
   /** What this server takes, whatever the plan allows. */
-  limits: z.object({ uploadBytes: z.number().int().positive(), /** How many people can take part in a call. 0 where this server offers none. */ callPeople: z.number().int().optional() }),
+  limits: z.object({ uploadBytes: z.number().int().positive(), /** How many people can take part in a call. 0 where this server offers none. */ callPeople: z.number().int().optional(), /** Whether this server can sum up a search. */ assist: z.boolean().optional() }),
   reviews: ReviewStatus,
   activity: ActivityCount,
   plan: PlanState,

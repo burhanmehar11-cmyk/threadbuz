@@ -18,6 +18,8 @@ export * from './data.ts';
 export * from './operator.ts';
 export * from './imports.ts';
 export * from './planning.ts';
+export * from './access.ts';
 export * from './apps.ts';
+export * from './assist.ts';
 export * from './calls.ts';
 export * from './content.ts';

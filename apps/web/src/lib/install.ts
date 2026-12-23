@@ -23,5 +23,5 @@ export function listenForInstall(): void {
     });
   });
   window.addEventListener('appinstalled', () => offer.change({ prompt: null, installed: true }));
-  // There is no service worker. Installing needs none, and a page that closes would lose its last request in it.
+  // Installing needs no service worker. The only one there is shows notifications, and only for whoever asked for them.
 }

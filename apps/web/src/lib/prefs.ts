@@ -14,9 +14,11 @@ export interface Prefs {
   quiet: { from: string; to: string } | null;
   /** Days without any, from 0 for Sunday. */
   quietDays: number[];
+  /** Whether a lock screen may say who wrote. */
+  deviceNames: boolean;
 }
 const KEY = 'threadbuz.appearance.v1';
-const DEFAULTS: Prefs = { theme: 'light', density: 'comfortable', sidebar: true, formatBar: true, timeZone: null, alerts: false, sound: false, quiet: null, quietDays: [] };
+const DEFAULTS: Prefs = { theme: 'light', density: 'comfortable', sidebar: true, formatBar: true, timeZone: null, alerts: false, sound: false, quiet: null, quietDays: [], deviceNames: false };
 
 function read(): Prefs {
   try {

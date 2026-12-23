@@ -19,6 +19,7 @@ import {
 } from '../mail/templates.ts';
 import type { Sealer } from '../lib/crypto.ts';
 import { deliverToApp } from './apps.ts';
+import { sendPush } from './push.ts';
 import { MailError, type MailTransport } from '../mail/transport.ts';
 
 /** How long an entry stays in somebody's activity list. The message itself stays. */
@@ -100,6 +101,7 @@ export const HANDLERS: Record<string, Handler> = {
   },
 
   'app.deliver': deliverToApp,
+  'push.send': sendPush,
 
   'review.invite': async (job, context) => {
     const review = await reviewBehind(job, context);

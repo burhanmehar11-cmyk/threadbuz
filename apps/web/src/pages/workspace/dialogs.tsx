@@ -1,12 +1,13 @@
-import { CreateRoomInput, InviteInput, normalizeRoomName, UpdateRoomInput, type InviteResult, type Member, type Room, type RoomResult, type UpdateProfileInput } from '@threadbuz/contracts';
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { CreateRoomInput, InviteInput, normalizeRoomName, UpdateRoomInput, type InviteResult, type Member, type PushState, type Room, type RoomResult, type UpdateProfileInput } from '@threadbuz/contracts';
+import { useMutation, useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { messageOf } from '../../data/api.ts';
 import { roomMembersKey, roomMembersQuery } from '../../data/lists.ts';
 import { queryClient, signOut } from '../../data/session.ts';
 import { canAlert, chime, permission } from '../../lib/alerts.ts';
 import { useForm } from '../../lib/form.ts';
 import { setPrefs, usePrefs, type Prefs } from '../../lib/prefs.ts';
+import { canPush, needsInstall, pushState, startPush, stopPush, updatePush } from '../../lib/push.ts';
 import { useStore } from '../../lib/store.ts';
 import { dateOf, fullDate, localTime, when } from '../../lib/time.ts';
 import { listed } from '../../lib/activity.ts';
@@ -390,10 +391,39 @@ export function Preferences({ onClose }: { onClose: () => void }) {
 
 const dayName = (day: number) => new Intl.DateTimeFormat(undefined, { weekday: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, 0, 4 + day)));
 /** Desktop notifications. The browser asks for its permission only after somebody has chosen them here. */
+/** Notifications while ThreadBuz is closed. They belong to this device and end when somebody signs out. */
+function Device({ state }: { state: UseQueryResult<PushState> }) {
+  const { me } = useShell();
+  const prefs = usePrefs();
+  const change = useMutation({ mutationFn: (on: boolean) => (on ? startPush(me.user.id, state.data!.key!, prefs) : stopPush(me.user.id)), onSettled: () => queryClient.invalidateQueries({ queryKey: ['push'] }) });
+  if (!state.data?.key) return null;
+  if (!canPush()) return needsInstall() ? <p className="hint">To get notifications on this device, add ThreadBuz to the home screen: tap Share, then “Add to Home Screen”. Open it from there and come back here.</p> : null;
+  const on = change.isPending ? change.variables : state.data.on;
+  return (
+    <>
+      <label className="check"><input type="checkbox" checked={on} disabled={change.isPending} onChange={(event) => change.mutate(event.target.checked)} /><span>Notify this device while ThreadBuz is closed<br /><small>What was written never appears. It ends when you sign out here.</small></span></label>
+      {change.isError ? <FormError>{messageOf(change.error)}</FormError> : null}
+      <label className="check"><input type="checkbox" checked={on && prefs.deviceNames} disabled={!on} onChange={(event) => setPrefs({ deviceNames: event.target.checked })} /><span>Say who wrote and where<br /><small>Others may see your lock screen.</small></span></label>
+    </>
+  );
+}
+
 function Notices() {
-  const { alerts, sound, quiet, quietDays } = usePrefs();
+  const { me } = useShell();
+  const prefs = usePrefs();
+  const { alerts, sound, quiet, quietDays, deviceNames, timeZone } = prefs;
+  const push = useQuery({ queryKey: ['push', me.user.id], queryFn: ({ signal }) => pushState(me.user.id, signal) });
+  const device = push.data?.on === true;
+  // The device is told of new wishes once they rest for a moment.
+  const wishes = useEffectEvent(() => updatePush(me.user.id, prefs).catch(() => undefined));
+  useEffect(() => {
+    if (!device) return undefined;
+    const timer = setTimeout(() => void wishes(), 400);
+    return () => clearTimeout(timer);
+  }, [device, quiet, quietDays, deviceNames, timeZone]);
   const [allowed, setAllowed] = useState(permission);
   const on = alerts && allowed === 'granted';
+  const any = on || device;
   const choose = async (wanted: boolean) => {
     if (!wanted) return setPrefs({ alerts: false });
     const answer = allowed === 'default' ? await Notification.requestPermission() : allowed;
@@ -402,20 +432,26 @@ function Notices() {
   };
   return (
     <fieldset className="field">
-      <legend className="label">Desktop notifications</legend>
+      <legend className="label">Notifications</legend>
       {canAlert() ? (
         <>
-          <label className="check"><input type="checkbox" checked={on} disabled={allowed === 'denied'} onChange={(event) => void choose(event.target.checked)} /><span>Tell me about new messages while I’m in another window<br /><small>Direct messages, mentions, threads you follow and client decisions. For a whole channel, choose “All messages” in its menu.</small></span></label>
+          <label className="check"><input type="checkbox" checked={on} disabled={allowed === 'denied'} onChange={(event) => void choose(event.target.checked)} /><span>Tell me about new messages while I’m in another window</span></label>
           {allowed === 'denied' ? <p className="hint">Your browser blocks notifications for this site. Allow them in the site settings next to the address.</p> : null}
           <label className="check"><input type="checkbox" checked={on && sound} disabled={!on} onChange={(event) => { setPrefs({ sound: event.target.checked }); if (event.target.checked) chime(); }} /><span>With a sound</span></label>
-          <label className="check"><input type="checkbox" checked={on && quiet !== null} disabled={!on} onChange={(event) => setPrefs({ quiet: event.target.checked ? { from: '19:00', to: '08:00' } : null })} /><span>Quiet hours</span></label>
-          {on && quiet ? (
+        </>
+      ) : null}
+      <Device state={push} />
+      {canAlert() || push.data?.key ? (
+        <>
+          <p className="hint">Direct messages, mentions, threads you follow and client decisions. For a whole channel, choose “All messages” in its menu.</p>
+          <label className="check"><input type="checkbox" checked={any && quiet !== null} disabled={!any} onChange={(event) => setPrefs({ quiet: event.target.checked ? { from: '19:00', to: '08:00' } : null })} /><span>Quiet hours</span></label>
+          {any && quiet ? (
             <div className="quiet-hours">
               <label>From <input className="input" type="time" value={quiet.from} onChange={(event) => event.target.value && setPrefs({ quiet: { ...quiet, from: event.target.value } })} /></label>
               <label>to <input className="input" type="time" value={quiet.to} onChange={(event) => event.target.value && setPrefs({ quiet: { ...quiet, to: event.target.value } })} /></label>
             </div>
           ) : null}
-          {on ? (
+          {any ? (
             <div className="quiet-days" role="group" aria-label="Days without notifications">
               <span>Quiet days</span>
               {[1, 2, 3, 4, 5, 6, 0].map((day) => <button key={day} type="button" className="chip" aria-pressed={quietDays.includes(day)} onClick={() => setPrefs({ quietDays: quietDays.includes(day) ? quietDays.filter((item) => item !== day) : [...quietDays, day] })}>{dayName(day)}</button>)}

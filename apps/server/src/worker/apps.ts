@@ -45,7 +45,7 @@ export const deliverToApp: Handler = async (job, { pool, sealer, config }) => {
     const body = JSON.stringify({ id, event, workspaceId: job.workspaceId, room, user, ...(event === 'message' ? { message } : {}), ...(event === 'command' ? { command: delivery.command, text: job.secret ?? '' } : {}) });
     const secrets = [delivery.secret, delivery.oldSecret].flatMap((sealed) => (sealed ? [sealer.open(Buffer.from(sealed, 'base64'), secretContext(delivery.appId))] : []));
     const at = Math.floor(Date.now() / 1000);
-    const answer = await send(delivery.url!, body, { 'x-threadbuz-delivery': id, 'x-threadbuz-timestamp': String(at), 'x-threadbuz-signature': sign(body, at, secrets) }, { local: config.HOOKS_ALLOW_LOCAL });
+    const answer = await send(delivery.url!, { body, local: config.HOOKS_ALLOW_LOCAL, headers: { 'x-threadbuz-delivery': id, 'x-threadbuz-timestamp': String(at), 'x-threadbuz-signature': sign(body, at, secrets) } });
     if (event === 'command') {
       const text = textOf(answer.text);
       if (text) await inside((db) => db.exec(sql`SELECT authz.answer_command(${id}, ${text})`));

@@ -35,7 +35,7 @@ const db = await createTestDatabase();
 const files = mkdtempSync(path.join(tmpdir(), 'tb-e2e-files-'));
 // Everybody may register, so a test can make the people it needs. All of them come from one address, which the limits
 // per address would stop. Both settings have their own tests on the server. Google is a stand-in, see tests/e2e/app/google.ts.
-const env: NodeJS.ProcessEnv = { ...process.env, ...db.env, APP_ENV: 'test', ENABLE_MEDIA_CALLS: 'true', HOOKS_ALLOW_LOCAL: 'true', MAIL_DAILY_LIMIT: '10000', ALLOW_PUBLIC_SIGNUP: 'true', OWNER_EMAIL: 'operator@threadbuz.example', AUTH_ATTEMPTS_PER_MINUTE: '1000', GOOGLE_CLIENT_ID: 'stand-in.apps.googleusercontent.com', GOOGLE_CLIENT_SECRET: 'not-a-real-secret', APP_ORIGIN: origin, PORT: port, HOST: '127.0.0.1', FILE_ROOT: files, LOG_LEVEL: process.env.E2E_LOG_LEVEL ?? 'warn', WEB_ROOT: path.join(ROOT, 'apps/web/dist') };
+const env: NodeJS.ProcessEnv = { ...process.env, ...db.env, APP_ENV: 'test', ENABLE_MEDIA_CALLS: 'true', HOOKS_ALLOW_LOCAL: 'true', ENABLE_WEB_PUSH: 'true', ASSIST_DRIVER: 'local', MAIL_DAILY_LIMIT: '10000', ALLOW_PUBLIC_SIGNUP: 'true', OWNER_EMAIL: 'operator@threadbuz.example', AUTH_ATTEMPTS_PER_MINUTE: '1000', GOOGLE_CLIENT_ID: 'stand-in.apps.googleusercontent.com', GOOGLE_CLIENT_SECRET: 'not-a-real-secret', APP_ORIGIN: origin, PORT: port, HOST: '127.0.0.1', FILE_ROOT: files, LOG_LEVEL: process.env.E2E_LOG_LEVEL ?? 'warn', WEB_ROOT: path.join(ROOT, 'apps/web/dist') };
 
 const children: ChildProcess[] = [];
 /** Warnings and errors the server or worker wrote. Nothing in these tests explains one, except wrong passwords, which the sign-in library reports. */

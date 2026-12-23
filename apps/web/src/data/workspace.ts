@@ -22,7 +22,9 @@ export interface Typist extends TypingHint {
   until: number;
 }
 export interface WorkspaceState {
-  status: 'loading' | 'ready' | 'error' | 'gone';
+  status: 'loading' | 'ready' | 'error' | 'gone' | 'closed';
+  /** What is asked of somebody before they get in. */
+  closed: 'sso_required' | 'two_step_required' | null;
   error: unknown;
   boot: Bootstrap | null;
   connection: Connection;
@@ -114,7 +116,7 @@ export class WorkspaceStore extends Store<WorkspaceState> {
   readonly refreshRooms = fresh(() => this.#rooms().catch(() => undefined));
 
   constructor(userId: string, id: string) {
-    super({ status: 'loading', error: null, boot: null, connection: 'online', online: NOBODY, away: NOBODY, typing: [], reviewsAt: 0, listsAt: 0, ownAt: 0, callsAt: 0, contentAt: { every: 0 }, call: null, aside: {} });
+    super({ status: 'loading', closed: null, error: null, boot: null, connection: 'online', online: NOBODY, away: NOBODY, typing: [], reviewsAt: 0, listsAt: 0, ownAt: 0, callsAt: 0, contentAt: { every: 0 }, call: null, aside: {} });
     this.userId = userId;
     this.id = id;
     this.#asideKey = `threadbuz.unread.v1:${userId}:${id}`;
@@ -143,6 +145,10 @@ export class WorkspaceStore extends Store<WorkspaceState> {
       state: (state) => {
         this.#liveState = state;
         this.#showConnection();
+      },
+      closed: () => {
+        this.#live.stop();
+        void this.refresh();
       },
       ready: ({ rooms, presence, restMs }, again) => {
         // A server from before this setting, as after a rollback, doesn't send it.
@@ -452,12 +458,12 @@ export class WorkspaceStore extends Store<WorkspaceState> {
       const boot = await this.api.get<Bootstrap>('/bootstrap');
       this.#roomsAt = Date.now();
       // Let back in while the page was still open.
-      if (this.state.status === 'gone') this.#live.start();
-      this.set({ status: 'ready', error: null, boot: { ...boot, rooms: this.#keepReads(boot.rooms) } });
+      if (this.state.status === 'gone' || this.state.status === 'closed') this.#live.start();
+      this.set({ status: 'ready', closed: null, error: null, boot: { ...boot, rooms: this.#keepReads(boot.rooms) } });
       this.#dropLostRooms(boot.rooms);
     } catch (error) {
       if (isCode(error, 'not_found')) return this.#revoked();
-      if (!this.state.boot) this.set({ status: 'error', error });
+      if (!this.state.boot && this.state.status !== 'closed') this.set({ status: 'error', error });
       throw error;
     }
   }
@@ -500,6 +506,13 @@ export class WorkspaceStore extends Store<WorkspaceState> {
     const allowed = new Set(rooms.map((room) => room.id));
     this.#forget((id) => !allowed.has(id));
   }
+  #shut(closed: 'sso_required' | 'two_step_required'): void {
+    if (this.state.status === 'closed') return;
+    this.#live.stop();
+    this.#forget(() => true);
+    this.set({ status: 'closed', closed, boot: null, typing: [], online: NOBODY, away: NOBODY });
+    void refreshMe();
+  }
   #revoked(): void {
     this.#live.stop();
     this.#forget(() => true);
@@ -519,6 +532,7 @@ export class WorkspaceStore extends Store<WorkspaceState> {
   /* Connection */
   /** Every request says whether the server can be reached and is able to work. */
   #answered(failure: FailureCode | null): void {
+    if (failure === 'sso_required' || failure === 'two_step_required') return this.#shut(failure);
     const why = failure === 'offline' || failure === 'unavailable' ? failure : null;
     if (why === (this.#trouble?.why ?? null)) return;
     const before = this.#trouble;

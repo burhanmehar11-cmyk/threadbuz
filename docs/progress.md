@@ -13,7 +13,7 @@ payments, mail to real people, domains or legal details.
 **Waiting for the owner.** The live site has no mail service, so the app there says that client reviews need one. [Hosting](hosting.md#email) describes
 the two settings. It has no nightly backup either: a computer has to run `pnpm backup`, see [recovery](recovery.md). Both come before real clients. No pilot team was contacted.
 
-**Next task** — M14: installed apps, notifications and company sign-on. Start at the first open box of [M14](milestones/M14.md). What M8 leaves to people is in the [release record](release.md). M6 stays open for evidence that only real teams can give, see [pilot](pilot.md).
+**Next task** — Nothing is left that can be built and proven on this machine alone. The first unfinished check is M6: evidence from real teams, see [pilot](pilot.md). Also open: a relay for calls (M10, costs money), real phones and a real identity provider (M14), demand for paid help in search (M15). What M8 leaves to people is in the [release record](release.md).
 
 | Stage | State | Evidence required |
 |---|---|---|
@@ -29,14 +29,56 @@ the two settings. It has no nightly backup either: a computer has to run `pnpm b
 | M9 | Verified locally, live | See below |
 | M10 | Live, verified locally with made-up cameras. Open: a relay, real networks and devices | See below |
 | M11 | Verified locally, live | See below |
-| M13 | Verified locally | See below |
 | M12 | Verified locally, live | See below |
-| M13–M15 | Roadmap | Prioritize based on use and costs |
+| M13 | Verified locally, live | See below |
+| M14 | Verified locally with stand-ins. Open: real devices, a real identity provider, store accounts | See below |
+| M15 | Prototype, off by default. Nothing paid is connected and no need for more servers was measured | See below |
 
 ## Update after every change
 
 Record date, stage, files changed, commands run, observed outcomes, failing tests, decisions and the exact next task. Never
 replace unresolved problems with an assumed pass.
+
+## 23 December 2026 · M14 and M15 · Devices, company sign-in and short answers
+
+**Notifications on a device.** Preferences → Notifications → "Notify this device while ThreadBuz is closed". It works in browsers and in the installed app; an
+iPhone needs the installed app. The lock screen says that there is something new, and only on request who wrote and where. What was written is never sent.
+Quiet hours and muted conversations count. A touch opens the place. Signing out or ending a session silences the device in the same moment.
+
+**Company sign-in.** Settings → Access. An owner connects a service that speaks OpenID Connect, tries it, and only then can require it. It is a second door in
+front of one workspace, not another way into an account. Colleagues of the owner's own domain can join by themselves, within the seats.
+
+**Rules and record.** Two-step sign-in for everybody, exports for owners only, and a table of what was done for an audit.
+
+**Short answers.** With `ASSIST_DRIVER=local`, a search can show the sentences that say most. This picks sentences and uses no AI model. It is off on every server and in
+every workspace until somebody switches it on, and capped per month.
+
+| Check | Command | Result |
+|---|---|---|
+| Lint, types, unit tests, public pages | `pnpm check`, `pnpm check:marketing` | Pass. 24 pages |
+| Integration | `pnpm test:integration` | 413 passed |
+| Browser, with wide letters | `pnpm test:e2e` | 114 passed |
+| Website | `pnpm test:e2e:marketing --project=chromium` | 99 passed |
+| The version before on the new database | `pnpm test:integration` at `ca3166e` with 0017 and 0018 | 393 passed, 1 skipped |
+
+| Required evidence | Where |
+|---|---|
+| Lock-screen privacy | `push.test.ts`: opens what was sent as a browser would. Only names where wanted, never the text, always the same size |
+| Session revocation | `push.test.ts`: signing out, ending other sessions, another account on the same device, removal from the workspace |
+| Encryption | `push.test.ts`: the published example of RFC 8291, and the signature of the sender |
+| Company sign-in can't be gone around | `access.test.ts`: every kind of request is refused; wrong signature, audience, issuer, nonce, age, person and session |
+| Nobody joins by accident | `access.test.ts`: other domains, open mail services, removed people, no free seat |
+| Chat works without short answers | `assist.test.ts`: off, failing and without a service |
+| An answer respects current permissions | `assist.test.ts`: only what this person reads is sent; a message deleted meanwhile takes its sentence with it; nothing is kept |
+| Unit costs | `assist.test.ts` counts characters and cost before sending. The local one costs $0. A paid one has no price here because none was chosen |
+| Cross-node replay | `realtime.test.ts`: two servers share one database; one stops, and the other hands over what came meanwhile, in order |
+
+**Measured need for scale.** The load test of M8 (15 minutes, 4,546 messages, none lost) used at most 14% of a processor (p95) and 492 MB, and delivered 95% within 57 ms. So read
+copies, a shared transport and a second region stay unbuilt. Signals already go through PostgreSQL, so a second server needs no new part.
+A fresh backup with 0017 and 0018 was restored and compared: 205 rows in 73 tables, same content, 1.6 s (`pnpm backup`, `pnpm restore:verify`, sample data).
+
+**Not checked.** A real phone, a real push service, Safari. A real identity provider: the tests use a stand-in that checks what a real one checks. SAML, SCIM and apps
+from the stores don't exist; the stores need paid developer accounts and people who ask for it. On a sleeping hosted site a notification goes out with the next request.
 
 ## 23 December 2026 · M13 · Apps and workflows
 

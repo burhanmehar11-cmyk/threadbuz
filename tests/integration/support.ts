@@ -3,6 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { hashPassword } from 'better-auth/crypto';
+import type { Assistant } from '../../apps/server/src/lib/assistant.ts';
 import { UPLOAD_ID, UPLOAD_NAME, type Bootstrap, type ClientEvents, type FileRef, type Me, type PresenceSnapshot, type RoomHint, type ServerEvents, type TypingHint, type WatchReply, type WorkspaceHint } from '@threadbuz/contracts';
 import { buildApp, createSealer, createStore, drain, loadConfig, type Config, type MailTransport, type OutgoingMail, type RunDeps } from '@threadbuz/server';
 import { createTestDatabase, type OpenDatabase } from '@threadbuz/testkit';
@@ -105,7 +106,7 @@ export interface TestServer {
 }
 
 /** Runs on a fresh database, or on a given one that stays when the server closes. */
-export async function startServer(env: Record<string, string> = {}, own?: OpenDatabase): Promise<TestServer> {
+export async function startServer(env: Record<string, string> = {}, own?: OpenDatabase, assistant?: Assistant): Promise<TestServer> {
   const db = own ?? (await createTestDatabase());
   const files = await mkdtemp(path.join(tmpdir(), 'tb-files-'));
   const config = loadConfig({
@@ -125,7 +126,7 @@ export async function startServer(env: Record<string, string> = {}, own?: OpenDa
     ...env,
   });
   const logs: string[] = [];
-  const app = await buildApp({ config, pool: db.pool('app', 10), ...(process.env.TEST_LOG_LEVEL ? {} : { logTo: { write: (line) => void logs.push(line) } }) });
+  const app = await buildApp({ config, pool: db.pool('app', 10), ...(assistant ? { assistant } : {}), ...(process.env.TEST_LOG_LEVEL ? {} : { logTo: { write: (line) => void logs.push(line) } }) });
   await app.ready();
   const sent: OutgoingMail[] = [];
   const mail: MailTransport = { send: async (message) => (sent.push(message), `ref-${message.id}`), close: () => undefined };

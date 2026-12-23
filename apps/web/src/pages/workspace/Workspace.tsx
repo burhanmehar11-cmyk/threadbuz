@@ -1,6 +1,6 @@
 import { Id, OPEN_PATH, type Bootstrap, type Me, type Message, type Room } from '@threadbuz/contracts';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Link, Navigate, useLocation, useNavigate, useNavigationType, useParams } from 'react-router';
+import { Link, Navigate, useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router';
 import { useStore } from '../../lib/store.ts';
 import { WorkspaceStore, type WorkspaceState } from '../../data/workspace.ts';
 import { usePersonal, useScheduled } from '../../data/planning.ts';
@@ -33,6 +33,8 @@ import { isManager, parsePlace, ShellContext, useShell, type DialogState, type P
 import { Conversation, Thread, type Target } from './Conversation.tsx';
 import { Files } from './Files.tsx';
 import { BrowseChannels, CreateChannel, InvitePeople, NewDirect, Preferences, ProfileCard, RoomDetails, SignOutDialog, StatusDialog, Switcher } from './dialogs.tsx';
+import { onPushOpen } from '../../lib/push.ts';
+import { Door } from './Access.tsx';
 import { Activity } from './lists/Activity.tsx';
 import { Direct } from './lists/Direct.tsx';
 import { Drafts } from './lists/Drafts.tsx';
@@ -64,6 +66,9 @@ const NoAccess = () => (
 function Opened({ me, workspaceId }: { me: Me; workspaceId: string }) {
   const [store] = useState(() => new WorkspaceStore(me.user.id, workspaceId));
   const state = useStore(store);
+  const [search] = useSearchParams();
+  const navigate = useNavigate();
+  useEffect(() => onPushOpen((path) => void navigate(path)), [navigate]);
   useEffect(() => {
     // Arrived. A later sign-in starts from its own address again.
     keepNext(null);
@@ -77,6 +82,8 @@ function Opened({ me, workspaceId }: { me: Me; workspaceId: string }) {
 
   const fileUrl = useCallback<FileUrl>((id, use) => `/api/v1/workspaces/${workspaceId}/files/${id}${use === 'preview' ? '?size=preview' : use === 'save' ? '?save=1' : ''}`, [workspaceId]);
 
+  // Colleagues whom the company vouches for come with this address before they are members.
+  if (state.closed || (state.status === 'gone' && search.has('company'))) return <Door me={me} workspaceId={workspaceId} store={store} why={state.closed ?? 'sso_required'} />;
   if (state.status === 'gone') return <NoAccess />;
   if (state.boot) return <FileUrlContext value={fileUrl}><Inside me={me} store={store} state={state} boot={state.boot} /></FileUrlContext>;
   if (state.status === 'error') return <Problem error={state.error} onRetry={() => store.refresh()} />;

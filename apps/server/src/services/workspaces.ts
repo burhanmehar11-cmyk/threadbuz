@@ -66,7 +66,7 @@ const MAY_SHARE = sql`(m.can_share OR m.role IN ('owner', 'admin'))`;
 /** Everything the shell needs, read at one point in time. */
 export async function bootstrap(db: Db, actor: Actor, config: Config): Promise<Bootstrap> {
   const workspace = await db.one<Bootstrap['workspace']>(sql`
-    SELECT id, name, slug, status, timezone, sharing_enabled AS "sharingEnabled", calls_enabled AS "callsEnabled", ${actor.role} AS role FROM workspaces WHERE id = ${actor.workspaceId}`);
+    SELECT id, name, slug, status, timezone, sharing_enabled AS "sharingEnabled", calls_enabled AS "callsEnabled", assist_enabled AS "assistEnabled", ${actor.role} AS role FROM workspaces WHERE id = ${actor.workspaceId}`);
   // People who left stay in the list, so their earlier messages keep a name.
   const members = await db.rows<Member & { canShare: boolean }>(sql`
     SELECT ${MEMBER}, ${MAY_SHARE} AS "canShare" FROM memberships m WHERE m.workspace_id = ${actor.workspaceId} ORDER BY lower(m.display_name), m.user_id`);
@@ -75,15 +75,15 @@ export async function bootstrap(db: Db, actor: Actor, config: Config): Promise<B
   // Guests do not learn anything about the plan. Nothing in the app shows them this.
   const plan = me.company ? { tier: 'trial' as const, state: 'active' as const, until: null, graceUntil: null, ending: false } : await db.one<Bootstrap['plan']>(sql`
     SELECT tier, state, period_end AS until, grace_until AS "graceUntil", ends_at_period_end AS ending FROM entitlements WHERE workspace_id = ${actor.workspaceId}`);
-  return { workspace, plan, me, members, rooms: await listRooms(db, actor), limits: { uploadBytes: config.MAX_UPLOAD_BYTES, callPeople: config.ENABLE_MEDIA_CALLS ? config.CALL_PEOPLE : 0 }, reviews: await reviewStatus(db, actor, config), activity: await activityCount(db, actor) };
+  return { workspace, plan, me, members, rooms: await listRooms(db, actor), limits: { uploadBytes: config.MAX_UPLOAD_BYTES, callPeople: config.ENABLE_MEDIA_CALLS ? config.CALL_PEOPLE : 0, assist: config.ASSIST_DRIVER !== 'none' }, reviews: await reviewStatus(db, actor, config), activity: await activityCount(db, actor) };
 }
 
-export async function updateWorkspace(db: Db, actor: Actor, input: { name?: string | undefined; timezone?: string | undefined; sharingEnabled?: boolean | undefined; measuresShared?: boolean | undefined; callsEnabled?: boolean | undefined }): Promise<void> {
+export async function updateWorkspace(db: Db, actor: Actor, input: { name?: string | undefined; timezone?: string | undefined; sharingEnabled?: boolean | undefined; measuresShared?: boolean | undefined; callsEnabled?: boolean | undefined; assistEnabled?: boolean | undefined }): Promise<void> {
   requireManager(actor);
   if (input.measuresShared !== undefined && actor.role !== 'owner') throw new AppError('forbidden');
   const changed = await db.exec(sql`
     UPDATE workspaces SET name = coalesce(${input.name ?? null}, name), timezone = coalesce(${input.timezone ?? null}, timezone),
-      sharing_enabled = coalesce(${input.sharingEnabled ?? null}, sharing_enabled), measures_shared = coalesce(${input.measuresShared ?? null}, measures_shared), calls_enabled = coalesce(${input.callsEnabled ?? null}, calls_enabled) WHERE id = ${actor.workspaceId}`);
+      sharing_enabled = coalesce(${input.sharingEnabled ?? null}, sharing_enabled), measures_shared = coalesce(${input.measuresShared ?? null}, measures_shared), calls_enabled = coalesce(${input.callsEnabled ?? null}, calls_enabled), assist_enabled = coalesce(${input.assistEnabled ?? null}, assist_enabled) WHERE id = ${actor.workspaceId}`);
   if (!changed) throw new AppError('forbidden');
   await audit(db, actor, 'workspace.updated', 'workspace', actor.workspaceId, { fields: Object.keys(input).filter((key) => input[key as keyof typeof input] !== undefined).join(','), ...(input.sharingEnabled === undefined ? {} : { sharingEnabled: input.sharingEnabled }) });
   await db.exec(sql`SELECT authz.notify_workspace(${actor.workspaceId}, 'workspace')`);

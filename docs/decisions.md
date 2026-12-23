@@ -282,6 +282,17 @@ offering a request that can't arrive. Mail counts as set up only with a key and 
 - **Calls go from browser to browser.** Nothing in between could listen or record, and they cost nothing. The price: about four people, and participants can learn each other's network address, which the app says before joining. Each workspace turns calls on for itself.
 - **A relay is optional and capped.** Its login ends after four hours. When a workspace has used up its month, calls go on without it.
 
+## Devices, company sign-in and short answers
+
+- **An installable web app before store apps.** It gets notifications, links and an icon without fees or a review by a store. Store apps wait for people who ask for them.
+- **The service worker only shows notifications.** It keeps no page, so nothing private stays on a device after signing out.
+- **A device belongs to a session.** The database deletes one with the other, so no path can forget it.
+- **Company sign-in is a second door, not another key.** Were it a way into an account, whoever sets up a workspace could make a service that says "this is Maya" and read her other workspaces. So people sign in as themselves first, and the company adds its word for one workspace.
+- **Owners and guests don't need it.** An owner has to get in on the day the service fails. A guest has no account there.
+- **Joining by oneself counts only for the owner's own domain.** Google vouches for everybody with a Google account.
+- **A short answer is made of sentences somebody wrote, each with its message.** A service may only point at what it was given. The server drops the rest, and checks once more who may read it.
+- **Neither question nor answer is kept.** Then nothing can outlive a deleted message.
+
 ## Hosting
 
 **Being ready has reasons.** The database can be away, refuse the login, be older than the code, or give the app too many rights. Only the first

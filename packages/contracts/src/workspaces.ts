@@ -104,6 +104,7 @@ export const UpdateWorkspaceInput = z.object({
   sharingEnabled: z.boolean().optional(),
   measuresShared: z.boolean().optional(),
   callsEnabled: z.boolean().optional(),
+  assistEnabled: z.boolean().optional(),
 });
 
 export const InviteInput = z.object({

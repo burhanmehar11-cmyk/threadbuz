@@ -112,6 +112,7 @@ export function fromVercel(env: Env): Env {
     FILE_DRIVER: ['S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'].every((name) => real(env, name)) ? 's3' : 'database',
     MAX_UPLOAD_BYTES: real(env, 'MAX_UPLOAD_BYTES') ?? '4194304',
     // Browsers talk to each other directly, so this costs nothing. The free address service only tells them how they are reached.
+    ENABLE_WEB_PUSH: real(env, 'ENABLE_WEB_PUSH') ?? 'true',
     ENABLE_MEDIA_CALLS: real(env, 'ENABLE_MEDIA_CALLS') ?? 'true',
     CALL_STUN_URLS: real(env, 'CALL_STUN_URLS') ?? 'stun:stun.cloudflare.com:3478',
     STORAGE_LIMIT_BYTES: real(env, 'STORAGE_LIMIT_BYTES') ?? '300000000',

@@ -290,8 +290,9 @@ export function createGateway({ server, config, pool, sessions, log, restMs }: G
           pool,
           { workspaceId, userId },
           async (db) => {
-            const { role } = await db.one<{ role: string | null }>(sql`SELECT authz.my_role() AS role`);
+            const { role, closed } = await db.one<{ role: string | null; closed: string | null }>(sql`SELECT authz.my_role() AS role, authz.door(${socket.data.sessionId}, coalesce((SELECT "twoFactorEnabled" FROM auth."user" WHERE id = ${userId}), false)) AS closed`);
             if (!role) return null;
+            if (closed) return 'closed' as const;
             // Subscribed before the positions are read, so a change in between is announced rather than missed.
             unwatch(socket);
             socket.data.workspaceId = workspaceId;
@@ -301,7 +302,7 @@ export function createGateway({ server, config, pool, sessions, log, restMs }: G
           },
           { retries: 0 },
         );
-        if (!rooms) return reply({ ok: false, code: 'not_found' });
+        if (!rooms || rooms === 'closed') return reply({ ok: false, code: rooms ?? 'not_found' });
         if (!socket.connected) return unwatch(socket);
         publish(workspaceId, userId);
         const [snapshot, seenBy] = await Promise.all([presence(workspaceId), guests(workspaceId)]);

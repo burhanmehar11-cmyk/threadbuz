@@ -25,7 +25,7 @@ export type WatchReply =
       /** Hang up when nobody in the workspace has been active for this long. Null where open connections cost nothing. */
       restMs: number | null;
     }
-  | { ok: false; code: 'not_found' | 'bad_request' | 'unavailable' };
+  | { ok: false; code: 'not_found' | 'closed' | 'bad_request' | 'unavailable' };
 
 export interface ServerEvents {
   'room.changed': (hint: RoomHint) => void;

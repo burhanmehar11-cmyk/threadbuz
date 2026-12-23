@@ -135,8 +135,9 @@ export function createRouter(app: FastifyInstance, { config, pool, sessions }: {
           pool,
           context,
           async (db) => {
-            const { role, guest } = await db.one<{ role: Role | null; guest: boolean }>(sql`SELECT authz.my_role() AS role, authz.am_guest() AS guest`);
+            const { role, guest, closed } = await db.one<{ role: Role | null; guest: boolean; closed: 'two_step_required' | 'sso_required' | null }>(sql`SELECT authz.my_role() AS role, authz.am_guest() AS guest, authz.door(${call.me.sessionId}, ${call.me.mfaEnabled}) AS closed`);
             if (!role) throw new AppError('not_found');
+            if (closed) throw new AppError(closed);
             if (guest && !openToGuests(method, path)) throw new AppError('forbidden');
             const strict = config.REQUIRE_PRIVILEGED_MFA && role !== 'member' && !call.me.mfaEnabled;
             const needsTwoStep = strict && (await db.one<{ own: boolean }>(sql`SELECT authz.has_password() AS own`)).own;

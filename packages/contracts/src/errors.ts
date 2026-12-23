@@ -40,6 +40,8 @@ export const ERROR_CODES = [
   'review_closed',
   'reauth_required',
   'mfa_required',
+  'sso_required',
+  'two_step_required',
   'rate_limited',
   'resync_required',
   'unavailable',

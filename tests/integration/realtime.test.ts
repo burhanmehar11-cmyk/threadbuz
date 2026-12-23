@@ -1,3 +1,4 @@
+import type { EventPage } from '@threadbuz/contracts';
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '@threadbuz/server';
@@ -176,6 +177,21 @@ describe('hints', () => {
       for (const tab of open.splice(0)) tab.socket.disconnect();
       await second.close();
     }
+  });
+});
+
+describe('a server that stops', () => {
+  it('loses nothing: the next one hands over what came meanwhile, once and in order', async () => {
+    const second = await buildApp({ config: server.config, pool: server.db.pool('app') });
+    const url = await second.listen({ port: 0, host: '127.0.0.1' });
+    const before = await studio.send(zoe, studio.generalId, 'seen on the second server');
+    const tab = await connect(maya, studio.id, url);
+    tab.socket.disconnect();
+    await second.close();
+    const missed = await Promise.all(['one', 'two', 'three'].map((text) => studio.send(zoe, studio.generalId, text)));
+    await connect(maya);
+    const { body } = await maya.get<EventPage>(`${studio.url}/rooms/${studio.generalId}/events?after=${before.body.seq}`);
+    expect(body.messages.map(({ seq }) => seq)).toEqual(missed.map(({ body: sent }) => sent.seq).sort((a, b) => Number(a) - Number(b)));
   });
 });
 

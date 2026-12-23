@@ -14,6 +14,7 @@ import { Button, IconButton } from '../../../ui/Button.tsx';
 import { Empty } from '../../../ui/Empty.tsx';
 import { Bookmark, Icon, Search, X } from '../../../ui/Icon.tsx';
 import { useToast } from '../../../ui/Toast.tsx';
+import { ShortAnswer } from '../Assist.tsx';
 import { FoundNotes } from '../Content.tsx';
 import { useShell } from '../context.ts';
 import { Files } from '../Files.tsx';
@@ -131,7 +132,10 @@ export function SearchPage() {
         ) : kind === 'reviews' ? (
           <Reviews q={q} roomId={room || undefined} />
         ) : (
-          <Messages sought={sought} filtered={Boolean(room || from || since || until)} />
+          <>
+            <ShortAnswer key={JSON.stringify(sought)} sought={sought} />
+            <Messages sought={sought} filtered={Boolean(room || from || since || until)} />
+          </>
         )}
       </div>
     </>

@@ -31,7 +31,7 @@ const moving = (test: string) => ({ file: 'tests/e2e/app/moving.spec.ts', test }
 const planning = (test: string) => ({ file: 'tests/e2e/app/planning.spec.ts', test });
 const content = (test: string) => ({ file: 'tests/e2e/app/content.spec.ts', test });
 const calls = (test: string) => ({ file: 'tests/e2e/app/calls.spec.ts', test });
-const server = (file: 'accounts' | 'activity' | 'apps' | 'calls' | 'content' | 'guests' | 'hosted' | 'imports' | 'messages' | 'migrations' | 'pilot' | 'planning' | 'realtime' | 'search' | 'workspaces', test: string) => ({ file: `tests/integration/${file}.test.ts`, test });
+const server = (file: 'access' | 'accounts' | 'activity' | 'apps' | 'calls' | 'content' | 'guests' | 'hosted' | 'imports' | 'messages' | 'migrations' | 'pilot' | 'planning' | 'push' | 'realtime' | 'search' | 'workspaces', test: string) => ({ file: `tests/integration/${file}.test.ts`, test });
 
 export const TODAY: readonly FeatureGroup[] = [
   {
@@ -56,7 +56,7 @@ export const TODAY: readonly FeatureGroup[] = [
       { icon: Search, title: 'Search that respects privacy', text: 'Find messages by their words, narrowed by channel, person or date. Only what you may read turns up.', proof: [{ file: 'tests/e2e/app/search.spec.ts', test: 'finds a message by its words, narrows the search and jumps to it' }] },
       { icon: AtSign, title: 'What concerns you', text: 'Mentions, replies and reactions wait in one list until you have seen them.', proof: [marks('tells people what concerns them, and nothing twice')] },
       { icon: Bookmark, title: 'Pinned and saved', text: 'Pin what everyone needs. Save what you want to come back to.', proof: [marks('keeps pins for everyone and saved messages for one person')] },
-      { icon: Bell, title: 'Desktop notifications', text: 'Hear about direct messages and mentions while you work in another window, outside your quiet hours.', proof: [profile('notifies somebody who looks elsewhere, once, and stays silent about muted conversations'), { file: 'apps/web/test/alerts.test.ts', test: 'knows quiet hours, also past midnight' }] },
+      { icon: Bell, title: 'Notifications', text: 'Hear about direct messages and mentions in another window, or while ThreadBuz is closed. What was written never appears on a lock screen. Your quiet hours count everywhere.', proof: [server('push', 'says that there is something new, and who only where that is wanted, but never what'), server('push', 'stays away in quiet hours, from muted conversations, and when it was read or taken back'), profile('notifies somebody who looks elsewhere, once, and stays silent about muted conversations'), { file: 'apps/web/test/alerts.test.ts', test: 'knows quiet hours, also past midnight' }] },
       { icon: MailOpen, title: 'Unread on every device', text: 'What you read on your phone counts as read on your computer.', proof: [talk('reading on one device counts on the other')] },
       { icon: BellOff, title: 'Quiet where you want it', text: 'Choose per channel: every message, only mentions, or nothing.', proof: [server('messages', 'keep each person’s star, mute and notification choice to themselves')] },
       { icon: Zap, title: 'Quick switcher', text: 'Press Ctrl K or ⌘ K and jump to a channel or person.', proof: [everyday('jumps to a channel or a person from the keyboard')] },
@@ -91,6 +91,7 @@ export const TODAY: readonly FeatureGroup[] = [
       { icon: KeyRound, title: 'Sign in with Google', text: 'No extra password to remember.', proof: [accounts('somebody new gets an account without a password')] },
       { icon: Users, title: 'Your devices at a glance', text: 'See where you are signed in and end any session.', proof: [accounts('people see where they are signed in, and end it from anywhere')] },
       { icon: Smartphone, title: 'Two-step sign-in', text: 'Protect your account with a code from an app on your phone.', proof: [data('asks for a code from the phone after the password, and lets a recovery code replace it once'), server('pilot', 'asks for a code after the password, once per code, and lets nobody in with the password alone')] },
+      { icon: KeyRound, title: 'Your company’s own sign-in', text: 'Ask members to come in through a sign-in service of your company that speaks OpenID Connect. Who leaves there gets in here no longer.', proof: [server('access', 'closes the workspace until somebody came through it, and only for that session'), server('access', 'refuses a wrong signature, audience, issuer or nonce, an old answer and a used one')] },
       { icon: Download, title: 'Take your data with you', text: 'Download the conversations you can read, with their pictures, whenever you like. Or delete the whole workspace.', proof: [data('shows what is used, hands the data over, and closes the workspace for everybody'), server('pilot', 'hands over what this person can read, and nothing else'), server('pilot', 'closes a workspace at once, forgets it after a week, and leaves the others alone')] },
       { icon: Hash, title: 'Bring your Slack channels', text: 'Look into a Slack export first, choose the public channels you want, and take the import back if you change your mind.', proof: [moving('an owner looks into a Slack export, brings one channel, and takes it back'), server('imports', 'arrive with their names, times and threads, once, and notify nobody')] },
       { icon: LogOut, title: 'Access ends at once', text: 'Remove somebody and their open windows lose the conversation.', proof: [server('workspaces', 'cuts a removed member off at once, from every address they knew'), talk('a removed member and a stranger get nothing')] },
@@ -101,7 +102,7 @@ export const TODAY: readonly FeatureGroup[] = [
 /** Work that is planned and not finished. Shown as such, without a date. */
 export const NEXT = [
   { title: 'Reviews with real clients', demo: true },
-  { title: 'Apps for phones' },
+  { title: 'Phone apps from the app stores' },
 ] as const;
 
 /** What a team can rely on when its work is confidential. The same rule: no statement without its test. */
