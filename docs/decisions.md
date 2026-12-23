@@ -237,6 +237,14 @@ offering a request that can't arrive. Mail counts as set up only with a key and 
 - **The operator's page has a login that reads no table.** It needs a code from an authenticator app every half hour, also for accounts that sign in with Google, and a reason for every action. For everyone else it doesn't exist.
 - **Trials that were already running got 60 days**, because nobody had been told when they would end.
 
+## Moving in and out
+
+- **A Slack export is read in the owner's browser.** The file itself never reaches the server, only the messages of the channels that were picked. Private channels and direct messages stay out.
+- **Imported messages belong to whoever imported them** and name the original author. Nobody gets a login or a letter because of an import. Their words can't be edited.
+- **Closing an account keeps its messages** under "Former member", because they are part of other people's conversations. The only owner of a workspace has to hand it over or delete it first.
+- **The app can be installed but works without a service worker.** With one, the browser lost the last read position when a tab was closed, and there is nothing private it should keep.
+- **15,000 requests a minute per address.** An office of a hundred shares one.
+
 ## Hosting
 
 **Being ready has reasons.** The database can be away, refuse the login, be older than the code, or give the app too many rights. Only the first

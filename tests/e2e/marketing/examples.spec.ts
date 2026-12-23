@@ -71,7 +71,7 @@ test.describe('home page', () => {
   test('opens the first answer on a wide screen only', async ({ page }) => {
     await open(page, '/', 'Header');
     const answers = page.locator('.faq details');
-    await expect(answers).toHaveCount(13);
+    await expect(answers).toHaveCount(14);
     await expect(answers.first()).toHaveAttribute('open', '');
     await page.setViewportSize({ width: 390, height: 780 });
     await page.reload();

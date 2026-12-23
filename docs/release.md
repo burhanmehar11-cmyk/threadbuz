@@ -24,7 +24,19 @@ Section 11 of the [specification](engineering-spec.md), on 23 December 2026.
 
 ## Load
 
-@@LOAD@@
+`pnpm test:load 15` on 23 December 2026: a hundred people connected in several workspaces for 15 minutes, sending, reading, uploading and reconnecting.
+Four processor cores and 15 GB of memory, shared by the server, the database, the hundred people and a real Chromium.
+
+| Measured | Median | 95 of 100 | 99 of 100 |
+|---|---|---|---|
+| Sent message confirmed | 9 ms | 10 ms | 14 ms |
+| Delivered to the others, 89,900 times | 46 ms | 57 ms | 68 ms |
+| Visible in the browser, 909 times | 108 ms | 183 ms | 195 ms |
+| Picture of 620 KB stored | 135 ms | 167 ms | 194 ms |
+| Everything missed, after a lost connection | 125 ms | 166 ms | 166 ms |
+| Load of one core by the server | 12% | 14% | 16% |
+
+4,546 messages sent and 4,546 stored. None was lost, doubled or delivered to somebody of another workspace, and no request failed. The server used up to 492 MB.
 
 It found one fault: 3,000 requests a minute from one address were too few for a busy office of a hundred. The limit is now 15,000. The one per account and
 the lower ones for signing in, sending and uploading are unchanged. This is one computer with the database beside it. It says nothing about the free

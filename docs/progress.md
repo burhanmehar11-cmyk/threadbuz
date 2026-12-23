@@ -13,7 +13,7 @@ payments, mail to real people, domains or legal details.
 **Waiting for the owner.** The live site has no mail service, so the app there says that client reviews need one. [Hosting](hosting.md#email) describes
 the two settings. It has no nightly backup either: a computer has to run `pnpm backup`, see [recovery](recovery.md). Both come before real clients. No pilot team was contacted.
 
-**Next task** — M8: web launch. Start at the first open box of [M8](milestones/M8.md). M6 stays open for evidence that only real teams can give, see [pilot](pilot.md).
+**Next task** — M9: advanced messaging. Start at the first open box of [M9](milestones/M9.md). What M8 leaves to people is in the [release record](release.md). M6 stays open for evidence that only real teams can give, see [pilot](pilot.md).
 
 | Stage | State | Evidence required |
 |---|---|---|
@@ -25,13 +25,35 @@ the two settings. It has no nightly backup either: a computer has to run `pnpm b
 | M5 | Verified locally. Live needs mail and a nightly backup before real clients | See below |
 | M6 | Product side verified locally. Open: interviews, a pilot, buying evidence | [Pilot](pilot.md) |
 | M7 | Verified locally with a stand-in provider. No payment is possible | See below |
-| M8 | Planned | Release QA |
+| M8 | Released. Open: checks that need people, a mail service and a backup computer | [Release record](release.md) |
 | M9–M15 | Roadmap | Prioritize based on use and costs after M8 |
 
 ## Update after every change
 
 Record date, stage, files changed, commands run, observed outcomes, failing tests, decisions and the exact next task. Never
 replace unresolved problems with an assumed pass.
+
+## 23 December 2026 · M8 · Web launch
+
+**Built.** `0011_imports_and_leaving.sql`: imported messages, taking an import back, closing an account. App: `Import.tsx` with `lib/slack.ts` and `lib/unzip.ts`,
+a page to close one's account, a web app manifest with icons. `pnpm test:load`. The [release record](release.md) holds the test matrix, owners, going live and back.
+
+| Check | Command | Result |
+|---|---|---|
+| Lint, types, unit tests | `pnpm check` | Pass |
+| Integration | `pnpm test:integration` | 360 passed |
+| Browser, with wide letters | `pnpm test:e2e` | 101 passed |
+| Website in Chromium | `pnpm test:e2e:marketing` | 98 passed, 1 counted the questions before one was added. Corrected |
+| The previous version on the new schema | its own integration suite | 355 passed, 1 skipped |
+| Load | `pnpm test:load 15` | Within the targets, see [release record](release.md#load) |
+
+| Required evidence | Test |
+|---|---|
+| Import of a synthetic export: dry run, duplicates, summary, taking it back | `imports.test.ts`, `moving.spec.ts`, [picture](evidence/M8/import.webp) |
+| Closing an account, refused for the only owner | `imports.test.ts` |
+| Restore and rollback | `recovery.test.ts`, the previous version on the new schema |
+
+**Not checked.** An export from a real Slack workspace, installing on a real phone, a screen reader, a restore of the live database.
 
 ## 23 December 2026 · M6 and M7 · Numbers, plans and the operator's page
 
