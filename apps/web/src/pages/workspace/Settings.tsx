@@ -19,6 +19,7 @@ import { InviteLinks } from '../account/Start.tsx';
 import { CallSettings } from './Calls.tsx';
 import { wallClock, zoneHere } from '../../data/planning.ts';
 import { isManager, useShell } from './context.ts';
+import { AppSettings } from './Apps.tsx';
 import { DataSettings } from './Data.tsx';
 import { ROLE } from './dialogs.tsx';
 import { TwoStep } from './TwoStep.tsx';
@@ -26,6 +27,7 @@ import { TwoStep } from './TwoStep.tsx';
 const TABS = [
   { id: 'general', label: 'Workspace', managers: true },
   { id: 'members', label: 'Members', managers: true },
+  { id: 'apps', label: 'Apps', managers: true },
   { id: 'data', label: 'Usage and data', managers: true },
   { id: 'profile', label: 'Your profile', managers: false },
   { id: 'security', label: 'Sign-in and devices', managers: false },
@@ -37,7 +39,7 @@ export function Settings({ tab }: { tab: string }) {
   const tabs = TABS.filter((item) => !item.managers || isManager(view.me.role));
   const current = tabs.find((item) => item.id === tab) ?? tabs[0]!;
   const page: Record<(typeof TABS)[number]['id'], () => ReactNode> = { general: () => <><General /><Sharing />
-      <CallSettings /></>, members: () => <Members />, data: () => <DataSettings />, profile: () => <Profile />, security: () => <Security /> };
+      <CallSettings /></>, members: () => <Members />, apps: () => <AppSettings />, data: () => <DataSettings />, profile: () => <Profile />, security: () => <Security /> };
   return (
     <>
       <header className="page-head"><h1>Settings</h1></header>

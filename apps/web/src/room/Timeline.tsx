@@ -179,7 +179,7 @@ export function Timeline(props: TimelineProps) {
   else if (state === 'error') {
     body = (
       <div className="empty" role="alert">
-        <h3>Couldn’t load this conversation</h3>
+        <h2>Couldn’t load this conversation</h2>
         <p>{view.connection === 'trouble' ? 'ThreadBuz is having trouble. It opens as soon as that’s over.' : 'Check your connection.'} Nothing you wrote was lost.</p>
         {props.onRetry ? <button type="button" className="btn" onClick={props.onRetry}>Try again</button> : null}
       </div>

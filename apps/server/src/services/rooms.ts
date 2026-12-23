@@ -17,7 +17,7 @@ const roomQuery = (actor: Actor, filter: Sql) => sql`
     coalesce(rm.last_read_seq, r.head_seq)::text AS "lastReadSeq",
     CASE WHEN rm.user_id IS NULL THEN 0 ELSE (SELECT count(*)::int FROM (
       SELECT 1 FROM messages m WHERE m.workspace_id = r.workspace_id AND m.room_id = r.id AND m.root_id IS NULL AND m.created_seq > rm.last_read_seq
-        AND m.sender_id <> ${actor.userId} AND m.deleted_at IS NULL LIMIT ${UNREAD_CAP}) AS unread) END AS unread,
+        AND (m.sender_id <> ${actor.userId} OR EXISTS (SELECT 1 FROM app_messages a WHERE a.message_id = m.id)) AND m.deleted_at IS NULL LIMIT ${UNREAD_CAP}) AS unread) END AS unread,
     CASE WHEN rm.user_id IS NULL THEN 0 ELSE (SELECT count(*)::int FROM inbox i
       WHERE i.user_id = ${actor.userId} AND i.room_id = r.id AND i.type = 'mention' AND i.root_id IS NULL AND i.read_at IS NULL AND i.cleared_at IS NULL) END AS mentions,
     coalesce(rm.muted, false) AS muted, coalesce(rm.notify, 'all') AS notify, coalesce(rm.starred, false) AS starred,

@@ -53,6 +53,7 @@ const ACTION: Record<string, string> = {
   'member.joined': 'joined', 'member.left': 'left', 'member.changed': 'changed what somebody may do', 'member.removed': 'removed somebody',
   'plan.requested': 'asked for another plan', 'plan.grant': 'set the plan', 'plan.active': 'renewed the plan', 'plan.past_due': 'didn’t receive a payment', 'plan.ending': 'canceled the plan', 'plan.canceled': 'ended the plan', 'plan.ended': 'ended the plan',
   'workspace.suspend': 'closed the workspace for now', 'workspace.reopen': 'opened the workspace again', 'workspace.close': 'closed the workspace',
+  'app.installed': 'connected an app or a workflow', 'app.changed': 'changed an app or a workflow', 'app.removed': 'removed an app or a workflow', 'app.started': 'switched on an app', 'app.stopped': 'switched off an app', 'app.key_replaced': 'replaced a key of an app',
   'import.started': 'began to import conversations', 'import.undone': 'took back an import',
   'invite.created': 'invited somebody', 'invite.revoked': 'took back an invitation',
   'room.updated': 'changed a channel', 'room.archived': 'archived a channel', 'room.restored': 'brought back a channel',

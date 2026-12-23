@@ -29,14 +29,16 @@ export function togglePrefix(text: string, start: number, end: number, prefix: s
 }
 
 export interface Trigger {
-  kind: 'mention' | 'emoji';
+  kind: 'mention' | 'emoji' | 'command';
   query: string;
-  /** Index of the "@" or ":" character. */
+  /** Index of the "@", ":" or "/" character. */
   from: number;
 }
 
 /** The "@name" or ":emoji" being typed at the caret, if any. */
 export function triggerAt(text: string, caret: number): Trigger | null {
+  const command = /^\/([a-z][a-z0-9-]*|)$/i.exec(text.slice(0, Math.min(caret, 40)));
+  if (command) return { kind: 'command', query: command[1]!.toLowerCase(), from: 0 };
   const before = text.slice(Math.max(0, caret - 40), caret);
   const mention = /(?:^|[\s(])@([^\s@][^@\n]{0,30}|)$/u.exec(before);
   if (mention) return { kind: 'mention', query: mention[1]!, from: caret - mention[1]!.length - 1 };

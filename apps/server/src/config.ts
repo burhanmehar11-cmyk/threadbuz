@@ -93,6 +93,8 @@ const Env = z.object({
   CALL_TURN_SECRET: z.string().min(16).optional(),
   /** What may go through the relay per workspace and month. Afterwards calls go on without one. */
   CALL_RELAY_BYTES: z.coerce.number().int().min(0).default(10_737_418_240),
+  /** Lets apps live on this machine, for trying them out. Never outside development. */
+  HOOKS_ALLOW_LOCAL: flag.default(false),
   REQUIRE_PRIVILEGED_MFA: flag.default(false),
   /** How long a workspace whose owner deleted it can still be brought back by the operator. Nobody can open it meanwhile. */
   DELETION_DAYS: z.coerce.number().int().min(1).max(30).default(7),
@@ -135,6 +137,7 @@ export function loadConfig(source: Record<string, string | undefined> = process.
   if (Boolean(env.CALL_TURN_URLS.length) !== Boolean(env.CALL_TURN_SECRET)) problems.push('CALL_TURN_URLS and CALL_TURN_SECRET must be set together');
   if (env.MAIL_AUTH_RESERVE > env.MAIL_DAILY_LIMIT) problems.push('MAIL_AUTH_RESERVE cannot exceed MAIL_DAILY_LIMIT');
   if (hosted) {
+    if (env.HOOKS_ALLOW_LOCAL) problems.push('HOOKS_ALLOW_LOCAL is for development only');
     if (origin.protocol !== 'https:') problems.push('APP_ORIGIN must use https outside development');
     if (local) problems.push('APP_ORIGIN cannot be a localhost address outside development');
     if (env.MAIL_DRIVER === 'mailpit') problems.push('MAIL_DRIVER=mailpit is a development mail viewer');

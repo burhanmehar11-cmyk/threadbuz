@@ -50,6 +50,8 @@ export const Message = z.object({
   notice: DecisionNotice.nullable(),
   /** Who wrote it according to the file it was imported from. That person has no account behind the name. */
   importedFrom: z.string().nullish(),
+  /** An app or a workflow wrote it. Its name stands in `importedFrom`. */
+  fromApp: z.boolean().optional(),
 });
 export type Message = z.infer<typeof Message>;
 

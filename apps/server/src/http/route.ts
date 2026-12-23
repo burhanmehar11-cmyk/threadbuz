@@ -19,6 +19,8 @@ interface Spec<P extends Schema, Q extends Schema, B extends Schema, R extends z
   response: R;
   status?: number;
   bodyLimit?: number;
+  /** Called by programs with a token of their own instead of a browser with a session. */
+  fromApps?: true;
 }
 interface Call<P extends Schema, Q extends Schema, B extends Schema> {
   request: FastifyRequest;
@@ -78,7 +80,8 @@ export function createRouter(app: FastifyInstance, { config, pool, sessions }: {
       url,
       ...(spec.bodyLimit ? { bodyLimit: spec.bodyLimit } : {}),
       handler: async (request, reply) => {
-        if (method !== 'GET' && request.headers.origin !== config.APP_ORIGIN) throw new AppError('origin_rejected');
+        // Apps aren't browsers and bring no cookie, so nobody can be tricked into such a request.
+        if (method !== 'GET' && !spec.fromApps && request.headers.origin !== config.APP_ORIGIN) throw new AppError('origin_rejected');
         const params = spec.params?.safeParse(request.params);
         // A malformed identifier names nothing, which is the same answer as one that exists elsewhere.
         if (params && !params.success) throw new AppError('not_found');

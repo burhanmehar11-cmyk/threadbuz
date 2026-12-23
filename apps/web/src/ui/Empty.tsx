@@ -6,7 +6,7 @@ export function Empty({ icon, title, children, action }: { icon?: LucideIcon; ti
   return (
     <div className="empty">
       {icon ? <Icon as={icon} size={34} /> : null}
-      <h3>{title}</h3>
+      <h2>{title}</h2>
       {children ? <p>{children}</p> : null}
       {action}
     </div>

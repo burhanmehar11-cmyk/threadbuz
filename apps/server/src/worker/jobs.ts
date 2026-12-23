@@ -17,6 +17,8 @@ import {
   verifyLetter,
   type Letter,
 } from '../mail/templates.ts';
+import type { Sealer } from '../lib/crypto.ts';
+import { deliverToApp } from './apps.ts';
 import { MailError, type MailTransport } from '../mail/transport.ts';
 
 /** How long an entry stays in somebody's activity list. The message itself stays. */
@@ -37,6 +39,7 @@ export interface JobContext {
   config: Config;
   pool: pg.Pool;
   mail: MailTransport;
+  sealer: Sealer;
   files: FileStore;
 }
 /** `skipped` ends the job without doing it, because it no longer makes sense. */
@@ -96,6 +99,8 @@ export const HANDLERS: Record<string, Handler> = {
     return result === 'done' ? { done: true } : { skipped: result };
   },
 
+  'app.deliver': deliverToApp,
+
   'review.invite': async (job, context) => {
     const review = await reviewBehind(job, context);
     if (review?.state !== 'pending') return { skipped: 'review_closed' };
@@ -134,7 +139,7 @@ export const HANDLERS: Record<string, Handler> = {
 
   'maintenance.hourly': async (_job, { pool, config, files }) => {
     await withoutTenant(pool, async (db) => {
-      await db.exec(sql`SELECT authz.expire_counters(), authz.expire_auth(), authz.expire_events(${config.EVENT_RETENTION_DAYS}), authz.expire_files(), authz.tidy_calls(), authz.end_guests(), authz.expire_inbox(${INBOX_DAYS}), authz.expire_records(${config.AUDIT_RETENTION_DAYS}), authz.advance_plans(${config.OWNER_EMAIL ?? ''})`);
+      await db.exec(sql`SELECT authz.expire_counters(), authz.expire_auth(), authz.expire_events(${config.EVENT_RETENTION_DAYS}), authz.expire_files(), authz.tidy_calls(), authz.end_guests(), authz.expire_deliveries(), authz.expire_inbox(${INBOX_DAYS}), authz.expire_records(${config.AUDIT_RETENTION_DAYS}), authz.advance_plans(${config.OWNER_EMAIL ?? ''})`);
       // Finished work is kept for a week for support questions. It holds no links.
       await db.exec(sql`DELETE FROM outbox_jobs WHERE state IN ('done', 'cancelled') AND finished_at < now() - interval '7 days'`);
       await db.exec(sql`DELETE FROM outbox_jobs WHERE state = 'failed' AND finished_at < now() - interval '30 days'`);

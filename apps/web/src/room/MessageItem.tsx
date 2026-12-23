@@ -130,7 +130,7 @@ export const MessageItem = memo(function MessageItem(props: MessageItemProps) {
         {compact ? null : (
           <div className="by">
             {message.importedFrom
-              ? <><b className="name">{author.displayName}</b> <span className="tag" title={`${nameOf(message.senderId)} imported this message. The name comes from the file.`}>Imported</span></>
+              ? <><b className="name">{author.displayName}</b> <span className="tag" title={message.fromApp ? `${nameOf(message.senderId)} connected this app.` : `${nameOf(message.senderId)} imported this message. The name comes from the file.`}>{message.fromApp ? 'App' : 'Imported'}</span></>
               : <button type="button" className="name" onClick={() => actions.openProfile(message.senderId)}>{author.displayName}</button>}
             {author.company ? <span className="tag" title={`Guest from ${author.company}`}>{author.company}</span> : null}
             {author.statusEmoji ? <span className="status" title={author.statusText || undefined}>{author.statusEmoji}</span> : null}

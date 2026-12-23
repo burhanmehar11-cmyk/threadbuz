@@ -1,5 +1,6 @@
 import { useEffect, useId, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
-import { LIMITS, PICTURE_TYPES, type FileRef, type Member } from '@threadbuz/contracts';
+import { LIMITS, PICTURE_TYPES, type FileRef, type Member, type RoomApp } from '@threadbuz/contracts';
+import { commandIn } from '../data/apps.ts';
 import type { Attachment, Attachments } from '../data/attachments.ts';
 import { IconButton } from '../ui/Button.tsx';
 import { EmojiPicker } from '../ui/Emoji.tsx';
@@ -36,6 +37,9 @@ interface ComposerProps {
   /** Replaces the editor when posting is not possible, with the reason and a way forward. */
   locked?: ReactNode;
   onSend: (message: Outgoing) => void;
+  /** Those that answer to a word after a slash, and what happens when somebody uses one. */
+  apps?: readonly RoomApp[] | undefined;
+  onCommand?: ((call: { command: string; text: string }, text: string) => void) | undefined;
   /** Asks when to send it. `done` empties the box. */
   onLater?: (message: Outgoing, done: () => void) => void;
   attachments: Attachments;
@@ -71,6 +75,7 @@ export function Composer({ ref, ...props }: ComposerProps) {
     setText,
     members,
     allowEveryone: props.allowEveryone,
+    apps: props.apps,
     layout: showBar,
     onType: onTyping,
     onSubmit: () => send(),
@@ -98,7 +103,9 @@ export function Composer({ ref, ...props }: ComposerProps) {
 
   const send = () => {
     if (!canSend) return;
-    onSend({ body, files: attachments.take(), ...named(body, members) });
+    const call = files.length || !props.onCommand ? null : commandIn(body, props.apps ?? []);
+    if (call) props.onCommand!(call, body);
+    else onSend({ body, files: attachments.take(), ...named(body, members) });
     setText('');
     setProblems([]);
     closePopup();

@@ -24,6 +24,7 @@ import { billingRoutes } from './billing/webhook.ts';
 import { dataRoutes } from './routes/data.ts';
 import { fileListRoutes, fileRoutes } from './routes/files.ts';
 import { callRoutes } from './routes/calls.ts';
+import { appRoutes } from './routes/apps.ts';
 import { contentRoutes } from './routes/content.ts';
 import { importRoutes } from './routes/imports.ts';
 import { planningRoutes } from './routes/planning.ts';
@@ -142,6 +143,7 @@ export async function buildApp({ config, pool, logTo, suspends }: AppDeps): Prom
   accountRoutes(app, route, { config, pool, bridge, confirm, sessions });
   const opsPool = createPool(config.OPS_DATABASE_URL, { max: 2, dates: true, ...(suspends ? { idleMs: suspends.idleMs } : {}), applicationName: 'threadbuz-operator' });
   contentRoutes(route, { limiter });
+  appRoutes(route, { pool, config, limiter, sealer });
   callRoutes(route, { config, limiter });
   planningRoutes(route, { limiter, sealer });
   importRoutes(route);

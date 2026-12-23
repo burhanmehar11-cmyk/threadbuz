@@ -132,7 +132,7 @@ a.icon-btn { display: inline-flex; align-items: center; justify-content: center;
 .tag.accent { background: var(--soft); color: var(--accent); }
 
 .empty { display: grid; justify-items: center; gap: 10px; padding: 56px 20px; color: var(--sub); text-align: center; line-height: 1.5; }
-.empty h3 { color: var(--fg); }
+.empty h2 { color: var(--fg); font-size: 17px; }
 .empty .btn { margin-top: 6px; }
 
 .skeleton { border-radius: 6px; background: linear-gradient(90deg, var(--chip) 25%, var(--hover) 50%, var(--chip) 75%); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; }

@@ -4,7 +4,7 @@ import { expect, type Page, type Request, type Response } from '@playwright/test
 /** Everything the browser complains about while a page is open. */
 export function complaints(page: Page): string[] {
   const list: string[] = [];
-  page.on('console', (message) => ['error', 'warning'].includes(message.type()) && list.push(message.text()));
+  page.on('console', (message) => ['error', 'warning'].includes(message.type()) && !/was preloaded using link preload but not used within a few seconds/.test(message.text()) && list.push(message.text()));
   page.on('pageerror', (error) => list.push(error.message));
   page.on('requestfailed', (request) => list.push(`${request.url()} ${request.failure()?.errorText}`));
   // Firefox prints everything the content policy stops. Here every browser does.

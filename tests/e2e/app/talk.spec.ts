@@ -29,8 +29,11 @@ test('two people talk, one loses the network, and nobody loses a message', async
   await expect(banner(ayaan)).toContainText('You’re offline');
   for (const text of ['Second draft.', 'Third draft.']) await maya.say(text);
   await expect(maya.timeline).toContainText('Third draft.');
-  await maya.timeline.getByText('Here’s the first draft.').hover();
-  await maya.timeline.locator('article', { hasText: 'Here’s the first draft.' }).getByRole('button', { name: 'More actions' }).click();
+  // Her own messages may still be moving the list. The buttons belong to the message under the pointer.
+  await expect(async () => {
+    await maya.timeline.getByText('Here’s the first draft.').hover();
+    await maya.timeline.locator('article', { hasText: 'Here’s the first draft.' }).getByRole('button', { name: 'More actions' }).click({ timeout: 1000 });
+  }).toPass();
   await maya.page.getByRole('menuitem', { name: 'Edit message' }).click();
   await maya.page.getByRole('textbox', { name: 'Edit message' }).fill('Here’s the corrected first draft.');
   await maya.page.keyboard.press('Enter');

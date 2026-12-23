@@ -245,6 +245,19 @@ offering a request that can't arrive. Mail counts as set up only with a key and 
 - **The app can be installed but works without a service worker.** With one, the browser lost the last read position when a tab was closed, and there is nothing private it should keep.
 - **15,000 requests a minute per address.** An office of a hundred shares one.
 
+## Apps and workflows
+
+- An app belongs to one workspace. An owner or admin connects it, sees what it may do, and chooses the channels. They can only choose what they read themselves. Direct messages stay closed to every app.
+- Three rights: write, read new messages, answer a command. An app without the right to write has no token.
+- The token is stored as a digest and travels in a header. The signing secret is stored encrypted, because signing needs it. Both are shown once. A new token replaces the old one at once; an old secret signs along for 24 hours.
+- Every request to an app carries `x-threadbuz-delivery`, `x-threadbuz-timestamp` and `x-threadbuz-signature`. The signature is `v1=` and the HMAC-SHA256 of `timestamp.body`. A repeated delivery has the same number, so the app can ignore it.
+- Six attempts for a message, three for a command, one for a test. A refusal (4xx) and a redirect are final. After 20 failures in a row the app is switched off.
+- Requests go to public https addresses only. The name is resolved once, checked, and that address is used, so a name can't change to an address inside the network between check and use.
+- What to send is read right before sending. A deleted message, a removed app or a closed channel sends nothing. The list of deliveries holds no text and is kept for 30 days.
+- Apps and workflows never react to what an app, a workflow or an import wrote. That rules out endless answers.
+- The database wants a person behind every message: whoever connected the app. People see the app's name with the tag “App”. Nobody can change its words; managers can delete them.
+- Calendar and code integrations wait until a team asks for one. Nothing is passed on to another product by itself.
+
 ## Guests
 
 - **A guest is a member with less**, never a fourth role. A server from before this change therefore treats them as an ordinary member at most, and the database still refuses the rest.

@@ -13,7 +13,7 @@ payments, mail to real people, domains or legal details.
 **Waiting for the owner.** The live site has no mail service, so the app there says that client reviews need one. [Hosting](hosting.md#email) describes
 the two settings. It has no nightly backup either: a computer has to run `pnpm backup`, see [recovery](recovery.md). Both come before real clients. No pilot team was contacted.
 
-**Next task** — M13: apps, webhooks and workflows. Start at the first open box of [M13](milestones/M13.md). What M8 leaves to people is in the [release record](release.md). M6 stays open for evidence that only real teams can give, see [pilot](pilot.md).
+**Next task** — M14: installed apps, notifications and company sign-on. Start at the first open box of [M14](milestones/M14.md). What M8 leaves to people is in the [release record](release.md). M6 stays open for evidence that only real teams can give, see [pilot](pilot.md).
 
 | Stage | State | Evidence required |
 |---|---|---|
@@ -29,13 +29,42 @@ the two settings. It has no nightly backup either: a computer has to run `pnpm b
 | M9 | Verified locally, live | See below |
 | M10 | Live, verified locally with made-up cameras. Open: a relay, real networks and devices | See below |
 | M11 | Verified locally, live | See below |
-| M12 | Verified locally | See below |
+| M13 | Verified locally | See below |
+| M12 | Verified locally, live | See below |
 | M13–M15 | Roadmap | Prioritize based on use and costs |
 
 ## Update after every change
 
 Record date, stage, files changed, commands run, observed outcomes, failing tests, decisions and the exact next task. Never
 replace unresolved problems with an assumed pass.
+
+## 23 December 2026 · M13 · Apps and workflows
+
+Owners and admins connect programs of their own under Settings, Apps. A program writes messages, is sent new ones, or answers a command after a slash, in the channels chosen for it. Workflows welcome people and make tasks without a program.
+
+| Check | Command | Result |
+|---|---|---|
+| Lint, types, unit | `pnpm check` | Pass |
+| Server | `pnpm test:integration` | 394 passed |
+| Browser | `pnpm test:e2e --trace off` | 110 tests passed over two runs. The first full run had 108 of 110: the test server had used its 100 mails of the day. With a larger allowance the rest passed |
+| Website | `pnpm test:e2e:marketing --project=chromium` | 99 passed |
+| Previous release on the new database | its own integration tests with `0016` | 383 passed, 1 skipped |
+
+| Required evidence | Test in `tests/integration/apps.test.ts` |
+|---|---|
+| Signature | gets each new message once, signed, and never its own |
+| Duplicates | writes under its own name, once for each key; is asked again after a failure, with the same number |
+| Scope boundaries | can only be connected by owners and admins, to conversations they can read themselves |
+| Revocation | hears nothing more once it is removed, switched off, or the message is gone |
+| Rotation | gets new keys: the token changes at once, the secret with a day of both |
+| Redacted log | answers a command in the channel where it was asked |
+| No way into the server's network | never leads into the network of the server |
+
+Pictures: `docs/evidence/M13/`. Changed: `0016_apps.sql`, `packages/contracts/src/apps.ts`, `apps/server/src/{routes/apps,worker/apps,lib/outgoing}.ts`, `apps/web/src/pages/workspace/Apps.tsx`.
+
+Not done: no request was sent to a real outside service; the tests use a small program on this machine. Calendar and code integrations wait for a request. On the hosted site, which sleeps, a repeated delivery goes out with the next visit.
+
+Rollback: the previous release runs on this database. It shows messages of apps under the name of the person who connected them, and nothing is sent to apps.
 
 ## 23 December 2026 · M12 · Guests from other companies
 

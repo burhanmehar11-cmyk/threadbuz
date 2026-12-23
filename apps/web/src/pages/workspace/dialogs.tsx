@@ -22,6 +22,7 @@ import type { Anchor } from '../../ui/Menu.tsx';
 import { PeoplePicker } from '../../ui/PeoplePicker.tsx';
 import { useToast } from '../../ui/Toast.tsx';
 import { InviteLinks, splitEmails } from '../account/Start.tsx';
+import { AppsHere } from './Apps.tsx';
 import { isManager, useShell, type DetailsTab } from './context.ts';
 import { useRoomActions } from './RoomMenu.tsx';
 
@@ -191,6 +192,7 @@ function About({ room, onClose }: { room: Room; onClose: () => void }) {
         <p className="sub">Nothing from this channel goes to clients.</p>
       )}
       <p className="sub">{room.kind === 'private' ? 'Private. Only its members can find and read it.' : 'Public. Everyone in the workspace can find and read it.'} Created {fullDate(room.createdAt)}.</p>
+      <AppsHere room={room} />
       <FormError>{form.error}</FormError>
       <div className="modal-actions">
         {room.joined && !room.isDefault ? <Button onClick={() => void leave().then(onClose)}>Leave</Button> : null}

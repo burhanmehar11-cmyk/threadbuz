@@ -1,11 +1,11 @@
-import type { Member } from '@threadbuz/contracts';
+import type { Member, RoomApp } from '@threadbuz/contracts';
 import type { LucideIcon } from 'lucide-react';
 import { useId, useLayoutEffect, useRef, useState, type ComponentPropsWithRef, type KeyboardEvent, type ReactNode } from 'react';
 import { toggleMarker, togglePrefix, triggerAt, type Edit, type Trigger } from '../lib/compose.ts';
 import { EMOJI } from '../lib/emoji.ts';
 import { useEscapeLayer } from '../lib/escape.ts';
 import { Avatar } from '../ui/Avatar.tsx';
-import { AtSign, Bold, CodeXml, Icon, Italic, Link2, List, Strikethrough } from '../ui/Icon.tsx';
+import { AtSign, Bold, CodeXml, Icon, Italic, Link2, List, Strikethrough, Zap } from '../ui/Icon.tsx';
 
 export interface Format {
   icon: LucideIcon;
@@ -29,8 +29,11 @@ interface Suggestion {
   lead: ReactNode;
   detail: string;
 }
-function suggest(trigger: Trigger, members: readonly Member[], allowEveryone: boolean): Suggestion[] {
+function suggest(trigger: Trigger, members: readonly Member[], allowEveryone: boolean, apps: readonly RoomApp[]): Suggestion[] {
   const query = trigger.query.toLowerCase();
+  if (trigger.kind === 'command') {
+    return apps.flatMap(({ id, name, command, hint }) => (command?.startsWith(query) ? [{ id, insert: `/${command} `, label: `/${command}`, lead: <Icon as={Zap} />, detail: hint ? `${hint} · ${name}` : name }] : [])).slice(0, 7);
+  }
   if (trigger.kind === 'emoji') {
     return EMOJI.filter(([, names]) => names.split(' ').some((name) => name.startsWith(query))).slice(0, 7)
       .map(([char, names]) => ({ id: char, insert: `${char} `, label: names.split(' ')[0]!, lead: <span aria-hidden="true">{char}</span>, detail: '' }));
@@ -45,12 +48,15 @@ function suggest(trigger: Trigger, members: readonly Member[], allowEveryone: bo
     : people;
 }
 
+const NO_APPS: readonly RoomApp[] = [];
 interface EditorOptions {
   text: string;
   setText: (text: string) => void;
   members: Member[];
   /** Channels can address everyone with @channel. */
   allowEveryone?: boolean | undefined;
+  /** Those that answer to a word after a slash. */
+  apps?: readonly RoomApp[] | undefined;
   /** Something besides the text that changes the height. */
   layout?: unknown;
   onType?: (() => void) | undefined;
@@ -60,13 +66,13 @@ interface EditorOptions {
 }
 
 /** The text box shared by writing and editing: suggestions, formatting keys, Enter to send and its own height. */
-export function useEditor({ text, setText, members, allowEveryone = false, layout, onType, onSubmit, onKey }: EditorOptions) {
+export function useEditor({ text, setText, members, allowEveryone = false, apps = NO_APPS, layout, onType, onSubmit, onKey }: EditorOptions) {
   const area = useRef<HTMLTextAreaElement>(null);
   const [trigger, setTrigger] = useState<Trigger | null>(null);
   const [active, setActive] = useState(0);
   const listId = useId();
   const nextSelection = useRef<{ start: number; end: number } | null>(null);
-  const suggestions = trigger ? suggest(trigger, members, allowEveryone) : [];
+  const suggestions = trigger ? suggest(trigger, members, allowEveryone, apps) : [];
   const open = trigger !== null && suggestions.length > 0;
   useEscapeLayer(open, () => setTrigger(null), () => area.current);
 

@@ -11,6 +11,7 @@ import { mentionsIn } from '../../lib/compose.ts';
 import { draftKey } from '../../lib/drafts.ts';
 import { mayShare, reviewsOf } from '../../lib/reviews.ts';
 import { plainPreview } from '../../lib/richtext.ts';
+import { callApp, roomAppsQuery } from '../../data/apps.ts';
 import { useStore } from '../../lib/store.ts';
 import { isGroup, peersOf, personOf, roomLabel, roomTitle, useWorkspaceView, type MessageActions, type TimelineMessage, type WorkspaceView } from '../../lib/view.ts';
 import { Composer, type ComposerHandle, type Outgoing } from '../../room/Composer.tsx';
@@ -144,8 +145,14 @@ function useMessages(room: Room, feed: Feed, rootId: string | null, onUnread?: (
     // Writing always continues at the end of the conversation.
     if (!rootId && feed.state.hasNewer) void feed.load();
   };
+  // Only the app sees the words after a command. Its answer is an ordinary message for everyone here.
+  const command = (call: { command: string; text: string }, text: string) => {
+    void callApp(store, room.id, call).then(({ app }) => toast(`${app} got your command.`), (error: unknown) => {
+      toast(messageOf(error), { tone: 'error', action: { label: 'Copy text', run: () => void navigator.clipboard.writeText(text) } });
+    });
+  };
   const later = (outgoing: Outgoing, done: () => void) => open({ kind: 'when', plan: { kind: 'send', roomId: room.id, rootId, outgoing, done } });
-  const editable = (messages: readonly Message[]) => messages.findLast((message) => message.senderId === meId && !message.deletedAt && message.kind === 'user');
+  const editable = (messages: readonly Message[]) => messages.findLast((message) => message.senderId === meId && !message.deletedAt && message.kind === 'user' && !message.importedFrom);
   const editing = (messages: readonly TimelineMessage[]) => {
     const message = messages.find((item) => item.id === editingId);
     if (!message) return null;
@@ -190,7 +197,7 @@ function useMessages(room: Room, feed: Feed, rootId: string | null, onUnread?: (
       </div>
     </Dialog>
   ) : null;
-  return { actions, unsent, send, later, editing, editLast: (messages: readonly Message[]) => setEditingId(editable(messages)?.id ?? null), dialog };
+  return { actions, unsent, send, command, later, editing, editLast: (messages: readonly Message[]) => setEditingId(editable(messages)?.id ?? null), dialog };
 }
 
 function typingText(view: WorkspaceView, typists: readonly Typist[]): string {
@@ -267,7 +274,10 @@ export function Conversation({ room, target, inThread }: { room: Room; target: T
   const composer = useRef<ComposerHandle>(null);
   // Where the line "New" stands: before what somebody has not read yet, or has put aside.
   const [unreadAfter, setUnreadAfter] = useState(() => store.state.aside[room.id] ?? (room.joined && room.unread > 0 ? store.room(room.id)!.lastReadSeq : null));
-  const { actions, unsent, send, later, editing, editLast, dialog } = useMessages(room, feed, null, setUnreadAfter);
+  const { actions, unsent, send, command, later, editing, editLast, dialog } = useMessages(room, feed, null, setUnreadAfter);
+  // Guests write to people here. Commands are for the team.
+  const { data: here } = useQuery({ ...roomAppsQuery(store, room.id), enabled: room.kind !== 'dm' && room.joined && !view.me.company });
+  const apps = here?.apps;
   const locked = lockReason(view, room);
   const label = roomLabel(view, room);
 
@@ -339,6 +349,8 @@ export function Conversation({ room, target, inThread }: { room: Room; target: T
             members={view.members}
             allowEveryone={room.kind !== 'dm'}
             autoFocus={!inThread}
+            apps={apps}
+            onCommand={command}
             locked={locked ? <Locked room={room} reason={locked} /> : undefined}
             onSend={send}
             onLater={later}

@@ -59,7 +59,7 @@ export const COMPARISONS: Record<ComparisonKey, Comparison> = {
         ours: 'Search messages by word, channel, person and date. How long messages are kept is not promised yet.',
       },
     ],
-    verdict: 'Keep Slack if your projects depend on its connected apps. Try ThreadBuz if clients usually need to check a deliverable, and your team needs a record of the specific revision.',
+    verdict: 'Keep Slack if your projects depend on the ready-made apps in its directory. In ThreadBuz you connect programs of your own. Try ThreadBuz if clients usually need to check a deliverable, and your team needs a record of the specific revision.',
     next: { label: 'See how client approvals work', to: 'client_approvals' },
   },
   pumble: {

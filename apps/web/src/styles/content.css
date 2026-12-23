@@ -47,3 +47,19 @@
 .panel .panel-head h3 { margin: 0; font-size: 16px; }
 .choose-rooms { display: grid; max-height: 190px; overflow-y: auto; }
 .outside { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Apps and workflows. */
+.app-list, .deliveries { display: grid; margin: 12px 0 0; padding: 0; list-style: none; }
+.app-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 10px; border-radius: 9px; text-align: left; }
+.app-row:hover { background: var(--hover); }
+.app-row .grow { display: grid; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.deliveries { max-height: 220px; overflow-y: auto; }
+.deliveries li { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 2px 14px; padding: 8px 2px; border-bottom: 1px solid var(--line); font-size: 14px; }
+.modal section h3 { margin: 18px 0 0; font-size: 15px; }
+.modal .button-row { margin-top: 14px; }
+.modal .deliveries + .hint { margin-top: 10px; color: var(--sub); font-size: 13px; }
+.flow-step { display: flex; align-items: center; gap: 8px; margin: 7px 0; }
+.flow-step .input { flex: 1; min-width: 0; }
+.flow-step .select { width: auto; flex-shrink: 0; }
+.mono, .example { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+.example { margin: 0 0 14px; padding: 12px; overflow-x: auto; border-radius: 9px; background: var(--chip); }

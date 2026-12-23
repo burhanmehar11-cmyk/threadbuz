@@ -30,7 +30,7 @@ test('a guest sees the chosen channel, and nothing after the goodbye', async ({ 
   await expect(ann.page.getByText('You’ll join as a guest from Acme. You take part in #acme-launch and see nothing else.')).toBeVisible();
   await fits(ann.page, 'Joining as a guest');
   await ann.page.getByRole('button', { name: 'Join workspace' }).click();
-  await expect(ann.page.getByRole('heading', { name: 'acme-launch' })).toBeVisible();
+  await expect(ann.page.getByRole('heading', { name: 'acme-launch', level: 1 })).toBeVisible();
   const nav = ann.page.getByRole('navigation', { name: 'Channels and direct messages' });
   for (const name of ['margins', 'general', 'Add channels', 'All reviews', 'New channel']) await expect(nav.getByRole('button', { name })).toHaveCount(0);
   await expect(ann.page.getByRole('tab', { name: 'Reviews' })).toHaveCount(0);
