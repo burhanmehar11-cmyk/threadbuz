@@ -342,7 +342,7 @@ function Security() {
           </form>
         ) : null}
       </section>
-      {list?.hasPassword ? <TwoStep /> : null}
+      {list?.hasPassword ? <TwoStep me={me} /> : null}
       <section className="panel wide" aria-labelledby="devices">
         <div className="panel-head"><h2 id="devices">Where you’re signed in</h2>{others.length ? <Button busy={end.isPending} onClick={() => end.mutate(null)}>Sign out everywhere else</Button> : null}</div>
         {sessions.isError ? <FormError>{messageOf(sessions.error)}</FormError> : null}

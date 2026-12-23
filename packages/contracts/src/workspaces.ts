@@ -37,6 +37,8 @@ export const Me = z.object({
   }),
   workspaces: z.array(WorkspaceSummary),
   canCreateWorkspace: z.boolean(),
+  /** Runs this server, so there is a page about it. */
+  operator: z.boolean().optional(),
 });
 export type Me = z.infer<typeof Me>;
 
@@ -94,6 +96,7 @@ export const UpdateWorkspaceInput = z.object({
   name: WorkspaceName.optional(),
   timezone: TimeZone.optional(),
   sharingEnabled: z.boolean().optional(),
+  measuresShared: z.boolean().optional(),
 });
 
 export const InviteInput = z.object({

@@ -1,4 +1,4 @@
-import { PasswordInput, TwoStepInput, type TwoStepCodes, type TwoStepSetup } from '@threadbuz/contracts';
+import { PasswordInput, TwoStepInput, TwoStepStartInput, type Me, type TwoStepCodes, type TwoStepSetup } from '@threadbuz/contracts';
 import { useEffect, useState } from 'react';
 import { apiAs } from '../../data/api.ts';
 import { refreshMe, replaceSession } from '../../data/session.ts';
@@ -7,7 +7,6 @@ import { Button } from '../../ui/Button.tsx';
 import { Dialog } from '../../ui/Dialog.tsx';
 import { Field, FormError, PasswordField } from '../../ui/Field.tsx';
 import { useToast } from '../../ui/Toast.tsx';
-import { useShell } from './context.ts';
 
 /** The square an authenticator app scans. Drawn here, so the secret inside it goes nowhere. */
 function Square({ text }: { text: string }) {
@@ -44,13 +43,12 @@ function Codes({ codes, onDone }: { codes: string[]; onDone: () => void }) {
   );
 }
 
-function Setup({ onClose }: { onClose: () => void }) {
-  const { me } = useShell();
+function Setup({ me, password, onClose }: { me: Me; password: boolean; onClose: () => void }) {
   const toast = useToast();
   const api = apiAs(me.user.id);
   const [setup, setSetup] = useState<TwoStepSetup | null>(null);
   const [on, setOn] = useState(false);
-  const ask = useForm(PasswordInput, async (value) => setSetup(await api.post<TwoStepSetup>('/auth/two-step/start', value)));
+  const ask = useForm(TwoStepStartInput, async (value) => setSetup(await api.post<TwoStepSetup>('/auth/two-step/start', value)));
   const confirm = useForm(TwoStepInput, async (value) => {
     await replaceSession(() => api.post('/auth/two-step/confirm', value));
     setOn(true);
@@ -73,8 +71,12 @@ function Setup({ onClose }: { onClose: () => void }) {
         </form>
       ) : (
         <form key="password" onSubmit={ask.onSubmit()} noValidate>
-          <p>After your password, ThreadBuz will also ask for a code from an app on your phone. Somebody who learns your password still can’t get in.</p>
-          <PasswordField label="Your password" name="password" autoComplete="current-password" required error={ask.fields.password} autoFocus />
+          {password ? (
+            <>
+              <p>After your password, ThreadBuz will also ask for a code from an app on your phone. Somebody who learns your password still can’t get in.</p>
+              <PasswordField label="Your password" name="password" autoComplete="current-password" required error={ask.fields.password} autoFocus />
+            </>
+          ) : <p>You’ll need an authenticator app on your phone. If you signed in more than 15 minutes ago, sign out and in again first.</p>}
           <FormError>{ask.error}</FormError>
           <Button type="submit" variant="primary" busy={ask.busy}>Continue</Button>
         </form>
@@ -83,8 +85,7 @@ function Setup({ onClose }: { onClose: () => void }) {
   );
 }
 
-function Change({ kind, onClose }: { kind: 'codes' | 'off'; onClose: () => void }) {
-  const { me } = useShell();
+function Change({ me, kind, onClose }: { me: Me; kind: 'codes' | 'off'; onClose: () => void }) {
   const toast = useToast();
   const api = apiAs(me.user.id);
   const [codes, setCodes] = useState<string[] | null>(null);
@@ -109,8 +110,7 @@ function Change({ kind, onClose }: { kind: 'codes' | 'off'; onClose: () => void 
   );
 }
 
-export function TwoStep() {
-  const { me } = useShell();
+export function TwoStep({ me, password = true }: { me: Me; password?: boolean }) {
   const [open, setOpen] = useState<'setup' | 'codes' | 'off' | null>(null);
   const close = () => setOpen(null);
   return (
@@ -120,7 +120,7 @@ export function TwoStep() {
       <div className="button-row">
         {me.user.mfaEnabled ? <><Button onClick={() => setOpen('codes')}>New recovery codes</Button><Button variant="quiet" onClick={() => setOpen('off')}>Turn off</Button></> : <Button variant="primary" onClick={() => setOpen('setup')}>Turn on</Button>}
       </div>
-      {open === 'setup' ? <Setup onClose={close} /> : open ? <Change kind={open} onClose={close} /> : null}
+      {open === 'setup' ? <Setup me={me} password={password} onClose={close} /> : open ? <Change me={me} kind={open} onClose={close} /> : null}
     </section>
   );
 }

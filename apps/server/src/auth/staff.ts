@@ -149,7 +149,7 @@ export function createStaffAuth({ config, pool, authPool, sealer, log, backgroun
       ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },
       backgroundTasks: { handler: background },
     },
-    plugins: [twoFactor({ issuer: 'ThreadBuz' })],
+    plugins: [twoFactor({ issuer: 'ThreadBuz', allowPasswordless: true })],
   });
 }
 

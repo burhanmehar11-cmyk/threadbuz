@@ -65,6 +65,12 @@ A setting can't publish something unfinished. Drafts, templates and claims about
 says that they are done (`apps/web/src/marketing/content/released.ts`, and `state` in each article). The build
 prints how many public pages it made and which mode it used.
 
+## The operator's page
+
+Sign in with the address in `OWNER_EMAIL` and open `/operator`, or choose Server in the workspace menu. It asks once to connect an authenticator app, then for a code.
+It shows how the server is doing and what each workspace uses, and there you set plans, close a workspace for a while or open it again. It can't show messages, files or
+clients' addresses. A trial ends after 14 days and the workspace becomes read-only until you set a plan. Your own workspaces are exempt.
+
 ## Email
 
 ThreadBuz sends through [Resend](https://resend.com). It needs two settings, and if one is missing email stays off and the build says so.

@@ -20,8 +20,10 @@ import { createLimiter } from './lib/limits.ts';
 import { createGateway } from './realtime/gateway.ts';
 import { accountRoutes } from './routes/accounts.ts';
 import { activityRoutes } from './routes/activity.ts';
+import { billingRoutes } from './billing/webhook.ts';
 import { dataRoutes } from './routes/data.ts';
 import { fileListRoutes, fileRoutes } from './routes/files.ts';
+import { operatorRoutes } from './routes/operator.ts';
 import { portalRoutes } from './routes/portal.ts';
 import { reviewRoutes } from './routes/reviews.ts';
 import { roomRoutes } from './routes/rooms.ts';
@@ -131,7 +133,11 @@ export async function buildApp({ config, pool, logTo, suspends }: AppDeps): Prom
   await securityHeaders(app, config);
   healthRoutes(app, pool);
   const confirm = createConfirmation(auth, authPool, pool);
-  accountRoutes(app, route, { config, pool, bridge: createBridge(auth, config, authPool), confirm, sessions });
+  const bridge = createBridge(auth, config, authPool);
+  accountRoutes(app, route, { config, pool, bridge, confirm, sessions });
+  const opsPool = createPool(config.OPS_DATABASE_URL, { max: 2, dates: true, ...(suspends ? { idleMs: suspends.idleMs } : {}), applicationName: 'threadbuz-operator' });
+  operatorRoutes(route, { config, pool, opsPool, bridge });
+  await billingRoutes(app, { config, pool: opsPool });
   dataRoutes(route, { config, confirm, files });
   workspaceRoutes(route, { config, pool, sealer, limiter });
   roomRoutes(route, { config, limiter });
@@ -150,7 +156,7 @@ export async function buildApp({ config, pool, logTo, suspends }: AppDeps): Prom
   app.addHook('preClose', () => gateway.close());
   app.addHook('onClose', async () => {
     await Promise.allSettled(running);
-    await Promise.all([authPool.end(), reviewPool.end()]);
+    await Promise.all([authPool.end(), reviewPool.end(), opsPool.end()]);
   });
 
   const page = await site(app, config);

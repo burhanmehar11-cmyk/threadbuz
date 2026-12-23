@@ -3,7 +3,6 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { apiAs, messageOf } from '../../data/api.ts';
 import { refreshMe } from '../../data/session.ts';
-import { fileSize } from '../../lib/files.ts';
 import { useForm } from '../../lib/form.ts';
 import { fullDate, shortDate, when } from '../../lib/time.ts';
 import { useWorkspaceView } from '../../lib/view.ts';
@@ -12,9 +11,9 @@ import { Dialog } from '../../ui/Dialog.tsx';
 import { Field, FormError, PasswordField } from '../../ui/Field.tsx';
 import { useToast } from '../../ui/Toast.tsx';
 import { useShell } from './context.ts';
+import { PlanSettings, ReviewMeasures } from './Plan.tsx';
+import { amount, TIER } from '../../lib/plan.ts';
 
-const TIER = { trial: 'Trial', studio: 'Studio', agency: 'Agency' } as const;
-const amount = (bytes: number) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1).replace('.0', '')} GB` : fileSize(bytes));
 
 function Meter({ label, used, limit, show = String, full }: { label: string; used: number; limit: number; show?: (n: number) => string; full: string }) {
   const share = limit ? used / limit : 1;
@@ -41,7 +40,7 @@ function Used() {
           <Meter label="Active clients" {...now.projects} full="Archive a client before you add another. Nothing is lost." />
           <Meter label="Client reviews this month" {...now.reviews} full="No further version can be sent before the next month." />
           <Meter label="Pictures" {...now.storage} show={amount} full="No further picture can be added. Messages still work, and everything stays where it is." />
-          <p className="sub">{now.messages === 1 ? '1 message' : `${now.messages.toLocaleString()} messages`}. ThreadBuz keeps every one, on every plan.{now.tier === 'trial' && now.periodEnd ? ` The trial runs until ${shortDate(now.periodEnd)}.` : ''}</p>
+          <p className="sub">{now.messages === 1 ? '1 message' : `${now.messages.toLocaleString()} messages`}. ThreadBuz keeps every one, on every plan.</p>
         </>
       ) : null}
     </section>
@@ -51,12 +50,14 @@ function Used() {
 const ACTION: Record<string, string> = {
   'workspace.updated': 'changed the workspace’s settings', 'workspace.exported': 'exported their conversations', 'workspace.kept': 'brought the workspace back', 'workspace.deletion_requested': 'deleted the workspace',
   'member.joined': 'joined', 'member.left': 'left', 'member.changed': 'changed what somebody may do', 'member.removed': 'removed somebody',
+  'plan.requested': 'asked for another plan', 'plan.grant': 'set the plan', 'plan.active': 'renewed the plan', 'plan.past_due': 'didn’t receive a payment', 'plan.ending': 'canceled the plan', 'plan.canceled': 'ended the plan', 'plan.ended': 'ended the plan',
+  'workspace.suspend': 'closed the workspace for now', 'workspace.reopen': 'opened the workspace again', 'workspace.close': 'closed the workspace',
   'invite.created': 'invited somebody', 'invite.revoked': 'took back an invitation',
   'room.updated': 'changed a channel', 'room.archived': 'archived a channel', 'room.restored': 'brought back a channel',
   'project.renamed': 'renamed a client', 'project.archived': 'archived a client', 'project.restored': 'brought back a client',
-  'review.sent': 'sent work to a client', 'review.resent': 'sent a client’s link again', 'review.withdrawn': 'withdrew work from a client', 'review.code': 'asked for a code', 'review.decided': 'answered', 'review.expired': 'ended after its time ran out', 'review.closed': 'closed a review',
+  'review.sent': 'sent work to a client', 'review.resent': 'sent a client’s link again', 'review.withdrawn': 'withdrew work from a client', 'review.code': 'asked for a code', 'review.decided': 'answered', 'review.expired': 'closed a review after its time ran out', 'review.closed': 'closed a review',
 };
-const WHO = { reviewer: 'A client', operator: 'ThreadBuz’s operator', system: 'A review' } as const;
+const WHO = { reviewer: 'A client', operator: 'ThreadBuz’s operator', system: 'ThreadBuz' } as const;
 
 function History() {
   const { store } = useShell();
@@ -159,5 +160,5 @@ function Remove() {
 
 export function DataSettings() {
   const { me } = useWorkspaceView();
-  return <><Used /><Export /><History />{me.role === 'owner' ? <Remove /> : null}</>;
+  return <><PlanSettings /><Used /><ReviewMeasures /><Export /><History />{me.role === 'owner' ? <Remove /> : null}</>;
 }

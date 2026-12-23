@@ -9,7 +9,7 @@ import { z } from 'zod';
 const EXAMPLE_VALUES = new Set(['generate_locally', 'generate_separately', 'generate_third_value', 'dev_only', 'changeme', 'secret']);
 /** The sender in .env.example. No provider sends for it. */
 const LOCAL_SENDER = /[@.]localhost>?$/i;
-const REPO_ROOT = fileURLToPath(new URL('../../..', import.meta.url));
+export const REPO_ROOT = fileURLToPath(new URL('../../..', import.meta.url));
 
 const flag = z.enum(['true', 'false']).transform((value) => value === 'true');
 const secret = z.string().min(32, 'must be at least 32 characters. Run pnpm setup:local').refine((value) => !EXAMPLE_VALUES.has(value), 'is an example value');

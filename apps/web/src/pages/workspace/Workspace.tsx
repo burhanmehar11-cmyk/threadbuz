@@ -22,7 +22,7 @@ import { TopBar } from '../../shell/TopBar.tsx';
 import { Button } from '../../ui/Button.tsx';
 import { Dialog } from '../../ui/Dialog.tsx';
 import { Empty } from '../../ui/Empty.tsx';
-import { CircleHelp, ClipboardCheck, Hash, LogOut, MessageSquare, Plus, Settings2, Smile, SquarePen, UserPlus, UserRound, Users } from '../../ui/Icon.tsx';
+import { CircleHelp, ClipboardCheck, Hash, LogOut, MessageSquare, Plus, Settings2, Shield, Smile, SquarePen, UserPlus, UserRound, Users } from '../../ui/Icon.tsx';
 import { Menu, type Anchor, type MenuItem } from '../../ui/Menu.tsx';
 import { Frame, Problem, Splash } from '../account/Frame.tsx';
 import { isManager, parsePlace, ShellContext, type DialogState, type Place, type ShellTools } from './context.ts';
@@ -39,6 +39,7 @@ import { Threads } from './lists/Threads.tsx';
 import { RequestReview } from './reviews/RequestReview.tsx';
 import { ReviewDetail } from './reviews/ReviewDetail.tsx';
 import { OneReview, Reviews } from './reviews/Reviews.tsx';
+import { PlanBanner } from './Plan.tsx';
 import { RoomMenu } from './RoomMenu.tsx';
 import { Settings } from './Settings.tsx';
 
@@ -215,6 +216,7 @@ function Inside({ me, store, state, boot }: { me: Me; store: WorkspaceStore; sta
         ...(me.workspaces.length > 1 ? me.workspaces.map((item) => ({ label: item.name, checked: item.id === workspace.id, onSelect: () => void navigate(`/w/${item.id}`) })) : []),
         ...(me.canCreateWorkspace ? [{ label: 'Create a workspace', icon: Plus, onSelect: () => void navigate('/start') }] : []),
         'separator',
+        ...(me.operator ? [{ label: 'Server', icon: Shield, onSelect: () => void navigate('/operator') }] : []),
         { label: 'Sign out', icon: LogOut, onSelect: () => setDialog({ kind: 'sign-out' }) },
       ],
     });
@@ -330,6 +332,7 @@ function Inside({ me, store, state, boot }: { me: Me; store: WorkspaceStore; sta
           }
           thread={place.kind === 'room' && place.rootId && room ? <Thread key={place.rootId} room={room} rootId={place.rootId} target={target?.id === place.rootId ? null : target} /> : undefined}
         >
+          <PlanBanner />
           {main}
         </Shell>
         {menu ? <Menu anchor={menu.anchor} label={menu.label} items={menu.items} onClose={() => setMenu(null)} /> : null}

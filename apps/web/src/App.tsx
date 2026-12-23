@@ -14,6 +14,7 @@ import { Start } from './pages/account/Start.tsx';
 import { Crash } from './ui/Crash.tsx';
 import { ToastProvider } from './ui/Toast.tsx';
 
+const Operator = lazy(() => import('./pages/operator/Operator.tsx'));
 const Workspace = lazy(() => import('./pages/workspace/Workspace.tsx'));
 
 export function App() {
@@ -32,6 +33,7 @@ export function App() {
                 <Route path="/verify" element={<Verify />} />
                 <Route path="/join" element={<Join />} />
                 <Route path="/start" element={<SignedIn otherwise={<NewHere />}>{(me) => <Start me={me} />}</SignedIn>} />
+                <Route path="/operator" element={<SignedIn>{(me) => (me.operator ? <Operator me={me} /> : <Missing />)}</SignedIn>} />
                 <Route path="/w/:workspaceId/*" element={<SignedIn>{(me) => <Workspace me={me} />}</SignedIn>} />
                 <Route path="*" element={<Missing />} />
               </Routes>

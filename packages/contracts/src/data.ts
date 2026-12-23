@@ -35,3 +35,33 @@ export type ExportResult = z.infer<typeof ExportResult>;
 export const DeleteWorkspaceInput = z.object({ name: z.string(), ...proof });
 export const DeleteWorkspaceResult = z.object({ purgeAfter: Timestamp });
 export type DeleteWorkspaceResult = z.infer<typeof DeleteWorkspaceResult>;
+
+/** Where a workspace stands with its plan, for everyone who works in it. */
+export const PlanState = z.object({
+  tier: z.enum(['trial', 'studio', 'agency']),
+  state: z.enum(['trialing', 'active', 'past_due', 'read_only', 'canceled']),
+  until: Timestamp.nullable(),
+  graceUntil: Timestamp.nullable(),
+  ending: z.boolean(),
+});
+export type PlanState = z.infer<typeof PlanState>;
+export const PlanPage = z.object({ wanted: z.enum(['studio', 'agency']).nullable(), exportUntil: Timestamp.nullable() });
+export type PlanPage = z.infer<typeof PlanPage>;
+export const PlanRequestInput = z.object({ tier: z.enum(['studio', 'agency']) });
+
+/** How client reviews go. Numbers only, so they can be shared without giving anything away. */
+export const Measures = z.object({
+  shared: z.boolean(),
+  sent: z.number().int(),
+  decided: z.number().int(),
+  approved: z.number().int(),
+  unanswered: z.number().int(),
+  firstDecisionHours: z.number().nullable(),
+  medianHours: z.number().nullable(),
+  activeWeeks: z.number().int(),
+  reviewWeeks: z.number().int(),
+});
+export type Measures = z.infer<typeof Measures>;
+/** What a new workspace has done so far, for the list of first steps. */
+export const FirstSteps = z.object({ people: z.boolean(), message: z.boolean(), client: z.boolean(), review: z.boolean() });
+export type FirstSteps = z.infer<typeof FirstSteps>;

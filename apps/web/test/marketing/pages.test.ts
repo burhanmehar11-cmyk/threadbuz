@@ -67,8 +67,8 @@ describe('prices', () => {
   it('appear once confirmed, with rules that wait for their own tests', () => {
     const rules = 'Archiving a project frees the active slot.';
     expect(content(page('pricing', settingsOf(LAUNCH)))).toContain('$11 per month');
-    expect(content(page('pricing', settingsOf(LAUNCH)))).not.toContain(rules);
-    expect(content(page('pricing', settingsOf(LAUNCH, { released: { ...RELEASED, entitlements: true } })))).toContain(rules);
+    expect(content(page('pricing', settingsOf(LAUNCH, { released: { ...RELEASED, entitlements: false } })))).not.toContain(rules);
+    expect(content(page('pricing', settingsOf(LAUNCH)))).toContain(rules);
   });
 });
 

@@ -128,7 +128,7 @@ export const HANDLERS: Record<string, Handler> = {
 
   'maintenance.hourly': async (_job, { pool, config, files }) => {
     await withoutTenant(pool, async (db) => {
-      await db.exec(sql`SELECT authz.expire_counters(), authz.expire_auth(), authz.expire_events(${config.EVENT_RETENTION_DAYS}), authz.expire_files(), authz.expire_inbox(${INBOX_DAYS}), authz.expire_records(${config.AUDIT_RETENTION_DAYS})`);
+      await db.exec(sql`SELECT authz.expire_counters(), authz.expire_auth(), authz.expire_events(${config.EVENT_RETENTION_DAYS}), authz.expire_files(), authz.expire_inbox(${INBOX_DAYS}), authz.expire_records(${config.AUDIT_RETENTION_DAYS}), authz.advance_plans(${config.OWNER_EMAIL ?? ''})`);
       // Finished work is kept for a week for support questions. It holds no links.
       await db.exec(sql`DELETE FROM outbox_jobs WHERE state IN ('done', 'cancelled') AND finished_at < now() - interval '7 days'`);
       await db.exec(sql`DELETE FROM outbox_jobs WHERE state = 'failed' AND finished_at < now() - interval '30 days'`);

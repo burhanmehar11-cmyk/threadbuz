@@ -13,7 +13,7 @@ payments, mail to real people, domains or legal details.
 **Waiting for the owner.** The live site has no mail service, so the app there says that client reviews need one. [Hosting](hosting.md#email) describes
 the two settings. It has no nightly backup either: a computer has to run `pnpm backup`, see [recovery](recovery.md). Both come before real clients. No pilot team was contacted.
 
-**Next task** — M6: usage and feedback. Start at the first open box of [M6](milestones/M6.md).
+**Next task** — M8: web launch. Start at the first open box of [M8](milestones/M8.md). M6 stays open for evidence that only real teams can give, see [pilot](pilot.md).
 
 | Stage | State | Evidence required |
 |---|---|---|
@@ -23,14 +23,37 @@ the two settings. It has no nightly backup either: a computer has to run `pnpm b
 | M3 | Verified locally and in CI, live | See below |
 | M4 | Verified locally and in CI, live | See below |
 | M5 | Verified locally. Live needs mail and a nightly backup before real clients | See below |
-| M6 | Requires evidence | Agency interviews and live pilot outcomes |
-| M7–M8 | Planned | Billing fixtures, operations and release QA |
+| M6 | Product side verified locally. Open: interviews, a pilot, buying evidence | [Pilot](pilot.md) |
+| M7 | Verified locally with a stand-in provider. No payment is possible | See below |
+| M8 | Planned | Release QA |
 | M9–M15 | Roadmap | Prioritize based on use and costs after M8 |
 
 ## Update after every change
 
 Record date, stage, files changed, commands run, observed outcomes, failing tests, decisions and the exact next task. Never
 replace unresolved problems with an assumed pass.
+
+## 23 December 2026 · M6 and M7 · Numbers, plans and the operator's page
+
+**Built.** `0010_plans_and_measures.sql`: measures of reviews with a switch to share them, states and changes of plans, a journal of payment messages, and the operator's functions.
+Server: `billing/provider.ts`, `billing/webhook.ts`, `routes/operator.ts`, `routes/data.ts`. App: `Plan.tsx`, `lib/plan.ts`, `pages/operator/Operator.tsx`, first steps for new owners.
+
+| Check | Command | Result |
+|---|---|---|
+| Lint, types, unit tests | `pnpm check` | Pass, 482 unit tests |
+| Integration | `pnpm test:integration` | 356 passed |
+| Browser, with wide letters | `pnpm test:e2e` | 98 passed |
+| Website in Chromium | `pnpm test:e2e:marketing` | 99 passed |
+| The previous version on the new schema | its own integration suite | 347 passed, 1 skipped |
+
+| Required evidence | Test |
+|---|---|
+| Duplicate, forged, changed, old and reordered payment messages change nothing they shouldn't | `plans.test.ts`, "payments" |
+| Failed renewal, grace, read-only, late payment, cancellation, a renewal nobody reported, a smaller plan | `plans.test.ts`, "payments" |
+| The operator needs the second step and a reason, and sees no words or addresses | `plans.test.ts`, "the operator’s page" |
+| Trial, request, grant, the approval flow by keyboard and on a small phone | `plans.spec.ts` |
+
+**Not checked.** A real payment provider. Interviews, a pilot and buying evidence are missing, so M6 stays open.
 
 ## 23 December 2026 · M5 closed · Safety for real clients
 

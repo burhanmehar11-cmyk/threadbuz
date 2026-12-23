@@ -225,6 +225,18 @@ offering a request that can't arrive. Mail counts as set up only with a key and 
 - **Backups use standard tools.** `pg_dump`, ZIP and GnuPG can be opened without ThreadBuz.
 - **An address gets 3,000 requests a minute.** An office behind one address stays far below it. Expensive actions have their own, lower limits.
 
+## Usage and plans (M6, M7)
+
+- **Numbers come from what is there anyway.** Nobody is watched. A team sees its own, and the operator only gets the sum of the workspaces whose owners turned sharing on.
+- **A plan changes in one place**, `authz.set_plan`. Limits, state and what the workspace may still do change together. The chat's own database login can't call it.
+- **The provider's signed message counts, nothing else.** Not a return from a payment page, and not what a message calls the plan: only a known price does. Each message counts once, and an older one that arrives late changes nothing.
+- **Seven days after a failed payment, then read-only.** Reading, clients' answers and downloads go on. When a renewal date passes without any message, the seven days begin three days later.
+- **Nothing is deleted by itself when a plan ends.** After 30 days the operator can delete the workspace, with a reason and another week to undo it.
+- **A smaller plan removes nobody.** New people, clients and pictures wait until there is room.
+- **Workspaces of `OWNER_EMAIL` never run out.**
+- **The operator's page has a login that reads no table.** It needs a code from an authenticator app every half hour, also for accounts that sign in with Google, and a reason for every action. For everyone else it doesn't exist.
+- **Trials that were already running got 60 days**, because nobody had been told when they would end.
+
 ## Hosting
 
 **Being ready has reasons.** The database can be away, refuse the login, be older than the code, or give the app too many rights. Only the first

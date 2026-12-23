@@ -17,7 +17,7 @@ import {
   SiteSession,
   VerifyEmailInput,
 } from '@threadbuz/contracts';
-import { PasswordInput, TwoStepCodes, TwoStepInput, TwoStepSetup } from '@threadbuz/contracts';
+import { PasswordInput, TwoStepCodes, TwoStepInput, TwoStepSetup, TwoStepStartInput } from '@threadbuz/contracts';
 import { withUser } from '@threadbuz/db';
 import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
@@ -60,6 +60,8 @@ export function accountRoutes(app: FastifyInstance, route: Router, { config, poo
     user: { id: me.userId, email: me.email, name: me.name, emailVerified: me.emailVerified, mfaEnabled: me.mfaEnabled },
     workspaces: await withUser(pool, me.userId, (db) => listWorkspaces(db, me.userId), { readOnly: true }),
     canCreateWorkspace: config.mayCreateWorkspace(me.email),
+    ...(config.OWNER_EMAIL !== undefined && me.email.toLowerCase() === config.OWNER_EMAIL ? { operator: true } : {}),
+    ...(config.OWNER_EMAIL !== undefined && me.email.toLowerCase() === config.OWNER_EMAIL ? { operator: true } : {}),
   }));
 
   route.open('POST', '/api/v1/auth/sign-in', { body: SignInInput, response: SignInResult }, async ({ request, reply, body }) => {
@@ -79,9 +81,9 @@ export function accountRoutes(app: FastifyInstance, route: Router, { config, poo
     else await bridge.call(request, reply, 'POST', '/two-factor/verify-totp', { body: { code: code(body) } });
     return OK;
   });
-  route.user('POST', '/api/v1/auth/two-step/start', { body: PasswordInput, response: TwoStepSetup }, async ({ request, reply, body, me }) => {
+  route.user('POST', '/api/v1/auth/two-step/start', { body: TwoStepStartInput, response: TwoStepSetup }, async ({ request, reply, body, me }) => {
     await confirm(me, body.password);
-    const { totpURI, backupCodes } = await bridge.call<{ totpURI: string; backupCodes: string[] }>(request, reply, 'POST', '/two-factor/enable', { body: { password: body.password } });
+    const { totpURI, backupCodes } = await bridge.call<{ totpURI: string; backupCodes: string[] }>(request, reply, 'POST', '/two-factor/enable', { body: body.password ? { password: body.password } : {} });
     return { uri: totpURI, secret: new URL(totpURI).searchParams.get('secret') ?? '', codes: backupCodes };
   });
   route.user('POST', '/api/v1/auth/two-step/confirm', { body: TwoStepInput, response: Ok }, async ({ request, reply, body, me }) => {

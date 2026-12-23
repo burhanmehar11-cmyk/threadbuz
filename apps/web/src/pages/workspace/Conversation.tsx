@@ -26,6 +26,7 @@ import { useToast } from '../../ui/Toast.tsx';
 import { useShell } from './context.ts';
 import { Files } from './Files.tsx';
 import { Pins } from './lists/Pins.tsx';
+import { Steps } from './Plan.tsx';
 import { ReviewList } from './reviews/Reviews.tsx';
 import { RoomMenu } from './RoomMenu.tsx';
 
@@ -357,6 +358,7 @@ function Intro({ room, label, empty }: { room: Room; label: string; empty: boole
           {room.topic ? null : <Button onClick={() => open({ kind: 'details', roomId: room.id, tab: 'about' })}>Set a topic</Button>}
         </div>
       ) : null}
+      {room.isDefault ? <Steps begun={!empty} /> : null}
     </div>
   );
 }

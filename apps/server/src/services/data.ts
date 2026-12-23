@@ -1,4 +1,4 @@
-import type { AuditPage, Usage } from '@threadbuz/contracts';
+import type { AuditPage, FirstSteps, Measures, PlanPage, Usage } from '@threadbuz/contracts';
 import { sql, uuidv7, type Db } from '@threadbuz/db';
 import type { FileStore } from '../files/store.ts';
 import { EXTENSION, type PictureMime } from '../files/pictures.ts';
@@ -19,6 +19,38 @@ export async function readUsage(db: Db, actor: Actor): Promise<Usage> {
       json_build_object('used', u.storage_bytes + u.reserved_bytes, 'limit', e.storage_limit) AS storage,
       authz.count_messages()::int AS messages
     FROM entitlements e JOIN usage u USING (workspace_id) WHERE e.workspace_id = ${actor.workspaceId}`);
+}
+
+export async function readPlan(db: Db, actor: Actor): Promise<PlanPage> {
+  requireManager(actor);
+  return db.one(sql`
+    SELECT (SELECT r.tier FROM plan_requests r WHERE r.workspace_id = e.workspace_id AND r.handled_at IS NULL ORDER BY r.created_at DESC LIMIT 1) AS wanted,
+      e.ended_at + interval '30 days' AS "exportUntil" FROM entitlements e WHERE e.workspace_id = ${actor.workspaceId}`);
+}
+export async function requestPlan(db: Db, actor: Actor, tier: 'studio' | 'agency'): Promise<void> {
+  requireManager(actor);
+  if (actor.role !== 'owner') throw new AppError('forbidden');
+  await takeWithin(db, `plan:${actor.workspaceId}`, 10, 86_400);
+  const id = uuidv7();
+  await db.exec(sql`INSERT INTO plan_requests (id, workspace_id, requested_by, tier) VALUES (${id}, ${actor.workspaceId}, ${actor.userId}, ${tier})`);
+  await audit(db, actor, 'plan.requested', 'plan', id, { tier });
+}
+
+/** How reviews go, read from what is there anyway. Nobody is watched for it. */
+export async function readMeasures(db: Db, actor: Actor): Promise<Measures> {
+  requireManager(actor);
+  return db.one(sql`
+    SELECT w.measures_shared AS shared, m.sent::int, m.decided::int, m.approved::int, m.unanswered::int, m.first_decision_hours AS "firstDecisionHours",
+      m.median_hours AS "medianHours", m.active_weeks::int AS "activeWeeks", m.review_weeks::int AS "reviewWeeks"
+    FROM workspaces w, authz.my_measure() m WHERE w.id = ${actor.workspaceId}`);
+}
+export async function readFirstSteps(db: Db, actor: Actor): Promise<FirstSteps> {
+  requireManager(actor);
+  return db.one(sql`
+    SELECT (SELECT count(*) > 1 FROM memberships WHERE workspace_id = ${actor.workspaceId} AND status = 'active')
+        OR EXISTS (SELECT 1 FROM invites WHERE workspace_id = ${actor.workspaceId} AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at > now()) AS people,
+      authz.count_messages() > 0 AS message, EXISTS (SELECT 1 FROM projects WHERE workspace_id = ${actor.workspaceId}) AS client,
+      (SELECT sent > 0 FROM authz.my_measure()) AS review`);
 }
 
 const AUDIT_PAGE = 50;

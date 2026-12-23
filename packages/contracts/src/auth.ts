@@ -54,6 +54,8 @@ export type SessionList = z.infer<typeof SessionList>;
 
 /* Two-step sign-in with an authenticator app. */
 export const PasswordInput = z.object({ password: CurrentPassword });
+/** Accounts that only use Google have no password. A recent sign-in stands in for it. */
+export const TwoStepStartInput = z.object({ password: z.string().max(128).optional() });
 export const TwoStepInput = z.object({ code: z.string().trim().min(6, 'Enter the code.').max(20), recovery: z.boolean().default(false) });
 export const TwoStepCodes = z.object({ codes: z.array(z.string()) });
 export type TwoStepCodes = z.infer<typeof TwoStepCodes>;

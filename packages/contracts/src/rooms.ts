@@ -1,8 +1,9 @@
-import { z } from './zod.ts';
 import { ActivityCount } from './activity.ts';
 import { Id, LIMITS, Seq, Timestamp } from './common.ts';
+import { PlanState } from './data.ts';
 import { ReviewStatus } from './reviews.ts';
 import { Member, WorkspaceSummary } from './workspaces.ts';
+import { z } from './zod.ts';
 
 export const RoomKind = z.enum(['public', 'private', 'dm']);
 export type RoomKind = z.infer<typeof RoomKind>;
@@ -99,5 +100,6 @@ export const Bootstrap = z.object({
   limits: z.object({ uploadBytes: z.number().int().positive() }),
   reviews: ReviewStatus,
   activity: ActivityCount,
+  plan: PlanState,
 });
 export type Bootstrap = z.infer<typeof Bootstrap>;
