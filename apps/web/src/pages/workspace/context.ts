@@ -15,6 +15,7 @@ export type DialogState =
   | { kind: 'review'; id: string }
   | { kind: 'invite' }
   | { kind: 'preferences' }
+  | { kind: 'status' }
   | { kind: 'switcher' }
   | { kind: 'sign-out' }
   | { kind: 'help' };
@@ -45,7 +46,7 @@ export type Place =
   | { kind: 'review'; id: string }
   | { kind: 'settings'; tab: string }
   | { kind: 'missing' };
-const SECTIONS = ['dms', 'activity', 'files', 'later', 'threads', 'drafts'] as const;
+const SECTIONS = ['search', 'dms', 'activity', 'files', 'later', 'threads', 'drafts'] as const;
 
 export function parsePlace(pathname: string, workspaceId: string): Place {
   const [first, second, third, fourth, ...rest] = pathname.slice(`/w/${workspaceId}`.length).split('/').filter(Boolean);

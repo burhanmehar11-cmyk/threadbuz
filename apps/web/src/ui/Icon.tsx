@@ -5,7 +5,7 @@ export {
   ChevronRight, CircleAlert, CircleHelp, Clock, ClipboardCheck, CodeXml, Copy, CreditCard, Download, Ellipsis, Eye, EyeOff, File,
   FileImage, FileText, Hash, History, House, Images, Italic, KeyRound, Laptop, Link2, List, ListFilter, LockKeyhole, LogOut, Mail, MailOpen, Menu,
   MessageCircle, MessageSquare, MessageSquareText, MessagesSquare, Moon, PanelLeft, PenLine, Pin, PinOff, Plus, Printer, RefreshCw,
-  Search, SendHorizontal, Settings2, Shield, Smile, SquarePen, Star, Strikethrough, Sun, Trash2, Type, Undo2, UserPlus, UserRound,
+  Search, SendHorizontal, Settings2, Shield, Smile, SquarePen, Star, Strikethrough, Sun, Trash2, Type, Undo2, UserPlus, UserRound, Zap,
   Users, WifiOff, X, ZoomIn, ZoomOut,
 } from 'lucide-react';
 

@@ -1,7 +1,10 @@
 import { compareSeq, maxSeq, type Bootstrap, type EventPage, type Message, type Room, type RoomHint, type RoomList, type RoomPreferencesInput, type TypingHint } from '@threadbuz/contracts';
 import { activityOf } from '../lib/activity.ts';
+import { permission } from '../lib/alerts.ts';
+import { getPrefs } from '../lib/prefs.ts';
 import { Rest } from '../lib/rest.ts';
 import { Store } from '../lib/store.ts';
+import { Alerts } from './alerts.ts';
 import { apiAs, isCode, type Api, type FailureCode } from './api.ts';
 import { Attachments, forgetPictures } from './attachments.ts';
 import { Feed } from './feed.ts';
@@ -28,6 +31,8 @@ export interface WorkspaceState {
   reviewsAt: number;
   /** The same for a person's own lists: activity, saved messages, threads. */
   listsAt: number;
+  /** Conversations somebody marked unread here: the position after which they want to read again. Known to this browser alone. */
+  aside: Readonly<Record<string, string>>;
 }
 
 const NOBODY: ReadonlySet<string> = new Set();
@@ -46,6 +51,14 @@ const COUNT_DELAY_MS = 1500;
 const roomRead = (roomId: string) => `/rooms/${roomId}/read`;
 const threadRead = (rootId: string) => `/messages/${rootId}/thread/read`;
 
+function readAside(key: string): Record<string, string> {
+  try {
+    const found = Object.entries(JSON.parse(localStorage.getItem(key) ?? '{}') as Record<string, unknown>);
+    return Object.fromEntries(found.filter((entry): entry is [string, string] => typeof entry[1] === 'string' && /^\d{1,19}$/.test(entry[1])));
+  } catch {
+    return {};
+  }
+}
 /** True while someone is actually looking at this page. */
 export const attentive = () => document.visibilityState === 'visible' && document.hasFocus();
 
@@ -59,6 +72,9 @@ export class WorkspaceStore extends Store<WorkspaceState> {
   readonly api: Api;
   readonly outbox: Outbox;
   readonly marks: Marks;
+  #onAlerts: ((messages: Message[]) => void) | null = null;
+  readonly #alerts: Alerts;
+  readonly #asideKey: string;
   readonly #live: Live;
   readonly #feeds = new Map<string, Feed>();
   readonly #attachments = new Map<string, Attachments>();
@@ -87,9 +103,11 @@ export class WorkspaceStore extends Store<WorkspaceState> {
   readonly refreshRooms = fresh(() => this.#rooms().catch(() => undefined));
 
   constructor(userId: string, id: string) {
-    super({ status: 'loading', error: null, boot: null, connection: 'online', online: NOBODY, away: NOBODY, typing: [], reviewsAt: 0, listsAt: 0 });
+    super({ status: 'loading', error: null, boot: null, connection: 'online', online: NOBODY, away: NOBODY, typing: [], reviewsAt: 0, listsAt: 0, aside: {} });
     this.userId = userId;
     this.id = id;
+    this.#asideKey = `threadbuz.unread.v1:${userId}:${id}`;
+    this.set({ aside: readAside(this.#asideKey) });
     this.api = apiAs(userId, `/workspaces/${id}`, (failure) => this.#answered(failure));
     this.outbox = new Outbox(this.api, { userId, workspaceId: id }, (message) => {
       const feed = this.feed(message.roomId);
@@ -98,6 +116,7 @@ export class WorkspaceStore extends Store<WorkspaceState> {
       if (message.rootId) feed.setThread(message.rootId, { following: true, lastReadSeq: message.seq });
       void feed.hint(message.seq, message.roomId === this.#activeRoom);
     });
+    this.#alerts = new Alerts(this.api, userId, id, (messages) => this.#onAlerts?.(messages));
     this.marks = new Marks(
       this.api,
       userId,
@@ -127,8 +146,12 @@ export class WorkspaceStore extends Store<WorkspaceState> {
           void this.refresh();
         } else if (this.state.boot && rooms.some((room) => known.get(room.roomId) !== room.headSeq)) this.#roomsSoon();
         this.outbox.resume();
+        this.#alertsSoon();
       },
-      room: (hint) => this.#onRoom(hint),
+      room: (hint) => {
+        this.#onRoom(hint);
+        this.#alertsSoon();
+      },
       workspace: ({ what }) => {
         if (what === 'read' && Date.now() - this.#ownReadAt < 2000) return;
         const [word, id = ''] = what.split(':');
@@ -163,6 +186,7 @@ export class WorkspaceStore extends Store<WorkspaceState> {
     window.addEventListener('pagehide', this.#onLeave);
   }
   stop(): void {
+    this.#alerts.stop();
     this.#flushReads(true);
     this.#live.stop();
     this.outbox.stop();
@@ -221,8 +245,38 @@ export class WorkspaceStore extends Store<WorkspaceState> {
     this.#unfollow();
     this.#activeRoom = roomId;
     this.#live.view(roomId);
+    if (roomId) this.#setAside(roomId, null);
     if (roomId) this.#unfollow = this.feed(roomId).subscribe(() => this.#fromFeed(roomId));
     else this.#unfollow = () => undefined;
+  }
+  /** What to do with messages that deserve a notification. */
+  showAlerts(show: (messages: Message[]) => void): () => void {
+    this.#onAlerts = show;
+    return () => {
+      this.#onAlerts = null;
+    };
+  }
+  /** Puts a conversation aside from this message on. What the server knows as read stays read, on every other device too. */
+  markUnread(roomId: string, seq: string): void {
+    this.#setAside(roomId, (BigInt(seq) - 1n).toString());
+  }
+  clearUnread(roomId: string): void {
+    this.#setAside(roomId, null);
+  }
+  #setAside(roomId: string, seq: string | null): void {
+    const { [roomId]: old, ...others } = this.state.aside;
+    if ((old ?? null) === seq) return;
+    const aside = seq === null ? others : { ...others, [roomId]: seq };
+    this.set({ aside });
+    try {
+      localStorage.setItem(this.#asideKey, JSON.stringify(aside));
+    } catch {
+      // It still counts until the page is closed.
+    }
+  }
+  /** Only for somebody who looks elsewhere, and only if this browser may show notifications at all. */
+  #alertsSoon(): void {
+    if (getPrefs().alerts && permission() === 'granted' && !attentive()) this.#alerts.soon();
   }
   markRead(roomId: string, seq: string): void {
     const room = this.room(roomId);
@@ -280,6 +334,7 @@ export class WorkspaceStore extends Store<WorkspaceState> {
   async reconcile(): Promise<void> {
     this.#checkedAt = Date.now();
     this.set({ reviewsAt: this.state.reviewsAt + 1, listsAt: this.state.listsAt + 1 });
+    this.#alertsSoon();
     await (this.state.boot ? this.refreshRooms() : this.refresh());
     if (this.#activeRoom) await this.feed(this.#activeRoom).check();
   }

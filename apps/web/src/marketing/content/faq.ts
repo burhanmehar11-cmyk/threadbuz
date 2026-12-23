@@ -5,7 +5,7 @@ export const faq = ({ released, pricing, signin, signup }: SiteSettings): [quest
   ['Can I try ThreadBuz without an account?', 'Yes. The interactive example uses a fictional campaign. It sends no emails and resets when you start over.'],
   ['What is ThreadBuz?', 'ThreadBuz is team chat for agencies, studios and everyone who works for clients. It has channels, threads and direct messages, and it runs in the browser. Its aim is to keep a client’s decision next to the conversation that led to it.'],
   ['Can I use it just for team chat?', 'Yes. In the example, channels and threads work independently of the review. You decide which drafts need feedback.'],
-  ['What works today, and what comes next?', `Channels, threads, direct messages, pictures, mentions, unread markers across devices, roles and invitations work today. ${released.reviews ? 'So do client reviews.' : 'Reviews with real clients and search come next. You can already try both with sample data.'}`],
+  ['What works today, and what comes next?', `Channels, threads, direct messages, search, reactions, pictures, mentions, desktop notifications, roles and invitations work today. ${released.reviews ? 'So do client reviews.' : 'Reviews with real clients come next. You can already try one with sample data.'}`],
   ['Which files can we share?', 'Pictures in the formats PNG, JPEG and WebP. Attach them, drop them on the conversation or paste them. Details such as the place where a photo was taken are removed. Documents and videos can’t be uploaded, so share a link to those.'],
   ['What does the client see?', released.reviews
     ? 'After verifying their email, the reviewer sees the selected version and can approve it or request changes. They do not join your workspace.'

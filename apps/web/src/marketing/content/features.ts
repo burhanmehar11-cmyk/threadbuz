@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import {
-  AtSign, BellOff, Building2, FileImage, Hash, Images, KeyRound, Laptop, LogOut, MailOpen, MessageSquareText, MessagesSquare, Moon, PenLine, Search,
-  Settings2, Shield, Type, UserPlus, UserRound, Users, WifiOff,
+  AtSign, Bell, BellOff, Bookmark, Building2, FileImage, Hash, Images, KeyRound, Laptop, LogOut, MailOpen, MessageSquareText, MessagesSquare, Moon, PenLine, Search,
+  Settings2, Shield, Smile, Type, UserPlus, UserRound, Users, WifiOff, Zap,
 } from '../../ui/Icon.tsx';
 
 /**
@@ -24,7 +24,9 @@ const talk = (test: string) => ({ file: 'tests/e2e/app/talk.spec.ts', test });
 const everyday = (test: string) => ({ file: 'tests/e2e/app/everyday.spec.ts', test });
 const accounts = (test: string) => ({ file: 'tests/e2e/app/accounts.spec.ts', test });
 const pictures = (test: string) => ({ file: 'tests/e2e/app/pictures.spec.ts', test });
-const server = (file: 'accounts' | 'hosted' | 'messages' | 'migrations' | 'realtime' | 'workspaces', test: string) => ({ file: `tests/integration/${file}.test.ts`, test });
+const marks = (test: string) => ({ file: 'tests/e2e/app/marks.spec.ts', test });
+const profile = (test: string) => ({ file: 'tests/e2e/app/profile.spec.ts', test });
+const server = (file: 'accounts' | 'activity' | 'hosted' | 'messages' | 'migrations' | 'realtime' | 'search' | 'workspaces', test: string) => ({ file: `tests/integration/${file}.test.ts`, test });
 
 export const TODAY: readonly FeatureGroup[] = [
   {
@@ -36,6 +38,7 @@ export const TODAY: readonly FeatureGroup[] = [
       { icon: MessageSquareText, title: 'Threads', text: 'Answers stay under the message they belong to.', proof: [server('messages', 'threads replies one level deep, inside one room')] },
       { icon: FileImage, title: 'Pictures', text: 'Attach, drop or paste them. Where and how a photo was taken stays with you.', proof: [pictures('pictures arrive with their message, open in full and are found again'), pictures('pictures can be dropped on a conversation, pasted, and sent in a thread without a word'), { file: 'apps/server/test/pictures.test.ts', test: 'keeps the pixels and drops everything else' }] },
       { icon: AtSign, title: 'Mentions and emoji', text: 'Type @ to reach a colleague, or everyone in the channel.', proof: [ui('completes a mention with the keyboard'), { file: 'apps/web/test/richtext.test.ts', test: 'highlights only people the server says were mentioned, longest name first' }] },
+      { icon: Smile, title: 'Reactions', text: 'A thumbs-up says enough, and saves everyone a message.', proof: [marks('a reaction reaches everyone once, however often two browsers send it')] },
       { icon: PenLine, title: 'Edit and delete', text: 'Correct your message later. Deleted words disappear for everyone.', proof: [server('messages', 'lets only the author change a message, and notices an older draft'), server('messages', 'removes deleted words everywhere, including from the log and earlier versions')] },
     ],
   },
@@ -43,10 +46,14 @@ export const TODAY: readonly FeatureGroup[] = [
     id: 'overview',
     title: 'Keep the overview',
     items: [
+      { icon: Search, title: 'Search that respects privacy', text: 'Find messages by their words, narrowed by channel, person or date. Only what you may read turns up.', proof: [{ file: 'tests/e2e/app/search.spec.ts', test: 'finds a message by its words, narrows the search and jumps to it' }] },
+      { icon: AtSign, title: 'What concerns you', text: 'Mentions, replies and reactions wait in one list until you have seen them.', proof: [marks('tells people what concerns them, and nothing twice')] },
+      { icon: Bookmark, title: 'Pinned and saved', text: 'Pin what everyone needs. Save what you want to come back to.', proof: [marks('keeps pins for everyone and saved messages for one person')] },
+      { icon: Bell, title: 'Desktop notifications', text: 'Hear about direct messages and mentions while you work in another window, outside your quiet hours.', proof: [profile('notifies somebody who looks elsewhere, once, and stays silent about muted conversations'), { file: 'apps/web/test/alerts.test.ts', test: 'knows quiet hours, also past midnight' }] },
       { icon: MailOpen, title: 'Unread on every device', text: 'What you read on your phone counts as read on your computer.', proof: [talk('reading on one device counts on the other')] },
       { icon: BellOff, title: 'Quiet where you want it', text: 'Choose per channel: every message, only mentions, or nothing.', proof: [server('messages', 'keep each person’s star, mute and notification choice to themselves')] },
-      { icon: Search, title: 'Quick switcher', text: 'Press Ctrl K or ⌘ K and jump to a channel or person.', proof: [everyday('jumps to a channel or a person from the keyboard')] },
-      { icon: UserRound, title: 'Who is here, who is typing', text: 'See who is around before you ask.', proof: [server('realtime', 'shows typing only to people looking at a room they may read'), server('realtime', 'follows the most active tab, and survives a page reload')] },
+      { icon: Zap, title: 'Quick switcher', text: 'Press Ctrl K or ⌘ K and jump to a channel or person.', proof: [everyday('jumps to a channel or a person from the keyboard')] },
+      { icon: UserRound, title: 'Who is here, who is typing', text: 'See who is around before you ask, with their status and local time.', proof: [profile('shows a status, a time zone and a picture to colleagues'), server('realtime', 'shows typing only to people looking at a room they may read'), server('realtime', 'follows the most active tab, and survives a page reload')] },
       { icon: Images, title: 'Every picture in one place', text: 'Browse what was shared with you, by channel or all at once.', proof: [pictures('pictures arrive with their message, open in full and are found again')] },
       { icon: Type, title: 'Drafts that wait', text: 'An unfinished message is still there when you come back.', proof: [everyday('keeps an unfinished message in its own conversation')] },
     ],
@@ -58,7 +65,7 @@ export const TODAY: readonly FeatureGroup[] = [
       { icon: Laptop, title: 'Nothing to install', text: 'It opens in the browser on a computer, tablet or phone.', proof: [ui('shows one pane at a time on a phone')] },
       { icon: WifiOff, title: 'Made for bad connections', text: 'Write while you’re offline. The message is sent once, as soon as you’re back.', proof: [talk('two people talk, one loses the network, and nobody loses a message'), talk('a message whose confirmation got lost is not sent twice')] },
       { icon: Moon, title: 'Light, dark and compact', text: 'Choose a look, or let it follow your system.', proof: [ui('remembers the theme across a reload'), everyday('follows the look of the device, and packs messages closer when asked')] },
-      { icon: Settings2, title: 'Works without a mouse', text: 'Write, format, send and move around from the keyboard.', proof: [ui('writes, formats and sends without a pointer'), ui('opens message actions from the keyboard and moves through them')] },
+      { icon: Settings2, title: 'Works without a mouse', text: 'Write, format, send and move around from the keyboard.', proof: [ui('writes, formats and sends without a pointer'), ui('opens message actions from the keyboard and moves through them'), profile('every command for a message works without a pointer')] },
       { icon: Building2, title: 'Several workspaces', text: 'Move between teams without signing out.', proof: [{ file: 'tests/e2e/app/visitors.spec.ts', test: 'somebody with several workspaces chooses, and then returns to that one' }] },
     ],
   },
@@ -78,8 +85,6 @@ export const TODAY: readonly FeatureGroup[] = [
 /** Work that is planned and not finished. Shown as such, without a date. */
 export const NEXT = [
   { title: 'Reviews with real clients', demo: true },
-  { title: 'Search across messages', demo: true },
-  { title: 'Reactions and saved messages' },
   { title: 'Export of your workspace' },
   { title: 'Calls' },
 ] as const;

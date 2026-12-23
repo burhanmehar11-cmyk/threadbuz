@@ -20,8 +20,9 @@ export function useWorkspaceView(): WorkspaceView {
   return view;
 }
 
-const UNKNOWN = { displayName: 'Former member', avatar: null };
-export const personOf = (view: Pick<WorkspaceView, 'memberById'>, userId: string): { displayName: string; avatar: string | null } =>
+type Known = Pick<Member, 'displayName' | 'avatar' | 'statusEmoji' | 'statusText'>;
+const UNKNOWN: Known = { displayName: 'Former member', avatar: null, statusEmoji: null, statusText: null };
+export const personOf = (view: Pick<WorkspaceView, 'memberById'>, userId: string): Known =>
   view.memberById.get(userId) ?? UNKNOWN;
 
 export function roomTitle(view: Pick<WorkspaceView, 'memberById' | 'me'>, room: Room): string {

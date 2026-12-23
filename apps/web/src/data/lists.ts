@@ -1,4 +1,4 @@
-import type { InboxItem, InboxPage, InboxType, MessageList, PinList, Room, RoomMembers, SavedPage, SavedState, ThreadList } from '@threadbuz/contracts';
+import type { InboxItem, InboxPage, InboxType, MessageList, PinList, Room, RoomMembers, SavedPage, SavedState, SearchPage, ThreadList } from '@threadbuz/contracts';
 import { hashKey, infiniteQueryOptions, queryOptions, useQueryClient, type InfiniteData, type QueryClient, type QueryKey } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import type { WorkspaceStore } from './workspace.ts';
@@ -42,6 +42,22 @@ export function moveEntry(client: QueryClient, store: WorkspaceStore, item: Inbo
 export function dropSaved(client: QueryClient, store: WorkspaceStore, messageId: string): void {
   client.setQueriesData<Pages<SavedPage>>({ queryKey: [...listsKey(store), '/saved'] }, (data) => data && { ...data, pages: data.pages.map((page) => ({ ...page, items: page.items.filter((item) => item.message.id !== messageId) })) });
 }
+
+export interface Sought {
+  q: string;
+  room?: string;
+  from?: string;
+  since?: string;
+  until?: string;
+}
+export const searchQuery = (store: WorkspaceStore, sought: Sought) =>
+  infiniteQueryOptions({
+    queryKey: ['search', store.userId, store.id, sought],
+    queryFn: ({ pageParam, signal }) => store.api.get<SearchPage>(`/search?${new URLSearchParams({ ...sought, ...(pageParam ? { before: pageParam } : {}) })}`, { signal }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (page) => page.next,
+    staleTime: 0,
+  });
 
 export const roomMembersKey = (store: WorkspaceStore, roomId: string) => ['room-members', store.id, roomId] as const;
 /** Asked again whenever the number of members changes. */

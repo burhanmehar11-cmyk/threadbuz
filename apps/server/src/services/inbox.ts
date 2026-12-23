@@ -1,5 +1,5 @@
-import type { ActivityCount, InboxChange, InboxItem, InboxPage, InboxQuery, InboxType, MessageList } from '@threadbuz/contracts';
-import { join, none, sql, type Db, type Sql } from '@threadbuz/db';
+import type { ActivityCount, AlertList, InboxChange, InboxItem, InboxPage, InboxQuery, InboxType, MessageList } from '@threadbuz/contracts';
+import { join, none, sql, uuidv7, type Db, type Sql } from '@threadbuz/db';
 import type { z } from 'zod';
 import type { Actor } from '../http/route.ts';
 import { AppError } from '../lib/errors.ts';
@@ -93,4 +93,23 @@ export async function latestDirect(db: Db, actor: Actor): Promise<MessageList> {
     SELECT (SELECT m.id FROM messages m WHERE m.workspace_id = r.workspace_id AND m.room_id = r.id AND m.root_id IS NULL AND m.deleted_at IS NULL ORDER BY m.created_seq DESC LIMIT 1) AS id
     FROM rooms r WHERE r.workspace_id = ${actor.workspaceId} AND r.kind = 'dm' ORDER BY r.id LIMIT 500`);
   return { messages: [...(await messagesById(db, actor, rows.flatMap((row) => row.id ?? []))).values()] };
+}
+
+const ALERTS = 20;
+/**
+ * What somebody should hear about while they look elsewhere: direct messages, what concerns them, and whole channels if
+ * they chose that. Nothing they muted, nothing they have read, and nothing that is older than an hour.
+ */
+export async function listAlerts(db: Db, actor: Actor, after: string | undefined): Promise<AlertList> {
+  // The first time only says where to begin.
+  if (!after) return { messages: [], cursor: uuidv7() };
+  const rows = await db.rows<{ id: string }>(sql`
+    SELECT m.id FROM room_members rm JOIN rooms r ON r.id = rm.room_id JOIN messages m ON m.room_id = rm.room_id
+    WHERE rm.workspace_id = ${actor.workspaceId} AND rm.user_id = ${actor.userId} AND NOT rm.muted AND (r.kind = 'dm' OR rm.notify <> 'none') AND r.archived_at IS NULL
+      AND m.id > ${after} AND m.created_at > now() - interval '1 hour' AND m.deleted_at IS NULL AND m.sender_id IS DISTINCT FROM ${actor.userId}
+      AND ((m.root_id IS NULL AND m.kind = 'user' AND m.created_seq > rm.last_read_seq AND (r.kind = 'dm' OR rm.notify = 'all'))
+        OR EXISTS (SELECT 1 FROM inbox i WHERE i.user_id = rm.user_id AND i.message_id = m.id AND i.type <> 'reaction' AND i.read_at IS NULL AND i.cleared_at IS NULL))
+    ORDER BY m.id DESC LIMIT ${ALERTS}`);
+  const messages = await messagesById(db, actor, rows.map(({ id }) => id));
+  return { messages: rows.reverse().flatMap(({ id }) => messages.get(id) ?? []), cursor: rows.at(-1)?.id ?? after };
 }

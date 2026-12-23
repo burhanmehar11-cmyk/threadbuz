@@ -7,7 +7,10 @@ const SHORTCUTS: readonly (readonly [string, string])[] = [
   ['New line', 'Shift Enter'],
   ['Edit your last message', '↑ in an empty box'],
   ['Bold, italic, code', `${modKey} B, I, E`],
-  ['Message actions', 'Shift F10'],
+  ['From message to message', '↑ ↓'],
+  ['Open thread, react, save, pin', 'T, R, A, P'],
+  ['Mark unread, edit, delete', 'U, E, Del'],
+  ['All message actions', 'Shift F10'],
   ['Close the top panel, menu or thread', 'Esc'],
   ['Hide or show the sidebar', `${modKey} Shift D`],
   ['Previous or next unread conversation', 'Alt Shift ↑ ↓'],
@@ -26,6 +29,9 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
         ))}
       </dl>
       <p className="sub" style={{ marginTop: 18 }}>
+        The single letters work while a message has the focus: move into the conversation with Tab, then pick a message with the arrows.
+      </p>
+      <p className="sub" style={{ marginTop: 8 }}>
         Pictures: choose them with +, drop them on the conversation or paste them. PNG, JPEG and WebP work.
       </p>
       <p className="sub" style={{ marginTop: 8 }}>

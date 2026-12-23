@@ -79,3 +79,7 @@ export type PinList = z.infer<typeof PinList>;
 
 export const MessageList = z.object({ messages: z.array(Message) });
 export type MessageList = z.infer<typeof MessageList>;
+
+/** Messages worth a notification, oldest first, after what this browser already knows. `cursor` is where to go on. */
+export const AlertList = z.object({ messages: z.array(Message), cursor: Id });
+export type AlertList = z.infer<typeof AlertList>;

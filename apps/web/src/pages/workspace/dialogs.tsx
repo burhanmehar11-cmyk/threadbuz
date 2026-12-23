@@ -1,20 +1,23 @@
-import { CreateRoomInput, InviteInput, normalizeRoomName, UpdateRoomInput, type InviteResult, type Member, type Room, type RoomResult } from '@threadbuz/contracts';
+import { CreateRoomInput, InviteInput, normalizeRoomName, UpdateRoomInput, type InviteResult, type Member, type Room, type RoomResult, type UpdateProfileInput } from '@threadbuz/contracts';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { messageOf } from '../../data/api.ts';
 import { roomMembersKey, roomMembersQuery } from '../../data/lists.ts';
 import { queryClient, signOut } from '../../data/session.ts';
+import { canAlert, chime, permission } from '../../lib/alerts.ts';
 import { useForm } from '../../lib/form.ts';
 import { setPrefs, usePrefs, type Prefs } from '../../lib/prefs.ts';
 import { useStore } from '../../lib/store.ts';
-import { clock, fullDate } from '../../lib/time.ts';
+import { fullDate, localTime, when } from '../../lib/time.ts';
 import { roomTitle, useWorkspaceView } from '../../lib/view.ts';
 import { RoomIcon } from '../../shell/Sidebar.tsx';
 import { Avatar } from '../../ui/Avatar.tsx';
 import { Button, IconButton } from '../../ui/Button.tsx';
 import { Dialog } from '../../ui/Dialog.tsx';
+import { EmojiPicker } from '../../ui/Emoji.tsx';
 import { Field, FormError } from '../../ui/Field.tsx';
-import { Hash, Icon, LockKeyhole, MessageCircle, X } from '../../ui/Icon.tsx';
+import { Hash, Icon, LockKeyhole, MessageCircle, Search, X } from '../../ui/Icon.tsx';
+import type { Anchor } from '../../ui/Menu.tsx';
 import { PeoplePicker } from '../../ui/PeoplePicker.tsx';
 import { useToast } from '../../ui/Toast.tsx';
 import { InviteLinks, splitEmails } from '../account/Start.tsx';
@@ -242,7 +245,7 @@ export const ROLE = { owner: 'Owner', admin: 'Admin', member: 'Member' } as cons
 
 export function ProfileCard({ userId, onClose }: { userId: string; onClose: () => void }) {
   const view = useWorkspaceView();
-  const { store, openRoom, go } = useShell();
+  const { store, openRoom, go, open } = useShell();
   const member = view.memberById.get(userId);
   const mine = userId === view.me.userId;
   const write = useMutation({
@@ -261,12 +264,13 @@ export function ProfileCard({ userId, onClose }: { userId: string; onClose: () =
         <div className="stack">
           {member?.title ? <b>{member.title}</b> : null}
           <span className="sub">{member && member.status !== 'active' ? 'No longer in this workspace' : `${member ? ROLE[member.role] : ''} · ${presence === 'online' ? 'Active now' : presence === 'away' ? 'Away' : 'Offline'}`}</span>
-          <span className="sub">Your time: {clock(new Date().toISOString())}</span>
+          {member?.statusEmoji ? <span>{member.statusEmoji} {member.statusText}{member.statusUntil ? <small className="sub"> until {when(member.statusUntil)}</small> : null}</span> : null}
+          {member?.timeZone && member.status === 'active' ? <span className="sub">{localTime(member.timeZone)} local time</span> : null}
         </div>
       </div>
       <FormError>{write.error ? messageOf(write.error) : null}</FormError>
       <div className="modal-actions">
-        {mine ? <Button onClick={() => { onClose(); go('settings/profile'); }}>Edit profile</Button> : member?.status === 'active' ? <Button variant="primary" busy={write.isPending} onClick={() => write.mutate()}><Icon as={MessageCircle} size={16} /> Message</Button> : null}
+        {mine ? <><Button onClick={() => open({ kind: 'status' })}>{member?.statusEmoji ? 'Change status' : 'Set a status'}</Button><Button onClick={() => { onClose(); go('settings/profile'); }}>Edit profile</Button></> : member?.status === 'active' ? <Button variant="primary" busy={write.isPending} onClick={() => write.mutate()}><Icon as={MessageCircle} size={16} /> Message</Button> : null}
       </div>
     </Dialog>
   );
@@ -338,7 +342,104 @@ export function Preferences({ onClose }: { onClose: () => void }) {
         <label className="check"><input type="checkbox" checked={prefs.formatBar} onChange={(event) => setPrefs({ formatBar: event.target.checked })} /><span>Show formatting buttons</span></label>
         <label className="check"><input type="checkbox" checked={prefs.sidebar} onChange={(event) => setPrefs({ sidebar: event.target.checked })} /><span>Show the sidebar</span></label>
       </fieldset>
+      <Notices />
       <p className="sub">These choices stay in this browser.</p>
+    </Dialog>
+  );
+}
+
+/** Desktop notifications. The browser asks for its permission only after somebody has chosen them here. */
+function Notices() {
+  const { alerts, sound, quiet } = usePrefs();
+  const [allowed, setAllowed] = useState(permission);
+  const on = alerts && allowed === 'granted';
+  const choose = async (wanted: boolean) => {
+    if (!wanted) return setPrefs({ alerts: false });
+    const answer = allowed === 'default' ? await Notification.requestPermission() : allowed;
+    setAllowed(answer);
+    if (answer === 'granted') setPrefs({ alerts: true });
+  };
+  return (
+    <fieldset className="field">
+      <legend className="label">Desktop notifications</legend>
+      {canAlert() ? (
+        <>
+          <label className="check"><input type="checkbox" checked={on} disabled={allowed === 'denied'} onChange={(event) => void choose(event.target.checked)} /><span>Tell me about new messages while I’m in another window<br /><small>Direct messages, mentions, threads you follow and client decisions. For a whole channel, choose “All messages” in its menu.</small></span></label>
+          {allowed === 'denied' ? <p className="hint">Your browser blocks notifications for this site. Allow them in the site settings next to the address.</p> : null}
+          <label className="check"><input type="checkbox" checked={on && sound} disabled={!on} onChange={(event) => { setPrefs({ sound: event.target.checked }); if (event.target.checked) chime(); }} /><span>With a sound</span></label>
+          <label className="check"><input type="checkbox" checked={on && quiet !== null} disabled={!on} onChange={(event) => setPrefs({ quiet: event.target.checked ? { from: '19:00', to: '08:00' } : null })} /><span>Quiet hours</span></label>
+          {on && quiet ? (
+            <div className="quiet-hours">
+              <label>From <input className="input" type="time" value={quiet.from} onChange={(event) => event.target.value && setPrefs({ quiet: { ...quiet, from: event.target.value } })} /></label>
+              <label>to <input className="input" type="time" value={quiet.to} onChange={(event) => event.target.value && setPrefs({ quiet: { ...quiet, to: event.target.value } })} /></label>
+            </div>
+          ) : null}
+        </>
+      ) : (
+        <p className="hint">This browser can’t show notifications for a website. A computer can.</p>
+      )}
+    </fieldset>
+  );
+}
+
+const STATUSES: readonly (readonly [string, string])[] = [['📅', 'In a meeting'], ['🎧', 'Focusing'], ['🏡', 'Working from home'], ['🍽️', 'At lunch'], ['🤒', 'Out sick'], ['🌴', 'On holiday']];
+const endOfDay = (days = 0) => {
+  const end = new Date();
+  end.setDate(end.getDate() + days);
+  end.setHours(23, 59, 59, 0);
+  return end;
+};
+const inMinutes = (minutes: number) => new Date(Date.now() + minutes * 60_000);
+const ENDS: readonly { id: string; label: string; at: () => Date | null }[] = [
+  { id: 'never', label: 'Don’t clear', at: () => null },
+  { id: '30', label: 'In 30 minutes', at: () => inMinutes(30) },
+  { id: '60', label: 'In 1 hour', at: () => inMinutes(60) },
+  { id: '240', label: 'In 4 hours', at: () => inMinutes(240) },
+  { id: 'today', label: 'Today', at: () => endOfDay() },
+  { id: 'week', label: 'This week', at: () => endOfDay((7 - new Date().getDay()) % 7) },
+];
+export function StatusDialog({ onClose }: { onClose: () => void }) {
+  const { me } = useWorkspaceView();
+  const { store } = useShell();
+  const toast = useToast();
+  const [emoji, setEmoji] = useState(me.statusEmoji ?? '💬');
+  const [text, setText] = useState(me.statusText ?? '');
+  const [end, setEnd] = useState('never');
+  const [picker, setPicker] = useState<Anchor | null>(null);
+  const save = useMutation({
+    mutationFn: (status: UpdateProfileInput['status']) => store.api.patch('/me', { status }),
+    onSuccess: async (_, status) => {
+      await store.refresh();
+      toast(status ? 'Your status is set.' : 'Your status is cleared.');
+      onClose();
+    },
+  });
+  return (
+    <Dialog title="Your status" onClose={onClose}>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          save.mutate({ emoji, text: text.trim(), until: ENDS.find(({ id }) => id === end)!.at()?.toISOString() ?? null });
+        }}
+      >
+        <div className="status-field">
+          <button type="button" className="btn" aria-label={`Emoji ${emoji}. Choose another one`} aria-haspopup="dialog" onClick={(event) => setPicker({ element: event.currentTarget })}>{emoji}</button>
+          <input className="input" aria-label="Status" placeholder="What’s going on?" maxLength={100} value={text} onChange={(event) => setText(event.target.value)} data-autofocus />
+        </div>
+        <div className="chips" role="group" aria-label="Suggestions">
+          {STATUSES.map(([icon, words]) => <button key={words} type="button" className="chip" aria-pressed={emoji === icon && text === words} onClick={() => { setEmoji(icon); setText(words); }}>{icon} {words}</button>)}
+        </div>
+        <div className="field">
+          <label htmlFor="status-end">Clear it</label>
+          <select id="status-end" className="select" value={end} onChange={(event) => setEnd(event.target.value)}>{ENDS.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}</select>
+        </div>
+        <FormError>{save.error ? messageOf(save.error) : null}</FormError>
+        <div className="modal-actions">
+          {me.statusEmoji ? <Button onClick={() => save.mutate(null)}>Clear status</Button> : null}
+          <Button type="submit" variant="primary" busy={save.isPending} disabled={!text.trim() && !me.statusEmoji && emoji === '💬'}>Save</Button>
+        </div>
+      </form>
+      {picker ? <EmojiPicker anchor={picker} onClose={() => setPicker(null)} onPick={(chosen) => { setEmoji(chosen); setPicker(null); picker.element.focus(); }} /> : null}
     </Dialog>
   );
 }
@@ -363,10 +464,11 @@ export function SignOutDialog({ onClose }: { onClose: () => void }) {
 /** Jumps to a conversation or a person. */
 export function Switcher({ onClose }: { onClose: () => void }) {
   const view = useWorkspaceView();
-  const { store, openRoom } = useShell();
+  const { store, openRoom, go } = useShell();
   const toast = useToast();
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
+  const wanted = query.trim();
   const text = query.trim().toLowerCase().replace(/^[#@]/, '');
   const found = useMemo(() => {
     const rooms = view.rooms
@@ -378,11 +480,13 @@ export function Switcher({ onClose }: { onClose: () => void }) {
       .map((member) => ({ id: member.userId, title: member.displayName, room: null, member, rank: member.displayName.toLowerCase().startsWith(text) ? 1 : 3, at: '' }));
     return [...rooms, ...people].sort((a, b) => a.rank - b.rank || b.at.localeCompare(a.at) || a.title.localeCompare(b.title)).slice(0, 12);
   }, [view, text]);
-  const index = Math.min(active, found.length - 1);
+  /** The line after the last match looks for the words in messages. */
+  const lines = found.length + 1;
+  const index = Math.min(active, lines - 1);
   const choose = (position: number) => {
     const item = found[position];
-    if (!item) return;
     onClose();
+    if (!item) return go(wanted ? `search?q=${encodeURIComponent(wanted)}` : 'search');
     if (item.room) return openRoom(item.room.id);
     store.api
       .post<RoomResult>('/dms', { userId: item.id })
@@ -400,8 +504,8 @@ export function Switcher({ onClose }: { onClose: () => void }) {
         aria-label="Go to a conversation or person"
         aria-expanded="true"
         aria-controls="switcher-list"
-        aria-activedescendant={found[index] ? `switcher-${index}` : undefined}
-        placeholder="Channel or person"
+        aria-activedescendant={`switcher-${index}`}
+        placeholder="Channel, person or words in a message"
         value={query}
         data-autofocus
         onChange={(event) => {
@@ -412,7 +516,7 @@ export function Switcher({ onClose }: { onClose: () => void }) {
           if (event.nativeEvent.isComposing) return;
           if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
             event.preventDefault();
-            setActive((index + (event.key === 'ArrowDown' ? 1 : -1) + found.length) % Math.max(1, found.length));
+            setActive((index + (event.key === 'ArrowDown' ? 1 : -1) + lines) % lines);
           } else if (event.key === 'Enter') {
             event.preventDefault();
             choose(index);
@@ -427,7 +531,10 @@ export function Switcher({ onClose }: { onClose: () => void }) {
             {item.room?.unread && !item.room.muted ? <span className="detail"><span className="tag accent">{item.room.unread > 99 ? '99+' : item.room.unread} new</span></span> : item.room && !item.room.joined ? <span className="detail">Not joined</span> : item.member ? <span className="detail truncate">{item.member.title || 'Message'}</span> : null}
           </button>
         ))}
-        {found.length ? null : <p className="sub picker-empty">Nothing matches.</p>}
+        <button id={`switcher-${found.length}`} type="button" role="option" tabIndex={-1} aria-selected={index === found.length} className="option find-words" onClick={() => choose(found.length)} onPointerMove={() => setActive(found.length)}>
+          <Icon as={Search} size={18} />
+          <span className="truncate">{wanted ? <>Search messages for “{wanted}”</> : 'Search messages'}</span>
+        </button>
       </div>
     </Dialog>
   );

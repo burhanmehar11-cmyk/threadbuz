@@ -1,7 +1,7 @@
 import { ChangePasswordInput, PASSWORD_MIN, UpdateProfileInput, UpdateWorkspaceInput, type Invite, type InviteResult, type ManagedMember, type SessionList } from '@threadbuz/contracts';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useState, type ReactNode } from 'react';
-import { apiAs, messageOf } from '../../data/api.ts';
+import { useRef, useState, type ReactNode } from 'react';
+import { apiAs, Explained, messageOf } from '../../data/api.ts';
 import { queryClient, replaceSession } from '../../data/session.ts';
 import { useForm } from '../../lib/form.ts';
 import { useStore } from '../../lib/store.ts';
@@ -44,7 +44,7 @@ export function Settings({ tab }: { tab: string }) {
   );
 }
 
-const zones = () => [...new Set(['UTC', ...Intl.supportedValuesOf('timeZone')])];
+const zones = (own = 'UTC') => [...new Set([own, 'UTC', ...Intl.supportedValuesOf('timeZone')])];
 
 function General() {
   const { store } = useShell();
@@ -224,6 +224,7 @@ function Members() {
   );
 }
 
+const own = Intl.DateTimeFormat().resolvedOptions().timeZone;
 function Profile() {
   const view = useWorkspaceView();
   const { store } = useShell();
@@ -236,13 +237,65 @@ function Profile() {
   return (
     <section className="panel" aria-labelledby="profile">
       <h2 id="profile">Your profile in {view.workspace.name}</h2>
+      <Portrait />
       <form onSubmit={form.onSubmit()} noValidate>
         <Field label="Name" name="displayName" required maxLength={80} autoComplete="name" defaultValue={view.me.displayName} error={form.fields.displayName} />
         <Field label="What you do" name="title" maxLength={80} placeholder="Designer" defaultValue={view.me.title} error={form.fields.title} hint="Shown next to your name." />
+        <div className="field">
+          <label htmlFor="time-zone">Time zone</label>
+          <select id="time-zone" name="timeZone" className="select" defaultValue={view.me.timeZone ?? own}>
+            {zones(view.me.timeZone ?? own).map((zone) => <option key={zone} value={zone}>{zone.replaceAll('_', ' ')}</option>)}
+          </select>
+          <p className="hint">{view.me.timeZone ? 'Colleagues see what time it is for you.' : 'Once you save, colleagues see what time it is for you.'}</p>
+        </div>
         <FormError>{form.error}</FormError>
         <Button type="submit" variant="primary" busy={form.busy}>Save</Button>
       </form>
     </section>
+  );
+}
+
+/** Cut to a small square here, so a large photo never leaves this device. */
+async function smallSquare(file: File): Promise<string> {
+  const picture = await createImageBitmap(file);
+  const side = Math.min(picture.width, picture.height);
+  const canvas = Object.assign(document.createElement('canvas'), { width: 256, height: 256 });
+  canvas.getContext('2d')!.drawImage(picture, (picture.width - side) / 2, (picture.height - side) / 2, side, side, 0, 0, 256, 256);
+  picture.close();
+  // White behind a picture with holes, as JPEG has none.
+  const flat = Object.assign(document.createElement('canvas'), { width: 256, height: 256 });
+  const paper = flat.getContext('2d')!;
+  paper.fillStyle = '#fff';
+  paper.fillRect(0, 0, 256, 256);
+  paper.drawImage(canvas, 0, 0);
+  return flat.toDataURL('image/jpeg', 0.9).split(',')[1]!;
+}
+function Portrait() {
+  const { me } = useWorkspaceView();
+  const { store } = useShell();
+  const toast = useToast();
+  const input = useRef<HTMLInputElement>(null);
+  const change = useMutation({
+    mutationFn: async (file: File | null) => {
+      if (!file) return store.api.del('/me/avatar');
+      const image = await smallSquare(file).catch(() => {
+        throw new Explained('This file can’t be opened as a picture. PNG, JPEG and WebP work.');
+      });
+      return store.api.put('/me/avatar', { image });
+    },
+    onSuccess: async (_, file) => {
+      await store.refresh();
+      toast(file ? 'Your picture is changed.' : 'Your picture is removed.');
+    },
+    onError: (error) => toast(messageOf(error), { tone: 'error' }),
+  });
+  return (
+    <div className="portrait-field">
+      <Avatar id={me.userId} name={me.displayName} src={me.avatar} size={72} />
+      <Button busy={change.isPending} onClick={() => input.current?.click()}>{me.avatar ? 'Change picture' : 'Add a picture'}</Button>
+      {me.avatar ? <Button variant="quiet" onClick={() => change.mutate(null)}>Remove</Button> : null}
+      <input ref={input} type="file" hidden accept="image/png,image/jpeg,image/webp" aria-label="Your picture" onChange={(event) => { const [file] = event.target.files ?? []; event.target.value = ''; if (file) change.mutate(file); }} />
+    </div>
   );
 }
 

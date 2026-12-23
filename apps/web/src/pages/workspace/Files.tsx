@@ -11,15 +11,16 @@ import { File, MessageSquare } from '../../ui/Icon.tsx';
 import { useShell } from './context.ts';
 
 /** Pictures shared in one conversation, or in all that this person can read. */
-export function Files({ roomId }: { roomId?: string }) {
+export function Files({ roomId, find }: { roomId?: string; find?: { q: string; from?: string } }) {
   const view = useWorkspaceView();
   const { store, go, open } = useShell();
   const url = useFileUrl();
   const client = useQueryClient();
-  const queryKey = useMemo(() => ['files', store.userId, store.id, roomId ?? null], [store, roomId]);
+  const [q, from] = [find?.q, find?.from];
+  const queryKey = useMemo(() => ['files', store.userId, store.id, roomId ?? null, q ?? null, from ?? null], [store, roomId, q, from]);
   const list = useInfiniteQuery({
     queryKey,
-    queryFn: ({ pageParam, signal }) => store.api.get<FilePage>(`/files?${new URLSearchParams({ ...(roomId ? { room: roomId } : {}), ...(pageParam ? { before: pageParam } : {}) })}`, { signal }),
+    queryFn: ({ pageParam, signal }) => store.api.get<FilePage>(`/files?${new URLSearchParams({ ...(roomId ? { room: roomId } : {}), ...(q ? { q } : {}), ...(from ? { from } : {}), ...(pageParam ? { before: pageParam } : {}) })}`, { signal }),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.next,
   });
@@ -40,6 +41,8 @@ export function Files({ roomId }: { roomId?: string }) {
   if (!files.length) {
     return list.isError ? (
       <Empty icon={File} title="Couldn’t load the files" action={<Button onClick={() => void list.refetch()}>Try again</Button>}>{messageOf(list.error)}</Empty>
+    ) : find ? (
+      <Empty icon={File} title="No file has that name">Files are found by the words in their name.</Empty>
     ) : (
       <Empty icon={File} title="No files yet">{roomId ? 'Pictures shared in this conversation appear here.' : 'Pictures from the conversations you can read appear here.'}</Empty>
     );

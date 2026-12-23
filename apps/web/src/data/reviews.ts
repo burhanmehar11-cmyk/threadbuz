@@ -20,10 +20,10 @@ export const requestQuery = (store: WorkspaceStore, id: string) =>
     // A signal says when something about reviews has changed. Until then this copy is as good as a new one.
     staleTime: 5 * 60_000,
   });
-export const queueQuery = (store: WorkspaceStore, { view, roomId }: { view: ReviewView; roomId?: string | undefined }) =>
+export const queueQuery = (store: WorkspaceStore, { view, roomId, q }: { view: ReviewView; roomId?: string | undefined; q?: string | undefined }) =>
   infiniteQueryOptions({
-    queryKey: [...reviewsKey(store), 'queue', view, roomId ?? null],
-    queryFn: ({ pageParam, signal }) => store.api.get<ReviewPage>(`/reviews?${new URLSearchParams({ view, ...(roomId ? { room: roomId } : {}), ...(pageParam ? { before: pageParam } : {}) })}`, { signal }),
+    queryKey: [...reviewsKey(store), 'queue', view, roomId ?? null, q ?? null],
+    queryFn: ({ pageParam, signal }) => store.api.get<ReviewPage>(`/reviews?${new URLSearchParams({ view, ...(roomId ? { room: roomId } : {}), ...(q ? { q } : {}), ...(pageParam ? { before: pageParam } : {}) })}`, { signal }),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.next,
   });

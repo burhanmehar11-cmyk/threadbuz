@@ -269,8 +269,8 @@ describe('read positions', () => {
 
   it('keep each person’s star, mute and notification choice to themselves', async () => {
     const id = await studio.createRoom(maya, 'prefs', 'public', [zoe.userId]);
-    expect((await maya.patch(`${studio.url}/rooms/${id}/preferences`, { starred: true, muted: true, notify: 'mentions' })).status).toBe(200);
-    expect(await room(maya, id)).toMatchObject({ starred: true, muted: true, notify: 'mentions' });
-    expect(await room(zoe, id)).toMatchObject({ starred: false, muted: false, notify: 'all' });
+    expect((await maya.patch(`${studio.url}/rooms/${id}/preferences`, { starred: true, muted: true, notify: 'none' })).status).toBe(200);
+    expect(await room(maya, id)).toMatchObject({ starred: true, muted: true, notify: 'none' });
+    expect(await room(zoe, id)).toMatchObject({ starred: false, muted: false, notify: 'mentions' });
   });
 });

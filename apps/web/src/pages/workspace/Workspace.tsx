@@ -1,17 +1,18 @@
-import { Id, OPEN_PATH, type Bootstrap, type Me, type Room } from '@threadbuz/contracts';
+import { Id, OPEN_PATH, type Bootstrap, type Me, type Message, type Room } from '@threadbuz/contracts';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useNavigationType, useParams } from 'react-router';
 import { useStore } from '../../lib/store.ts';
 import { WorkspaceStore, type WorkspaceState } from '../../data/workspace.ts';
 import { reviewsKey } from '../../data/reviews.ts';
 import { queryClient } from '../../data/session.ts';
-import { activityOf } from '../../lib/activity.ts';
+import { activityOf, excerptOf, pathTo } from '../../lib/activity.ts';
+import { show, type Alert } from '../../lib/alerts.ts';
 import { useDrafts } from '../../lib/drafts.ts';
 import { FileUrlContext, type FileUrl } from '../../lib/files.ts';
 import { keepNext, rememberWorkspace } from '../../lib/pending.ts';
 import { reviewStatus } from '../../lib/reviews.ts';
 import { useTitle } from '../../lib/title.ts';
-import { roomLabel, WorkspaceViewContext, type WorkspaceView } from '../../lib/view.ts';
+import { personOf, roomLabel, WorkspaceViewContext, type WorkspaceView } from '../../lib/view.ts';
 import { Lightbox } from '../../room/Lightbox.tsx';
 import { HelpDialog } from '../../shell/HelpDialog.tsx';
 import { Rail } from '../../shell/Rail.tsx';
@@ -21,18 +22,19 @@ import { TopBar } from '../../shell/TopBar.tsx';
 import { Button } from '../../ui/Button.tsx';
 import { Dialog } from '../../ui/Dialog.tsx';
 import { Empty } from '../../ui/Empty.tsx';
-import { CircleHelp, ClipboardCheck, Hash, LogOut, MessageSquare, Plus, Settings2, SquarePen, UserPlus, UserRound, Users } from '../../ui/Icon.tsx';
+import { CircleHelp, ClipboardCheck, Hash, LogOut, MessageSquare, Plus, Settings2, Smile, SquarePen, UserPlus, UserRound, Users } from '../../ui/Icon.tsx';
 import { Menu, type Anchor, type MenuItem } from '../../ui/Menu.tsx';
 import { Frame, Problem, Splash } from '../account/Frame.tsx';
 import { isManager, parsePlace, ShellContext, type DialogState, type Place, type ShellTools } from './context.ts';
 import { Conversation, Thread, type Target } from './Conversation.tsx';
 import { Files } from './Files.tsx';
-import { BrowseChannels, CreateChannel, InvitePeople, NewDirect, Preferences, ProfileCard, RoomDetails, SignOutDialog, Switcher } from './dialogs.tsx';
+import { BrowseChannels, CreateChannel, InvitePeople, NewDirect, Preferences, ProfileCard, RoomDetails, SignOutDialog, StatusDialog, Switcher } from './dialogs.tsx';
 import { Activity } from './lists/Activity.tsx';
 import { Direct } from './lists/Direct.tsx';
 import { Drafts } from './lists/Drafts.tsx';
 import { Later } from './lists/Later.tsx';
 import { PageHead } from './lists/parts.tsx';
+import { SearchPage } from './lists/Search.tsx';
 import { Threads } from './lists/Threads.tsx';
 import { RequestReview } from './reviews/RequestReview.tsx';
 import { ReviewDetail } from './reviews/ReviewDetail.tsx';
@@ -111,7 +113,9 @@ function Inside({ me, store, state, boot }: { me: Me; store: WorkspaceStore; sta
   const drafts = useDrafts(useMemo(() => ({ userId: me.user.id, workspaceId: store.id }), [me.user.id, store.id]));
 
   const { online, away, connection, reviewsAt } = state;
-  const { workspace, members, rooms } = boot;
+  const { workspace, members } = boot;
+  const { aside } = state;
+  const rooms = useMemo(() => (Object.keys(aside).length ? boot.rooms.map((item) => (aside[item.id] ? { ...item, unread: Math.max(1, item.unread) } : item)) : boot.rooms), [boot.rooms, aside]);
   const view = useMemo<WorkspaceView>(
     () => ({
       workspace,
@@ -164,6 +168,8 @@ function Inside({ me, store, state, boot }: { me: Me; store: WorkspaceStore; sta
     const soon = setTimeout(() => void queryClient.invalidateQueries({ queryKey }), 120);
     return () => clearTimeout(soon);
   }, [reviewsAt, store]);
+
+  useEffect(() => store.showAlerts((messages) => show(alertsFor(view, messages, go))), [store, view, go]);
 
   const latest = useRef({ openRoom, waiting, roomId, blocked: false });
   useEffect(() => {
@@ -240,6 +246,7 @@ function Inside({ me, store, state, boot }: { me: Me; store: WorkspaceStore; sta
       label: 'You',
       items: [
         { heading: `${boot.me.displayName} · ${me.user.email}` },
+        { label: boot.me.statusEmoji ? `${boot.me.statusEmoji} ${boot.me.statusText || 'Change your status'}` : 'Set a status', icon: Smile, onSelect: () => setDialog({ kind: 'status' }) },
         { label: 'Your profile', icon: UserRound, onSelect: () => go('settings/profile') },
         { label: 'Preferences', icon: Settings2, onSelect: () => setDialog({ kind: 'preferences' }) },
         { label: 'Sign-in and devices', onSelect: () => go('settings/security') },
@@ -334,6 +341,7 @@ function Inside({ me, store, state, boot }: { me: Me; store: WorkspaceStore; sta
         {dialog?.kind === 'new-dm' ? <NewDirect onClose={close} /> : null}
         {dialog?.kind === 'invite' ? <InvitePeople onClose={close} /> : null}
         {dialog?.kind === 'preferences' ? <Preferences onClose={close} /> : null}
+        {dialog?.kind === 'status' ? <StatusDialog onClose={close} /> : null}
         {dialog?.kind === 'profile' ? <ProfileCard userId={dialog.userId} onClose={close} /> : null}
         {dialog?.kind === 'sign-out' ? <SignOutDialog onClose={close} /> : null}
         {dialog?.kind === 'details' && detailsRoom ? <RoomDetails room={detailsRoom} tab={dialog.tab} onTab={(tab) => setDialog({ ...dialog, tab })} onClose={close} /> : null}
@@ -345,10 +353,25 @@ function Inside({ me, store, state, boot }: { me: Me; store: WorkspaceStore; sta
   );
 }
 
+/** One notification for each conversation, whatever happened in it meanwhile. */
+function alertsFor(view: WorkspaceView, messages: readonly Message[], go: (path: string) => void): Alert[] {
+  const byRoom = new Map<string, Message[]>();
+  for (const message of messages) byRoom.set(message.roomId, [...(byRoom.get(message.roomId) ?? []), message]);
+  return [...byRoom].flatMap(([roomId, list]) => {
+    const room = view.rooms.find((item) => item.id === roomId);
+    if (!room) return [];
+    const last = list.at(-1)!;
+    const who = last.kind === 'system' ? 'Client review' : personOf(view, last.senderId).displayName;
+    const where = room.kind === 'dm' ? '' : ` in ${roomLabel(view, room)}`;
+    return [{ tag: `${view.workspace.id}:${roomId}`, title: list.length > 1 ? `${list.length} new messages${where || ` from ${who}`}` : `${who}${where}`, body: `${list.length > 1 && where ? `${who}: ` : ''}${excerptOf(last, 160)}`, onOpen: () => go(pathTo(last)) }];
+  });
+}
+
 type SectionId = Extract<Place, { kind: 'section' }>['id'];
-const TITLES: Record<SectionId, string> = { dms: 'Direct messages', activity: 'Activity', files: 'Files', later: 'Later', threads: 'Threads', drafts: 'Drafts' };
+const TITLES: Record<SectionId, string> = { search: 'Search', dms: 'Direct messages', activity: 'Activity', files: 'Files', later: 'Later', threads: 'Threads', drafts: 'Drafts' };
 function Section({ id }: { id: SectionId }) {
   switch (id) {
+    case 'search': return <SearchPage />;
     case 'dms': return <Direct />;
     case 'activity': return <Activity />;
     case 'later': return <Later />;

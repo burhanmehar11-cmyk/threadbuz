@@ -14,4 +14,4 @@ export interface Released {
   /** Privacy notice and terms with a named operator, after review: M8. */
   policies: boolean;
 }
-export const RELEASED: Released = { reviews: false, search: false, exports: false, entitlements: false, policies: false };
+export const RELEASED: Released = { reviews: false, search: true, exports: false, entitlements: false, policies: false };

@@ -1,5 +1,5 @@
 import { z } from './zod.ts';
-import { Email, Id, LIMITS, MemberStatus, Role, Timestamp } from './common.ts';
+import { Email, Id, LIMITS, MemberStatus, OneEmoji, Role, Timestamp } from './common.ts';
 
 /** 32 random bytes. Only its digest is stored. */
 export const InviteToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
@@ -61,6 +61,9 @@ export const Member = z.object({
   avatar: z.string().nullable(),
   statusEmoji: z.string().nullable(),
   statusText: z.string().nullable(),
+  /** When the status ends by itself. */
+  statusUntil: Timestamp.nullable(),
+  timeZone: z.string().nullable(),
 });
 export type Member = z.infer<typeof Member>;
 
@@ -80,7 +83,13 @@ export type UpdateMemberInput = z.infer<typeof UpdateMemberInput>;
 export const UpdateProfileInput = z.object({
   displayName: DisplayName.optional(),
   title: z.string().trim().max(80).optional(),
+  timeZone: TimeZone.nullable().optional(),
+  /** Null takes the status away. */
+  status: z.object({ emoji: OneEmoji, text: z.string().trim().max(100), until: Timestamp.nullable() }).nullable().optional(),
 });
+export type UpdateProfileInput = z.infer<typeof UpdateProfileInput>;
+/** A picture that the browser has already made small, as base64. */
+export const AvatarInput = z.object({ image: z.string().min(20).max(80_000).regex(/^[A-Za-z0-9+/]+=*$/) });
 export const UpdateWorkspaceInput = z.object({
   name: WorkspaceName.optional(),
   timezone: TimeZone.optional(),

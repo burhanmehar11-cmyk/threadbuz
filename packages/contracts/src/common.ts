@@ -41,3 +41,8 @@ export const maxSeq = (a: string, b: string): string => (compareSeq(a, b) >= 0 ?
 
 export const Ok = z.object({ ok: z.literal(true) });
 export const OK: z.infer<typeof Ok> = { ok: true };
+
+/** What somebody typed to find something. */
+export const SearchText = z.string().trim().min(1).max(200);
+/** Exactly one emoji, as keyboards and pickers write it. Not a letter, a word or several at once. */
+export const OneEmoji = z.string().max(40).regex(/^\p{RGI_Emoji}$/v);

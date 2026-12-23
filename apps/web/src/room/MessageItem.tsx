@@ -16,7 +16,7 @@ import { RichText } from './RichText.tsx';
 
 interface MessageItemProps {
   message: TimelineMessage;
-  author: { displayName: string; avatar: string | null };
+  author: Pick<Member, 'displayName' | 'avatar' | 'statusEmoji' | 'statusText'>;
   /** Members who replied, most recent first. */
   repliers: Member[];
   meId: string;
@@ -73,6 +73,19 @@ export const MessageItem = memo(function MessageItem(props: MessageItemProps) {
     }
   }
 
+  /** Single keys, only while the message itself has the focus, so they never get in the way of writing. */
+  const byKey = (key: string, element: HTMLElement): (() => void) | undefined => {
+    if (settled && !inThread && (key === 't' || key === 'Enter')) return () => actions.openThread(message);
+    if (!interactive) return undefined;
+    if (key === 'r' && canPost && react) return () => setPicker({ element });
+    if (key === 'a' && toggleSaved) return () => toggleSaved(message);
+    if (key === 'p' && canPost && togglePinned) return () => togglePinned(message);
+    if (key === 'u' && !inThread && markUnread) return () => markUnread(message);
+    if (key === 'e' && mine && canPost) return () => actions.edit(message);
+    if (key === 'Delete' && mine && canPost) return () => actions.remove(message);
+    return undefined;
+  };
+
   const time = <time dateTime={message.createdAt} title={fullDate(message.createdAt)}>{(compact ? clockFace : clock)(message.createdAt)}</time>;
   const classes = ['message', compact ? 'compact' : '', deleted ? 'deleted' : '', menu || picker ? 'menu-open' : '', message.local ? (message.local.state === 'failed' ? 'failed' : 'pending') : '', props.flash ? 'flash' : '', !deleted && !message.files.length && isEmojiOnly(message.body) ? 'jumbo' : ''].filter(Boolean).join(' ');
 
@@ -80,6 +93,7 @@ export const MessageItem = memo(function MessageItem(props: MessageItemProps) {
     <article
       id={domId}
       data-message={message.id}
+      tabIndex={-1}
       className={classes}
       aria-label={`${author.displayName}, ${when(message.createdAt)}`}
       onKeyDown={(event) => {
@@ -87,7 +101,14 @@ export const MessageItem = memo(function MessageItem(props: MessageItemProps) {
         if ((event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) && items.length) {
           event.preventDefault();
           setMenu({ element: event.target as HTMLElement });
+          return;
         }
+        if (event.target !== event.currentTarget || event.ctrlKey || event.metaKey || event.altKey) return;
+        const run = byKey(event.key.length === 1 ? event.key.toLowerCase() : event.key, event.currentTarget);
+        if (!run) return;
+        event.preventDefault();
+        event.stopPropagation();
+        run();
       }}
     >
       {compact ? (
@@ -101,6 +122,7 @@ export const MessageItem = memo(function MessageItem(props: MessageItemProps) {
         {compact ? null : (
           <div className="by">
             <button type="button" className="name" onClick={() => actions.openProfile(message.senderId)}>{author.displayName}</button>
+            {author.statusEmoji ? <span className="status" title={author.statusText || undefined}>{author.statusEmoji}</span> : null}
             {time}
             <span className="marks">
               {message.pinned ? <span title="Pinned"><Icon as={Pin} size={13} /><span className="sr-only">Pinned</span></span> : null}

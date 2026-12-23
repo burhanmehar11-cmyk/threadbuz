@@ -83,7 +83,7 @@ function useOutsiders(room: Room) {
 }
 
 /** Actions, editing and deleting, shared by the conversation and its threads. */
-function useMessages(room: Room, feed: Feed, rootId: string | null) {
+function useMessages(room: Room, feed: Feed, rootId: string | null, onUnread?: (after: string) => void) {
   const view = useWorkspaceView();
   const { store, go, open } = useShell();
   const toast = useToast();
@@ -105,6 +105,15 @@ function useMessages(room: Room, feed: Feed, rootId: string | null) {
       react: (message, emoji) => void store.marks.react(message, emoji).catch(failed),
       toggleSaved: (message) => void store.marks.save(message, message.saved ? null : 'open').catch(failed),
       togglePinned: (message) => void store.marks.pin(message, !message.pinned).catch(failed),
+      ...(room.joined && onUnread
+        ? {
+            markUnread: (message: Message) => {
+              store.markUnread(room.id, message.seq);
+              onUnread((BigInt(message.seq) - 1n).toString());
+              toast('Marked as unread in this browser.');
+            },
+          }
+        : {}),
       openThread: (message) => go(`c/${room.id}/t/${message.id}`),
       copyLink: (message) => {
         const path = message.rootId ? `c/${room.id}/t/${message.rootId}` : `c/${room.id}`;
@@ -119,7 +128,7 @@ function useMessages(room: Room, feed: Feed, rootId: string | null) {
       openReview: (id) => open({ kind: 'review', id }),
       ...(shares ? { requestReview: (message) => open({ kind: 'request-review', message }) } : {}),
     };
-  }, [go, open, room.id, shares, store, toast]);
+  }, [go, onUnread, open, room.id, room.joined, shares, store, toast]);
   const send = (outgoing: Outgoing) => {
     store.outbox.add({ roomId: room.id, rootId, ...outgoing });
     missed(outgoing.mentionIds);
@@ -232,7 +241,9 @@ export function Conversation({ room, target, inThread }: { room: Room; target: T
   }
   const [menu, setMenu] = useState<Anchor | null>(null);
   const composer = useRef<ComposerHandle>(null);
-  const { actions, unsent, send, editing, editLast, dialog } = useMessages(room, feed, null);
+  // Where the line "New" stands: before what somebody has not read yet, or has put aside.
+  const [unreadAfter, setUnreadAfter] = useState(() => store.state.aside[room.id] ?? (room.joined && room.unread > 0 ? store.room(room.id)!.lastReadSeq : null));
+  const { actions, unsent, send, editing, editLast, dialog } = useMessages(room, feed, null, setUnreadAfter);
   const locked = lockReason(view, room);
   const label = roomLabel(view, room);
 
@@ -247,8 +258,7 @@ export function Conversation({ room, target, inThread }: { room: Room; target: T
   }, [feed, targetId, target?.nonce, toast]);
 
   // The line stays where reading stopped until the person leaves and comes back.
-  const [unreadAfter, setUnreadAfter] = useState(() => (room.joined && room.unread > 0 ? room.lastReadSeq : null));
-  useLeaving(useCallback(() => setUnreadAfter(store.room(room.id)?.lastReadSeq ?? null), [store, room.id]));
+  useLeaving(useCallback(() => setUnreadAfter(store.state.aside[room.id] ?? store.room(room.id)?.lastReadSeq ?? null), [store, room.id]));
   const onSeen = useCallback((seq: string) => store.markRead(room.id, seq), [store, room.id]);
 
   const members = useQuery({ ...roomMembersQuery(store, room), placeholderData: (previous) => previous });
@@ -263,7 +273,7 @@ export function Conversation({ room, target, inThread }: { room: Room; target: T
         {...(room.joined ? { onStar: () => void store.setPreferences(room.id, { starred: !room.starred }).catch((error: unknown) => toast(messageOf(error), { tone: 'error' })) } : {})}
         onDetails={() => open({ kind: 'details', roomId: room.id, tab: 'about' })}
         onMembers={() => open({ kind: 'details', roomId: room.id, tab: 'members' })}
-        onSearch={() => open({ kind: 'switcher' })}
+        onSearch={() => go(`search?in=${room.id}`)}
         onMenu={(element) => setMenu({ element })}
       />
       <RoomTabs room={room} tab={tab} onTab={setTab} />

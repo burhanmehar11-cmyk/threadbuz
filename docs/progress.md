@@ -3,7 +3,7 @@
 ## Current handoff
 
 **Works today.** Accounts with email or Google, workspaces, invitations, channels, direct messages, threads, pictures and live messages
-between separate people, also through a lost connection. Client reviews from a message to an approval, on a server that can send
+between separate people, also through a lost connection. Reactions, pins, saved messages, activity, search, desktop notifications, statuses and profile pictures. Client reviews from a message to an approval, on a server that can send
 mail. The public website with its sample walkthrough. Everything runs from one command, see [setup](setup.md).
 
 **Live.** Website and app are at https://threadbuz.vercel.app, deployed from `main`, see [hosting](hosting.md). The owner's standing
@@ -13,7 +13,7 @@ payments, mail to real people, domains or legal details.
 **Waiting for the owner.** The live site has no mail service, so the app there says that client reviews need one. [Hosting](hosting.md#email) describes
 the two settings. Real clients wait for M5.
 
-**Next task** — M4: search through messages, files and reviews, for exactly what somebody may read.
+**Next task** — M5: safety for real clients. Start at the first open box of [M5](milestones/M5.md).
 
 | Stage | State | Evidence required |
 |---|---|---|
@@ -21,7 +21,7 @@ the two settings. Real clients wait for M5.
 | M1.5 | Live. One check needs people | See below |
 | M2 | Verified locally and in CI, live | See below |
 | M3 | Verified locally and in CI, live | See below |
-| M4 | In progress. Reactions, pins, saved messages, activity and threads are done | See below |
+| M4 | Verified locally and in CI, live | See below |
 | M5 | Planned | Pilot readiness |
 | M6 | Requires evidence | Agency interviews and live pilot outcomes |
 | M7–M8 | Planned | Billing fixtures, operations and release QA |
@@ -31,6 +31,40 @@ the two settings. Real clients wait for M5.
 
 Record date, stage, files changed, commands run, observed outcomes, failing tests, decisions and the exact next task. Never
 replace unresolved problems with an assumed pass.
+
+## 23 December 2026 · M4 closed · Search, notifications, profiles and the keyboard
+
+**Built.** Search through messages, files and reviews with filters for conversation, person and date (`0007_search.sql`, `services/search.ts`,
+`lists/Search.tsx`). Desktop notifications with sound and quiet hours, "Mark unread", a status with an end, a time zone and a profile
+picture (`0008_profiles.sql`, `services/inbox.ts`, `data/alerts.ts`, `lib/alerts.ts`, `dialogs.tsx`, `Settings.tsx`). Arrows and single keys for every
+command of a message (`Timeline.tsx`, `MessageItem.tsx`). The website now lists these as available (`content/features.ts`, `released.ts`).
+
+| Check | Command | Result |
+|---|---|---|
+| Lint, types, unit tests | `pnpm check` | Pass, 474 unit tests |
+| Integration | `pnpm test:integration` | 338 passed |
+| Browser, with wide letters | `pnpm test:e2e` | 94 passed |
+| Website in Chromium | `pnpm test:e2e:marketing` | 99 passed, after one fix: a short part of the home page could stay invisible at the lower edge |
+| The previous version on the new schema | its own integration suite | 296 passed. 1 expected difference: channels now start with "Mentions only" |
+| Upgrade of a filled sample database | `pnpm db:migrate` | Applied |
+
+| Required evidence | Test |
+|---|---|
+| Every command by keyboard and pointer | `profile.spec.ts`, `marks.spec.ts`, `tests/e2e/ui/shell.spec.ts` |
+| Room-specific search, nothing for strangers and removed members | `search.test.ts`, `search.spec.ts` |
+| Reading only moves forward, unread marks stay in one browser | `messages.test.ts`, `profile.spec.ts` |
+| Drafts by conversation and account, account switching | `everyday.spec.ts`, `visitors.spec.ts` |
+| Muted alerts | `profile.test.ts`, `profile.spec.ts` |
+| Thread recovery, offline, duplicate actions in two browsers | `talk.spec.ts`, `marks.spec.ts`, `activity.test.ts` |
+| No duplicate direct messages | `messages.test.ts` |
+
+**Fault found and fixed.** A request containing a zero character led to an error 500. It is refused as invalid now.
+
+**Known limits.** Notifications come from an open tab, not from a closed browser, and phones don't get any. On the free hosting they can be late when
+the page has been resting. Notifications in the tests are recorded by a stand-in for the browser's own window. Drafts stay in a browser whose session
+was ended from another device, and only the same account sees them in the app. Not checked: a screen reader and physical phones.
+
+**Rollback.** The previous version runs on the new schema, so rolling back the deployment is enough. Pictures: `docs/evidence/M4`.
 
 ## 23 December 2026 · M4 · Reactions, pins, saved messages, activity and threads
 

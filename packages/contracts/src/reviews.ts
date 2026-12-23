@@ -1,5 +1,5 @@
 import { z } from './zod.ts';
-import { Email, Id, Timestamp } from './common.ts';
+import { Email, Id, SearchText, Timestamp } from './common.ts';
 import { LOCATOR } from './paths.ts';
 
 export const REVIEW_LIMITS = { clientChars: 80, titleChars: 120, captionChars: 4000, feedbackChars: 2000 } as const;
@@ -164,6 +164,8 @@ export type Deliverable = z.infer<typeof Deliverable>;
 export const ReviewView = z.enum(['all', 'action', 'waiting', 'overdue', 'approved', 'withdrawn']);
 export type ReviewView = z.infer<typeof ReviewView>;
 export const ReviewQuery = z.object({
+  /** Words of the title, the caption, the client or an answer. */
+  q: SearchText.optional(),
   view: ReviewView.default('all'),
   project: Id.optional(),
   room: Id.optional(),

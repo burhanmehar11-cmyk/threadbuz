@@ -27,7 +27,7 @@ export function startScenes() {
       seen.unobserve(target);
       target.setAttribute('data-seen', '');
     }
-  }, { rootMargin: '0px 0px -12% 0px', threshold: 0.12 });
+  }, { rootMargin: '0px 0px -5% 0px', threshold: 0.12 });
   // What is already on the screen stays as it is.
   for (const scene of scenes) if (scene.getBoundingClientRect().top < innerHeight) scene.setAttribute('data-seen', '');
   document.documentElement.dataset.motion = 'on';

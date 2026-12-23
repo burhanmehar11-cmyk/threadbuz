@@ -65,7 +65,7 @@ interface EntryProps {
   /** What this is, in one line. */
   lead: ReactNode;
   at: string | null;
-  text: string;
+  text: ReactNode;
   /** A line below the text. */
   note?: ReactNode;
   unread?: boolean;
@@ -94,7 +94,7 @@ export function Entry({ picture, lead, at, text, note, unread, onOpen, tools }: 
 }
 
 /** A message with its author, for lists that show who said what. */
-export function MessageEntry({ message, note, tools, onOpen, place = true }: { message: Message; note?: ReactNode; tools?: ReactNode; onOpen: () => void; place?: boolean }) {
+export function MessageEntry({ message, text, note, tools, onOpen, place = true }: { message: Message; text?: ReactNode; note?: ReactNode; tools?: ReactNode; onOpen: () => void; place?: boolean }) {
   const view = useWorkspaceView();
   const { displayName } = personOf(view, message.senderId);
   return (
@@ -102,7 +102,7 @@ export function MessageEntry({ message, note, tools, onOpen, place = true }: { m
       picture={<Portrait message={message} />}
       lead={<>{message.notice ? <b>Client review</b> : <b>{displayName}</b>}{place ? <> in {placeOf(view, message.roomId)}</> : null}</>}
       at={message.createdAt}
-      text={excerptOf(message)}
+      text={text ?? excerptOf(message)}
       note={note}
       onOpen={onOpen}
       tools={tools}

@@ -29,7 +29,7 @@ export const PEOPLE = { maya: id(11), ayaan: id(12), zoe: id(13), leo: id(14), m
 
 export async function members(): Promise<Member[]> {
   const make = (userId: string, displayName: string, title: string, role: Member['role'], avatar: string | null): Member => ({
-    userId, displayName, title, role, status: 'active', joinedAt: at(-60_000), avatar, statusEmoji: null, statusText: null,
+    userId, displayName, title, role, status: 'active', joinedAt: at(-60_000), avatar, statusEmoji: null, statusText: null, statusUntil: null, timeZone: null,
   });
   const [maya, ayaan, zoe, leo] = await Promise.all([portrait(0, 0), portrait(1, 0), portrait(0, 1), portrait(1, 1)]);
   return [

@@ -39,3 +39,12 @@ fieldset .check { margin: 7px 0; }
   .modal .person { flex-wrap: nowrap; }
   .segments button { min-height: var(--touch); }
 }
+
+.quiet-hours { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 4px 0 4px 31px; }
+.quiet-hours .input { display: inline-block; width: auto; }
+.status-field { display: flex; gap: 9px; margin-bottom: 13px; }
+.status-field .btn { min-width: 50px; font-size: 20px; }
+.portrait-field { display: flex; flex-wrap: wrap; align-items: center; gap: 13px; margin: 6px 0 20px; }
+.by .status, .channel .status { flex-shrink: 0; font-size: 13.5px; }
+.check input { flex-shrink: 0; }
+.check small { font-weight: 400; }

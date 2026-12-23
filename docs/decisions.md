@@ -205,6 +205,15 @@ if the counting of the public pages gets into it.
 **No mail, no reviews.** Without a mail service nobody could prove a mailbox. The app then says what is missing, instead of
 offering a request that can't arrive. Mail counts as set up only with a key and a sender address.
 
+## Everyday messaging (M4)
+
+- **Search uses the database.** A folded word index in PostgreSQL finds words and their beginnings. The readable conversations are filtered before anything is ranked or counted.
+- **Notifications ask the server which messages deserve one.** The browser keeps where it stopped and one tab asks at a time, so nothing is shown twice. Web push stays off until M14.
+- **Channels start with "Mentions only".** Direct messages always notify unless muted.
+- **"Mark unread" belongs to one browser.** The shared reading position only moves forward.
+- **A profile picture is cut in the browser and written anew by the server.** It is a 192 pixel WebP in the database, readable only inside its workspace.
+- **Single keys work only while a message has the focus**, so they never get in the way of writing.
+
 ## Hosting
 
 **Being ready has reasons.** The database can be away, refuse the login, be older than the code, or give the app too many rights. Only the first

@@ -49,15 +49,16 @@ export function RoomMenu({ room, anchor, onClose }: { room: Room; anchor: Anchor
   });
   if (room.joined) {
     items.push('separator', { label: room.starred ? 'Remove star' : 'Star conversation', icon: Star, onSelect: () => void prefer({ starred: !room.starred }) });
-    if (room.unread || room.mentions) items.push({ label: 'Mark as read', icon: MailOpen, onSelect: () => store.markRead(room.id, room.headSeq) });
-    items.push(
-      'separator',
+    if (room.unread || room.mentions) items.push({ label: 'Mark as read', icon: MailOpen, onSelect: () => { store.clearUnread(room.id); store.markRead(room.id, room.headSeq); } });
+    items.push('separator');
+    // A direct message always concerns both people, so there it is all or nothing.
+    if (room.kind !== 'dm') items.push(
       { heading: 'Notify me about' },
       { label: 'All messages', icon: Bell, checked: room.notify === 'all', onSelect: () => void prefer({ notify: 'all' }) },
       { label: 'Mentions only', icon: AtSign, checked: room.notify === 'mentions', onSelect: () => void prefer({ notify: 'mentions' }) },
       { label: 'Nothing', icon: BellOff, checked: room.notify === 'none', onSelect: () => void prefer({ notify: 'none' }) },
-      { label: 'Mute conversation', checked: room.muted, onSelect: () => void prefer({ muted: !room.muted }) },
     );
+    items.push({ label: 'Mute conversation', checked: room.muted, onSelect: () => void prefer({ muted: !room.muted }) });
   }
   if (room.kind !== 'dm') {
     const extra: MenuItem[] = [];

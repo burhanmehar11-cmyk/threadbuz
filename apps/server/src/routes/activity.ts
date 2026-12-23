@@ -1,4 +1,5 @@
 import {
+  AlertList,
   FollowInput,
   Id,
   InboxChange,
@@ -9,11 +10,14 @@ import {
   MessageList,
   OK,
   Ok,
+  OneEmoji,
   PinList,
   ReadInput,
   ReadResult,
   SavedPage,
   SavedQuery,
+  SearchPage,
+  SearchQuery,
   SaveInput,
   ThreadList,
   ThreadListQuery,
@@ -23,17 +27,15 @@ import type { Identity } from '../auth/session.ts';
 import type { Config } from '../config.ts';
 import type { Router } from '../http/route.ts';
 import type { Limiter } from '../lib/limits.ts';
-import { changeInbox, latestDirect, readAll, readInbox } from '../services/inbox.ts';
+import { changeInbox, latestDirect, listAlerts, readAll, readInbox } from '../services/inbox.ts';
 import { listPins, listSaved, saveMessage, setPin, setReaction, unsaveMessage } from '../services/marks.ts';
+import { searchMessages } from '../services/search.ts';
 import { listThreads, markThreadRead, setFollowing } from '../services/threads.ts';
-
-/** Exactly one emoji, as keyboards and pickers write it. Not a letter, a word or several at once. */
-const Emoji = z.string().max(40).regex(/^\p{RGI_Emoji}$/v);
 
 /** What people do with messages besides writing them, and the lists that come from it. */
 export function activityRoutes(route: Router, { config, limiter }: { config: Config; limiter: Limiter }): void {
   const byId = z.object({ id: Id });
-  const byEmoji = z.object({ id: Id, emoji: Emoji });
+  const byEmoji = z.object({ id: Id, emoji: OneEmoji });
   /** A click is quicker than a message. */
   const mark = (me: Identity) => limiter.take(`marks:${me.userId}`, 3 * config.MESSAGE_BURST, 10_000);
 
@@ -64,5 +66,7 @@ export function activityRoutes(route: Router, { config, limiter }: { config: Con
     await readAll(db, actor, body.upTo, body.type);
     return OK;
   });
+  route.workspace('GET', '/search', { query: SearchQuery, response: SearchPage, before: mark }, ({ db, actor, query }) => searchMessages(db, actor, query));
+  route.workspace('GET', '/alerts', { query: z.object({ after: Id.optional() }), response: AlertList, before: mark }, ({ db, actor, query }) => listAlerts(db, actor, query.after));
   route.workspace('GET', '/dms', { response: MessageList, tx: 'snapshot' }, ({ db, actor }) => latestDirect(db, actor));
 }

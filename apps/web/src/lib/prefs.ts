@@ -8,9 +8,13 @@ export interface Prefs {
   sidebar: boolean;
   formatBar: boolean;
   timeZone: string | null;
+  /** Desktop notifications, their sound, and the hours in which there are none. */
+  alerts: boolean;
+  sound: boolean;
+  quiet: { from: string; to: string } | null;
 }
 const KEY = 'threadbuz.appearance.v1';
-const DEFAULTS: Prefs = { theme: 'light', density: 'comfortable', sidebar: true, formatBar: true, timeZone: null };
+const DEFAULTS: Prefs = { theme: 'light', density: 'comfortable', sidebar: true, formatBar: true, timeZone: null, alerts: false, sound: false, quiet: null };
 
 function read(): Prefs {
   try {

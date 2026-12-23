@@ -20,7 +20,7 @@ describe('what the home page says about today', () => {
     const titles = everything.map((item) => item.title);
     expect(new Set(titles).size).toBe(titles.length);
     const said = JSON.stringify(everything.map(({ title, text }) => [title, text]));
-    expect(said).not.toMatch(/upload|file|review|approv|reaction|export|call\b|calls\b|video|integration|saved|pin\b|notification sound/i);
+    expect(said).not.toMatch(/upload|file|review|approv|export|call\b|calls\b|video|integration/i);
     expect(said).not.toMatch(/\b(?:best|fastest|leading|guarantee|unlimited|100 ?%|always available|end-to-end)\b/i);
   });
   it('moves something from “next” to “today” in the same change that releases it', () => {

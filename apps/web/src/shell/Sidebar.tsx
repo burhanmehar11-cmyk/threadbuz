@@ -45,6 +45,11 @@ export function RoomIcon({ room, size = 17 }: { room: Room; size?: number }) {
   return <Icon as={room.kind === 'private' ? LockKeyhole : Hash} size={size} />;
 }
 
+function Mood({ userId }: { userId: string }) {
+  const { statusEmoji, statusText } = personOf(useWorkspaceView(), userId);
+  return statusEmoji ? <span className="status" title={statusText || undefined}>{statusEmoji}</span> : null;
+}
+
 export function Sidebar(props: SidebarProps) {
   const view = useWorkspaceView();
   const [folded, setFolded] = useState(loadFolded);
@@ -87,6 +92,7 @@ export function Sidebar(props: SidebarProps) {
         >
           <RoomIcon room={room} />
           <span className="truncate">{roomTitle(view, room)}</span>
+          {room.kind === 'dm' ? <Mood userId={room.peerId ?? view.me.userId} /> : null}
           {room.kind === 'private' ? <span className="sr-only">, private</span> : null}
           {room.muted ? <Icon as={BellOff} size={14} /> : null}
           {(unread || mention) && !selected ? (

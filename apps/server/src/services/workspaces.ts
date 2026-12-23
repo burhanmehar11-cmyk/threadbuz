@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { normalizeRoomName, type Bootstrap, type CreateWorkspaceInput as CreateInput, type ManagedMember, type Member, type UpdateMemberInput, type WorkspaceSummary } from '@threadbuz/contracts';
+import { normalizeRoomName, type Bootstrap, type CreateWorkspaceInput as CreateInput, type ManagedMember, type Member, type UpdateMemberInput, type UpdateProfileInput, type WorkspaceSummary } from '@threadbuz/contracts';
 import { join, pgConstraint, sql, uuidv7, withUser, type Db } from '@threadbuz/db';
 import type pg from 'pg';
 import type { z } from 'zod';
@@ -54,9 +54,11 @@ export async function createWorkspace(pool: pg.Pool, userId: string, input: z.ou
 }
 
 const MEMBER = sql`
-  m.user_id AS "userId", m.display_name AS "displayName", m.title, m.role, m.status, m.joined_at AS "joinedAt", NULL::text AS avatar,
+  m.user_id AS "userId", m.display_name AS "displayName", m.title, m.role, m.status, m.joined_at AS "joinedAt", m.time_zone AS "timeZone",
+  (SELECT '/api/v1/workspaces/' || a.workspace_id || '/members/' || a.user_id || '/avatar?v=' || a.version FROM avatars a WHERE a.workspace_id = m.workspace_id AND a.user_id = m.user_id) AS avatar,
   CASE WHEN m.status_until IS NULL OR m.status_until > now() THEN m.status_emoji END AS "statusEmoji",
-  CASE WHEN m.status_until IS NULL OR m.status_until > now() THEN m.status_text END AS "statusText"`;
+  CASE WHEN m.status_until IS NULL OR m.status_until > now() THEN m.status_text END AS "statusText",
+  CASE WHEN m.status_until > now() THEN m.status_until END AS "statusUntil"`;
 
 /** Owners and admins always may, whatever their own switch says. */
 const MAY_SHARE = sql`(m.can_share OR m.role IN ('owner', 'admin'))`;
@@ -92,14 +94,31 @@ export const managedMembers = async (db: Db, actor: Actor): Promise<ManagedMembe
     ORDER BY array_position(ARRAY['owner', 'admin', 'member'], m.role), lower(m.display_name)`);
 };
 
-export async function updateProfile(db: Db, actor: Actor, input: { displayName?: string | undefined; title?: string | undefined }): Promise<void> {
+export async function updateProfile(db: Db, actor: Actor, input: z.output<typeof UpdateProfileInput>): Promise<void> {
   const sets = [
     ...(input.displayName === undefined ? [] : [sql`display_name = ${input.displayName}`]),
     ...(input.title === undefined ? [] : [sql`title = ${input.title}`]),
+    ...(input.timeZone === undefined ? [] : [sql`time_zone = ${input.timeZone}`]),
+    ...(input.status === undefined ? [] : [sql`status_emoji = ${input.status?.emoji ?? null}`, sql`status_text = ${input.status?.text ?? null}`, sql`status_until = ${input.status?.until ?? null}`]),
   ];
   if (!sets.length) return;
   await db.exec(sql`UPDATE memberships SET ${join(sets)} WHERE workspace_id = ${actor.workspaceId} AND user_id = ${actor.userId}`);
   await db.exec(sql`SELECT authz.notify_workspace(${actor.workspaceId}, 'members')`);
+}
+
+export async function setAvatar(db: Db, actor: Actor, body: Buffer | null): Promise<void> {
+  if (body) {
+    const version = digest(body).toString('hex').slice(0, 16);
+    await db.exec(sql`
+      INSERT INTO avatars (workspace_id, user_id, version, body) VALUES (${actor.workspaceId}, ${actor.userId}, ${version}, ${body})
+      ON CONFLICT (workspace_id, user_id) DO UPDATE SET version = excluded.version, body = excluded.body, updated_at = now()`);
+  } else await db.exec(sql`DELETE FROM avatars WHERE workspace_id = ${actor.workspaceId} AND user_id = ${actor.userId}`);
+  await db.exec(sql`SELECT authz.notify_workspace(${actor.workspaceId}, 'members')`);
+}
+export async function readAvatar(db: Db, actor: Actor, userId: string): Promise<Buffer> {
+  const found = await db.maybe<{ body: string }>(sql`SELECT encode(body, 'base64') AS body FROM avatars WHERE workspace_id = ${actor.workspaceId} AND user_id = ${userId}`);
+  if (!found) throw new AppError('not_found');
+  return Buffer.from(found.body, 'base64');
 }
 
 export async function changeMember(db: Db, actor: Actor, target: string, input: UpdateMemberInput | { status: 'removed' }): Promise<void> {

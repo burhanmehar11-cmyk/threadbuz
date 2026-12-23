@@ -132,5 +132,7 @@ export function fromDatabase(error: unknown): AppError | null {
   if (code === '23505') return new AppError(CONSTRAINT[pgConstraint(error) ?? ''] ?? 'conflict');
   // Row security refused a write. The caller does not learn which rule.
   if (code === '42501') return new AppError('forbidden');
+  // A character no text can hold.
+  if (code === '22021' || code === '22P05') return new AppError('validation_failed');
   return null;
 }

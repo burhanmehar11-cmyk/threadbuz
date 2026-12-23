@@ -26,6 +26,7 @@ import { digest, fingerprint, newToken, type Sealer } from '../lib/crypto.ts';
 import { AppError } from '../lib/errors.ts';
 import { takeWithin } from '../lib/limits.ts';
 import { enqueue } from '../lib/outbox.ts';
+import { matching } from '../lib/words.ts';
 
 /* Row security shows a request to those who can read the conversation it came from. Everything that changes one goes
    through a function in the database, which checks who may and holds the locks. */
@@ -234,7 +235,8 @@ export async function listReviews(db: Db, actor: Actor, query: z.output<typeof R
     approved: sql`c.shown = 'approved'`,
     withdrawn: sql`c.shown = 'withdrawn'`,
   };
-  const scope = sql`d.workspace_id = ${actor.workspaceId} ${query.project ? sql`AND d.project_id = ${query.project}` : none} ${query.room ? sql`AND d.room_id = ${query.room}` : none}`;
+  const scope = sql`d.workspace_id = ${actor.workspaceId} ${query.project ? sql`AND d.project_id = ${query.project}` : none} ${query.room ? sql`AND d.room_id = ${query.room}` : none}
+    ${query.q ? sql`AND ${matching(sql`concat_ws(' ', c.title, c.caption, (SELECT x.label FROM projects x WHERE x.id = d.project_id), (SELECT string_agg(x.feedback, ' ') FROM decisions x JOIN review_versions v ON v.id = x.version_id WHERE v.deliverable_id = d.id))`, query.q)}` : none}`;
   const counts = await db.one<Record<ReviewView, number>>(sql`
     SELECT count(*)::int AS "all", count(*) FILTER (WHERE ${views.action})::int AS action, count(*) FILTER (WHERE ${views.waiting})::int AS waiting,
       count(*) FILTER (WHERE ${views.overdue})::int AS overdue, count(*) FILTER (WHERE ${views.approved})::int AS approved, count(*) FILTER (WHERE ${views.withdrawn})::int AS withdrawn

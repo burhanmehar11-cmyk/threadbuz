@@ -67,6 +67,20 @@ const load = () =>
 
 const refuse = (message?: string) => new AppError('unsupported_media', message ? { message } : {});
 
+/** Twice as large as the largest place that shows it. */
+const FACE_SIDE = 192;
+/** The small square picture of a person. */
+export async function facePicture(source: Buffer): Promise<Buffer> {
+  const mime = pictureType(source);
+  if (!mime || isMoving(source, mime)) throw refuse();
+  const sharp = await load();
+  try {
+    return await sharp(source, { limitInputPixels: 4_000_000, failOn: 'error' }).timeout({ seconds: 5 }).autoOrient().resize({ width: FACE_SIDE, height: FACE_SIDE, fit: 'cover' }).webp({ quality: 84 }).toBuffer();
+  } catch {
+    throw refuse('This picture can’t be read. It may be damaged.');
+  }
+}
+
 /**
  * Decodes a picture and writes it anew. What is stored contains the pixels and nothing else: no location, no camera, no
  * comments and nothing hidden behind the last pixel. It is turned the way people saw it and uses the colours of the web.

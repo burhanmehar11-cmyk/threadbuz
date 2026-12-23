@@ -13,3 +13,4 @@ export * from './marketing.ts';
 export * from './paths.ts';
 export * from './headers.ts';
 export * from './site.ts';
+export * from './search.ts';

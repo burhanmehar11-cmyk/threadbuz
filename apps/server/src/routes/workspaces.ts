@@ -1,6 +1,7 @@
 import {
   AcceptInviteInput,
   AcceptInviteResult,
+  AvatarInput,
   Bootstrap,
   CreateWorkspaceInput,
   CreateWorkspaceResult,
@@ -19,13 +20,15 @@ import {
 } from '@threadbuz/contracts';
 import type pg from 'pg';
 import { z } from 'zod';
+import type { Identity } from '../auth/session.ts';
 import type { Config } from '../config.ts';
-import type { Router } from '../http/route.ts';
+import { facePicture } from '../files/pictures.ts';
+import { Bytes, SENT, type Router } from '../http/route.ts';
 import type { Sealer } from '../lib/crypto.ts';
 import { takeShared, type Limiter } from '../lib/limits.ts';
 import { reportOutcome } from '../lib/outcomes.ts';
 import { acceptInvite, createInvites, listInvites, peekInvite, resendInvite, revokeInvite } from '../services/invites.ts';
-import { bootstrap, changeMember, createWorkspace, managedMembers, updateProfile, updateWorkspace } from '../services/workspaces.ts';
+import { bootstrap, changeMember, createWorkspace, managedMembers, readAvatar, setAvatar, updateProfile, updateWorkspace } from '../services/workspaces.ts';
 
 export function workspaceRoutes(route: Router, { config, pool, sealer, limiter }: { config: Config; pool: pg.Pool; sealer: Sealer; limiter: Limiter }): void {
   const byId = z.object({ id: Id });
@@ -56,6 +59,21 @@ export function workspaceRoutes(route: Router, { config, pool, sealer, limiter }
   route.workspace('PATCH', '/me', { body: UpdateProfileInput, response: Ok }, async ({ db, actor, body }) => {
     await updateProfile(db, actor, body);
     return OK;
+  });
+
+  const mayChange = (me: Identity) => limiter.take(`profile:${me.userId}`, 30, 60_000);
+  route.workspace('PUT', '/me/avatar', { body: AvatarInput, response: Ok, before: mayChange }, async ({ db, actor, body }) => {
+    await setAvatar(db, actor, await facePicture(Buffer.from(body.image, 'base64')));
+    return OK;
+  });
+  route.workspace('DELETE', '/me/avatar', { response: Ok, before: mayChange }, async ({ db, actor }) => {
+    await setAvatar(db, actor, null);
+    return OK;
+  });
+  route.transfer('GET', '/members/:id/avatar', { params: byId, query: z.object({ v: z.string().max(40).optional() }), response: Bytes }, async ({ reply, params, within }) => {
+    const body = await within('read', (db, actor) => readAvatar(db, actor, params.id));
+    reply.headers({ 'content-type': 'image/webp', 'cache-control': 'private, max-age=86400', 'content-security-policy': "default-src 'none'; sandbox" }).send(body);
+    return SENT;
   });
 
   route.workspace('GET', '/members', { response: z.object({ members: z.array(ManagedMember) }) }, async ({ db, actor }) => ({ members: await managedMembers(db, actor) }));

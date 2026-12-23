@@ -44,3 +44,20 @@ export function dayLabel(iso: string, now = new Date()): string {
 export function when(iso: string, now = new Date()): string {
   return dayKey(new Date(iso)) === dayKey(now) ? clock(iso) : `${format('md', { month: 'short', day: 'numeric' }).format(new Date(iso))}, ${clock(iso)}`;
 }
+
+/** What a clock shows elsewhere. */
+export function localTime(timeZone: string, now = new Date()): string {
+  try {
+    return new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', timeZone }).format(now);
+  } catch {
+    return '';
+  }
+}
+
+const minutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
+/** Quiet hours may go past midnight. */
+export function isQuiet(quiet: { from: string; to: string } | null, now = new Date()): boolean {
+  if (!quiet || quiet.from === quiet.to) return false;
+  const [at, from, to] = [now.getHours() * 60 + now.getMinutes(), minutes(quiet.from), minutes(quiet.to)];
+  return from < to ? at >= from && at < to : at >= from || at < to;
+}

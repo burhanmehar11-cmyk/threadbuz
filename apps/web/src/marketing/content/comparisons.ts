@@ -56,7 +56,7 @@ export const COMPARISONS: Record<ComparisonKey, Comparison> = {
           source: SLACK_FREE, plan: 'Slack Free', market: 'United States, English', checked: CHECKED, state: 'supported',
           evidence: '“On the free version of Slack, you’ll be limited to the most recent 90 days of message and file history.” Data older than one year is deleted.',
         },
-        ours: 'The demo shows two example versions. It makes no promise about production retention.',
+        ours: 'Search messages by word, channel, person and date. How long messages are kept is not promised yet.',
       },
     ],
     verdict: 'Keep Slack if regular conversation with guests is central to the project. Try ThreadBuz if clients usually need to check a deliverable, and your team needs a record of the specific revision.',

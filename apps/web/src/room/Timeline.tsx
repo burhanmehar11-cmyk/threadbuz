@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { compareSeq, type Member } from '@threadbuz/contracts';
 import { ArrowDown, Icon } from '../ui/Icon.tsx';
 import { fromOthers, lastFromOthers } from '../data/timeline.ts';
@@ -160,6 +160,20 @@ export function Timeline(props: TimelineProps) {
     if (stick.current) reportSeen();
   };
 
+  /** The arrows walk from message to message, once the conversation or one of its messages has the focus. */
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if ((event.key !== 'ArrowUp' && event.key !== 'ArrowDown') || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    const here = event.target as HTMLElement;
+    if (here !== event.currentTarget && !here.matches('[data-message]')) return;
+    const all = [...event.currentTarget.querySelectorAll<HTMLElement>('[data-message]')];
+    const at = all.indexOf(here);
+    const next = at < 0 ? all.at(-1) : all[at + (event.key === 'ArrowUp' ? -1 : 1)];
+    if (!next) return;
+    event.preventDefault();
+    next.focus({ preventScroll: true });
+    next.scrollIntoView({ block: 'nearest' });
+  };
+
   let body: ReactNode;
   if (state === 'loading') body = <TimelineSkeleton />;
   else if (state === 'error') {
@@ -208,7 +222,7 @@ export function Timeline(props: TimelineProps) {
   const showJump = state === 'ready' && (!atBottom || hasNewer) && messages.length > 0 && !inThread;
   return (
     <div className="timeline-wrap">
-      <div ref={scroller} className="timeline" role="region" aria-label={props.label} tabIndex={0} onScroll={onScroll} aria-busy={state === 'loading' || props.loadingOlder}>
+      <div ref={scroller} className="timeline" role="region" aria-label={props.label} tabIndex={0} onScroll={onScroll} onKeyDown={onKeyDown} aria-busy={state === 'loading' || props.loadingOlder}>
         <div ref={inner} className="timeline-inner">
           {props.header}
           {state === 'ready' && hasOlder ? (

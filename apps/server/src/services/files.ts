@@ -1,5 +1,6 @@
-import type { FilePage, FileRef, SharedFile } from '@threadbuz/contracts';
+import type { FilePage, FileQuery, FileRef, SharedFile } from '@threadbuz/contracts';
 import { sql, uuidv7, type Db } from '@threadbuz/db';
+import type { z } from 'zod';
 import { EXTENSION, type CleanPicture, type PictureMime } from '../files/pictures.ts';
 import { newKey } from '../files/store.ts';
 import type { StoredPicture } from '../http/picture.ts';
@@ -7,6 +8,7 @@ import type { Actor } from '../http/route.ts';
 import { digest } from '../lib/crypto.ts';
 import { AppError } from '../lib/errors.ts';
 import { requireWritable } from './rooms.ts';
+import { matching } from '../lib/words.ts';
 
 const REF = sql`f.id, f.name, f.mime, f.size::float8 AS bytes, f.width, f.height`;
 /** The files of message `m`, for a query that reads messages. */
@@ -89,11 +91,12 @@ export async function findFile(db: Db, actor: Actor, id: string): Promise<Stored
 }
 
 /** What was shared in one conversation, or in all this person can read. */
-export async function listFiles(db: Db, actor: Actor, query: { room?: string | undefined; before?: string | undefined; limit: number }): Promise<FilePage> {
+export async function listFiles(db: Db, actor: Actor, query: z.output<typeof FileQuery>): Promise<FilePage> {
   const files = await db.rows<SharedFile>(sql`
     SELECT ${REF}, f.room_id AS "roomId", f.message_id AS "messageId", m.root_id AS "rootId", f.owner_id AS "ownerId", m.created_at AS "sentAt"
     FROM files f JOIN messages m ON m.id = f.message_id
     WHERE f.workspace_id = ${actor.workspaceId} AND f.message_id IS NOT NULL
+      ${query.q ? sql`AND ${matching(sql`f.name`, query.q)}` : sql``} ${query.from ? sql`AND f.owner_id = ${query.from}` : sql``}
       ${query.room ? sql`AND f.room_id = ${query.room}` : sql``} ${query.before ? sql`AND f.id < ${query.before}` : sql``}
     ORDER BY f.id DESC LIMIT ${query.limit + 1}`);
   const page = files.slice(0, query.limit);

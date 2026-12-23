@@ -1,5 +1,5 @@
 import { z } from './zod.ts';
-import { Id, Timestamp } from './common.ts';
+import { Id, SearchText, Timestamp } from './common.ts';
 import { FileRef } from './messages.ts';
 
 export const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
@@ -8,6 +8,9 @@ export const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
 export const SharedFile = FileRef.extend({ roomId: Id, messageId: Id, rootId: Id.nullable(), ownerId: Id, sentAt: Timestamp });
 export type SharedFile = z.infer<typeof SharedFile>;
 export const FileQuery = z.object({
+  /** Words of the name. */
+  q: SearchText.optional(),
+  from: Id.optional(),
   room: Id.optional(),
   before: Id.optional(),
   limit: z.coerce.number().int().min(1).max(60).default(30),
