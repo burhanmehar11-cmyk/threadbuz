@@ -1,6 +1,7 @@
 import { createPool } from '@threadbuz/db';
 import { pino } from 'pino';
 import { loadConfig } from '../config.ts';
+import { createStore } from '../files/store.ts';
 import { checkReadiness } from '../http/health.ts';
 import { createSealer } from '../lib/crypto.ts';
 import { createTransport } from '../mail/transport.ts';
@@ -17,7 +18,7 @@ if (!readiness.ready) {
   process.exit(1);
 }
 
-const deps = { config, pool, mail: createTransport(config), sealer: createSealer(config.OUTBOX_SECRET), log };
+const deps = { config, pool, mail: createTransport(config), files: createStore(config, pool), sealer: createSealer(config.OUTBOX_SECRET), log };
 const POLL_MS = 5000;
 let stopping = false;
 let wake: () => void = () => undefined;

@@ -4,9 +4,11 @@ import { Link, Navigate, useLocation, useNavigate, useNavigationType, useParams 
 import { useStore } from '../../lib/store.ts';
 import { WorkspaceStore, type WorkspaceState } from '../../data/workspace.ts';
 import { useDrafts } from '../../lib/drafts.ts';
+import { FileUrlContext, type FileUrl } from '../../lib/files.ts';
 import { keepNext, rememberWorkspace } from '../../lib/pending.ts';
 import { useTitle } from '../../lib/title.ts';
 import { roomLabel, WorkspaceViewContext, type WorkspaceView } from '../../lib/view.ts';
+import { Lightbox } from '../../room/Lightbox.tsx';
 import { HelpDialog } from '../../shell/HelpDialog.tsx';
 import { Rail } from '../../shell/Rail.tsx';
 import { Shell, toggleSidebar } from '../../shell/Shell.tsx';
@@ -14,11 +16,12 @@ import { Sidebar } from '../../shell/Sidebar.tsx';
 import { TopBar } from '../../shell/TopBar.tsx';
 import { Button } from '../../ui/Button.tsx';
 import { Empty } from '../../ui/Empty.tsx';
-import { Bell, Bookmark, CircleHelp, ClipboardCheck, File, Hash, LogOut, MessageSquare, MessagesSquare, MessageSquareText, Plus, Settings2, SquarePen, UserPlus, UserRound, Users } from '../../ui/Icon.tsx';
+import { Bell, Bookmark, CircleHelp, ClipboardCheck, Hash, LogOut, MessageSquare, MessagesSquare, MessageSquareText, Plus, Settings2, SquarePen, UserPlus, UserRound, Users } from '../../ui/Icon.tsx';
 import { Menu, type Anchor, type MenuItem } from '../../ui/Menu.tsx';
 import { Frame, Problem, Splash } from '../account/Frame.tsx';
 import { isManager, parsePlace, ShellContext, useShell, type DialogState, type Place, type ShellTools } from './context.ts';
 import { Conversation, Thread, type Target } from './Conversation.tsx';
+import { Files } from './Files.tsx';
 import { BrowseChannels, CreateChannel, InvitePeople, NewDirect, Preferences, ProfileCard, RoomDetails, SignOutDialog, Switcher } from './dialogs.tsx';
 import { RoomMenu } from './RoomMenu.tsx';
 import { Settings } from './Settings.tsx';
@@ -49,8 +52,10 @@ function Opened({ me, workspaceId }: { me: Me; workspaceId: string }) {
     if (ready) rememberWorkspace(me.user.id, workspaceId);
   }, [ready, me.user.id, workspaceId]);
 
+  const fileUrl = useCallback<FileUrl>((id, use) => `/api/v1/workspaces/${workspaceId}/files/${id}${use === 'preview' ? '?size=preview' : use === 'save' ? '?save=1' : ''}`, [workspaceId]);
+
   if (state.status === 'gone') return <NoAccess />;
-  if (state.boot) return <Inside me={me} store={store} state={state} boot={state.boot} />;
+  if (state.boot) return <FileUrlContext value={fileUrl}><Inside me={me} store={store} state={state} boot={state.boot} /></FileUrlContext>;
   if (state.status === 'error') return <Problem error={state.error} onRetry={() => store.refresh()} />;
   return <Splash label="Opening the workspace" />;
 }
@@ -136,6 +141,14 @@ function Inside({ me, store, state, boot }: { me: Me; store: WorkspaceStore; sta
   useEffect(() => {
     latest.current = { openRoom, waiting, roomId, blocked: dialog !== null };
   });
+  useEffect(() => {
+    // A file dropped beside a conversation would otherwise replace this page.
+    const hold = (event: globalThis.DragEvent) => event.dataTransfer?.types.includes('Files') && event.preventDefault();
+    for (const type of ['dragover', 'drop'] as const) window.addEventListener(type, hold);
+    return () => {
+      for (const type of ['dragover', 'drop'] as const) window.removeEventListener(type, hold);
+    };
+  }, []);
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const { waiting: next, roomId: here, blocked } = latest.current;
@@ -291,27 +304,33 @@ function Inside({ me, store, state, boot }: { me: Me; store: WorkspaceStore; sta
         {dialog?.kind === 'profile' ? <ProfileCard userId={dialog.userId} onClose={close} /> : null}
         {dialog?.kind === 'sign-out' ? <SignOutDialog onClose={close} /> : null}
         {dialog?.kind === 'details' && detailsRoom ? <RoomDetails room={detailsRoom} tab={dialog.tab} onTab={(tab) => setDialog({ ...dialog, tab })} onClose={close} /> : null}
+        {dialog?.kind === 'pictures' ? <Lightbox shots={dialog.shots} start={dialog.start} onShow={dialog.onShow} onClose={close} /> : null}
       </ShellContext.Provider>
     </WorkspaceViewContext.Provider>
   );
 }
 
-const SECTIONS: Record<Extract<Place, { kind: 'section' }>['id'], [string, typeof Bell, string]> = {
-  dms: ['Direct messages', MessagesSquare, 'Your conversations with one person are in the list on the left.'],
-  activity: ['Activity', Bell, 'Mentions, replies and client decisions will appear here.'],
-  files: ['Files', File, 'Images from your conversations will appear here.'],
-  later: ['Later', Bookmark, 'Messages you save will appear here.'],
-  threads: ['Threads', MessageSquareText, 'Threads you take part in will appear here.'],
-  drafts: ['Drafts', SquarePen, 'Messages you started will appear here.'],
-  reviews: ['All reviews', ClipboardCheck, 'Work sent to clients for approval will appear here.'],
+type SectionId = Extract<Place, { kind: 'section' }>['id'];
+const TITLES: Record<SectionId, string> = { dms: 'Direct messages', activity: 'Activity', files: 'Files', later: 'Later', threads: 'Threads', drafts: 'Drafts', reviews: 'All reviews' };
+/** Not built yet. Each says what will be there. */
+const LATER: Record<Exclude<SectionId, 'files'>, [typeof Bell, string]> = {
+  dms: [MessagesSquare, 'Your conversations with one person are in the list on the left.'],
+  activity: [Bell, 'Mentions, replies and client decisions will appear here.'],
+  later: [Bookmark, 'Messages you save will appear here.'],
+  threads: [MessageSquareText, 'Threads you take part in will appear here.'],
+  drafts: [SquarePen, 'Messages you started will appear here.'],
+  reviews: [ClipboardCheck, 'Work sent to clients for approval will appear here.'],
 };
-function Section({ id }: { id: keyof typeof SECTIONS }) {
-  const { go } = useShell();
-  const [title, icon, text] = SECTIONS[id];
+function Section({ id }: { id: SectionId }) {
   return (
     <>
-      <header className="page-head"><h1>{title}</h1></header>
-      <Empty icon={icon} title="Nothing here yet" action={<Button onClick={() => go('')}>Go to your conversations</Button>}>{text}</Empty>
+      <header className="page-head"><h1>{TITLES[id]}</h1></header>
+      {id === 'files' ? <Files /> : <Nothing id={id} />}
     </>
   );
+}
+function Nothing({ id }: { id: keyof typeof LATER }) {
+  const { go } = useShell();
+  const [icon, text] = LATER[id];
+  return <Empty icon={icon} title="Nothing here yet" action={<Button onClick={() => go('')}>Go to your conversations</Button>}>{text}</Empty>;
 }

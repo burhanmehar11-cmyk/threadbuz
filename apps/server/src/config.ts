@@ -54,14 +54,12 @@ const Env = z.object({
   MAIL_DAILY_LIMIT: z.coerce.number().int().positive().default(100),
   MAIL_AUTH_RESERVE: z.coerce.number().int().min(0).default(40),
 
-  FILE_DRIVER: z.enum(['local', 's3']).default('local'),
+  /** `local` keeps pictures in FILE_ROOT on this machine. `database` keeps them in PostgreSQL, for hosts without a disk that lasts. */
+  FILE_DRIVER: z.enum(['local', 'database']).default('local'),
   FILE_ROOT: z.string().default('./var/private'),
   MAX_UPLOAD_BYTES: z.coerce.number().int().min(1).max(52_428_800).default(10_485_760),
-  S3_ENDPOINT: z.url().optional(),
-  S3_REGION: z.string().default('auto'),
-  S3_BUCKET: z.string().optional(),
-  S3_ACCESS_KEY_ID: z.string().optional(),
-  S3_SECRET_ACCESS_KEY: z.string().optional(),
+  /** The most all workspaces together may store. Without it only each workspace's plan counts. */
+  STORAGE_LIMIT_BYTES: z.coerce.number().int().positive().optional(),
 
   BILLING_DRIVER: z.enum(['manual', 'fixture']).default('manual'),
   BILLING_WEBHOOK_SECRET: z.string().optional(),
@@ -102,9 +100,6 @@ export function loadConfig(source: Record<string, string | undefined> = process.
   if (Boolean(env.GOOGLE_CLIENT_ID) !== Boolean(env.GOOGLE_CLIENT_SECRET)) problems.push('GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be set together');
   if (env.MAIL_DRIVER === 'none' && !env.GOOGLE_CLIENT_ID) problems.push('MAIL_DRIVER=none needs Google sign-in, otherwise nobody can sign in');
   if (env.MAIL_DRIVER === 'resend' && !env.RESEND_API_KEY) problems.push('RESEND_API_KEY is required when MAIL_DRIVER=resend');
-  if (env.FILE_DRIVER === 's3' && !(env.S3_ENDPOINT && env.S3_BUCKET && env.S3_ACCESS_KEY_ID && env.S3_SECRET_ACCESS_KEY)) {
-    problems.push('S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY are required when FILE_DRIVER=s3');
-  }
   if (env.BILLING_DRIVER === 'fixture' && (env.BILLING_WEBHOOK_SECRET?.length ?? 0) < 32) {
     problems.push('BILLING_WEBHOOK_SECRET of at least 32 characters is required when BILLING_DRIVER=fixture');
   }

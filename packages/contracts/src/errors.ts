@@ -22,6 +22,7 @@ export const ERROR_CODES = [
   'seat_limit',
   'project_limit',
   'storage_limit',
+  'storage_full',
   'review_limit',
   'invite_required',
   'invite_invalid',

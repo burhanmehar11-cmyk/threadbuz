@@ -51,6 +51,8 @@ Set these for the Production environment and redeploy.
 | `OWNER_EMAIL` | The one address that can open an account and create workspaces without an invitation. |
 | `ALLOW_PUBLIC_SIGNUP` | `true` lets everybody do that. |
 | `RESEND_API_KEY`, `MAIL_FROM` | Turns on email: registration with a password, confirmation, recovery, invitations by mail. Without it people sign in with Google, and an invitation is a link you copy. |
+| `MAX_UPLOAD_BYTES` | The largest picture, `4194304` by default. The platform refuses requests above 4.5 MB, so more than that has no effect. The browser makes larger photos smaller. |
+| `STORAGE_LIMIT_BYTES` | What all workspaces together may store, `300000000` by default. Raise it with a larger database plan. Each plan has a limit of its own as well. |
 | `SITE_MODE` | `pilot` is what a working deployment uses: the public pages offer the demo and signing in. `public` adds signing up if `ALLOW_PUBLIC_SIGNUP` is `true`. `preview` offers the demo alone. |
 | `SUPPORT_CONTACT` | An email address or https page. `/contact` exists only with it. |
 | `PLAN_PRICES`, `PRICING_CONFIRMED` | Approved prices, written as `studio=…,agency=…` in whole US dollars per month, and `true`. Before that the pricing page shows no amounts. |
@@ -81,10 +83,15 @@ Checked in the providers' documentation on 22 December 2026.
 | Vercel Hobby is for [personal or non-commercial use](https://vercel.com/legal/terms). | Paying customers need the Pro plan. |
 | [360 GB-hours of memory and 4 hours of processor time](https://vercel.com/docs/plans/hobby) a month, at 2 GB per instance. | 180 hours a month in which anybody is connected. After that the project is [paused, and stays paused](https://vercel.com/docs/limits/fair-use-guidelines) until the owner acts. A forgotten tab doesn't count for long, see below. |
 | [Connections close after 300 seconds](https://vercel.com/docs/functions/websockets). | The app connects again and catches up. |
-| [4.5 MB per request](https://vercel.com/docs/functions/limitations). | Larger uploads have to go directly to file storage. |
+| [4.5 MB per request](https://vercel.com/docs/functions/limitations). | Pictures up to 4 MB. Larger ones would have to go directly to file storage. |
 | [Timers once a day](https://vercel.com/docs/cron-jobs/usage-and-pricing). | Clean-up also runs after ordinary requests. |
-| Neon Free: [100 compute hours and 1 GB](https://neon.com/docs/introduction/plans) per project a month. | 400 hours a month at the smallest size. It sleeps after five quiet minutes. |
+| Neon Free: [100 compute hours](https://neon.com/docs/introduction/plans) per project a month. | 400 hours a month at the smallest size. It sleeps after five quiet minutes. |
+| Neon Free: [1 GB of storage](https://neon.com/docs/introduction/plans). Beyond it, writing fails. | Pictures stop at 300 MB in all, so that messages always have room. |
+| Neon Free: [5 GB a month](https://neon.com/docs/introduction/plans) may leave the database. Beyond it, the database stops until the next month. | The function remembers the pictures used last, and browsers keep their copies. Move pictures to file storage before a busy team relies on this. |
 | Neon Free: [six hours of history](https://neon.com/docs/postgres/backup-restore/history-window). | Not a backup. Take one before you rely on the data. |
+
+**Pictures.** They are stored in the database. A conversation loads a small copy of each, between 8 and 106 KB for our samples. The full picture
+loads when somebody opens it.
 
 **Going to sleep.** The function lets go of the database about eleven seconds after the last person has left. The next visitor wakes both.
 

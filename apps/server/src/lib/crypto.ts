@@ -2,7 +2,7 @@ import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } f
 
 /** 256 random bits for links that carry authority. Only `digest` of it is ever stored. */
 export const newToken = (): string => randomBytes(32).toString('base64url');
-export const digest = (value: string): Buffer => createHash('sha256').update(value).digest();
+export const digest = (value: string | Buffer): Buffer => createHash('sha256').update(value).digest();
 /** Short, stable and not reversible to the input in a log or a counter key. */
 export const fingerprint = (value: string): string => digest(value).toString('base64url').slice(0, 22);
 

@@ -33,7 +33,7 @@ export const roomLabel = (view: Pick<WorkspaceView, 'memberById' | 'me'>, room: 
 
 /** A message as the timeline shows it, including one that is still on its way to the server. */
 export type TimelineMessage = Message & {
-  local?: { state: 'sending' | 'failed'; error?: string; previews?: { name: string; url: string }[] };
+  local?: { state: 'sending' | 'failed'; error?: string };
 };
 
 /** What can be done with a message here. An action without a handler is not offered. */
@@ -45,11 +45,11 @@ export interface MessageActions {
   openProfile: (userId: string) => void;
   retry: (message: TimelineMessage) => void;
   discard: (message: TimelineMessage) => void;
+  openImage: (message: TimelineMessage, fileId: string) => void;
   react?: (message: TimelineMessage, emoji: string) => void;
   toggleSaved?: (message: TimelineMessage) => void;
   togglePinned?: (message: TimelineMessage) => void;
   markUnread?: (message: TimelineMessage) => void;
   requestReview?: (message: TimelineMessage) => void;
   openReview?: (message: TimelineMessage) => void;
-  openImage?: (message: TimelineMessage, fileId: string) => void;
 }

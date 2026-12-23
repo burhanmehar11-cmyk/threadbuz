@@ -1,4 +1,7 @@
 import { existsSync } from 'node:fs';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createPool, migrate, withoutTenant, withTenant, sql } from '@threadbuz/db';
 import { buildApp, loadConfig } from '@threadbuz/server';
@@ -85,9 +88,12 @@ describe('sample data', () => {
 
   it('creates two workspaces once and changes nothing the second time', async () => {
     const lines: string[] = [];
-    await seed(envFor(db), (line) => lines.push(line));
-    await seed(envFor(db), (line) => lines.push(line));
+    const files = await mkdtemp(path.join(tmpdir(), 'tb-seed-'));
+    for (let round = 0; round < 2; round++) await seed({ ...envFor(db), FILE_ROOT: files }, (line) => lines.push(line));
     expect(lines.at(-1)).toMatch(/already there/);
+    // One picture and its preview.
+    expect((await readdir(files, { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile())).toHaveLength(2);
+    await rm(files, { recursive: true });
     const { rows } = await db.pool('migrator').query('SELECT w.slug, count(m.*)::int AS members FROM workspaces w JOIN memberships m ON m.workspace_id = w.id GROUP BY 1 ORDER BY 1');
     expect(rows).toEqual([{ slug: 'harbor-collective', members: 2 }, { slug: 'northstar-studio', members: 5 }]);
   });

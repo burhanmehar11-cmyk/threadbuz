@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 interface ToastOptions {
   tone?: 'info' | 'error';
@@ -21,10 +21,18 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     [dismiss],
   );
   const value = useMemo(() => show, [show]);
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    // Whatever was opened last lies on top, so a new notice is seen above a dialog too.
+    const node = box.current;
+    if (!node?.showPopover) return;
+    if (node.matches(':popover-open')) node.hidePopover();
+    if (items.length) node.showPopover();
+  }, [items]);
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="toasts" role="status" aria-live="polite">
+      <div className="toasts" ref={box} popover="manual" role="status" aria-live="polite">
         {items.map((item) => (
           <div key={item.id} className={`toast ${item.tone === 'error' ? 'error' : ''}`}>
             <span>{item.message}</span>

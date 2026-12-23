@@ -73,11 +73,11 @@ export const SendMessageResult = z.object({ messageId: Id, seq: Seq, duplicate: 
 export type SendMessageResult = z.infer<typeof SendMessageResult>;
 
 export const EditMessageInput = z.object({
+  /** Empty only if the message has files. */
   body: z
     .string()
     .max(LIMITS.messageChars)
-    .transform((text) => text.replace(/\r\n?/g, '\n').trim())
-    .refine((text) => text.length > 0, 'Write a message first.'),
+    .transform((text) => text.replace(/\r\n?/g, '\n').trim()),
   /** Revision the editor started from. A mismatch means someone else's tab saved first. */
   revision: z.number().int().positive(),
   mentionIds: z.array(Id).max(50).default([]),

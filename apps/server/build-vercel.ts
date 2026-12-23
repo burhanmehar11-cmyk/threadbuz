@@ -2,7 +2,9 @@
  * Writes the layout Vercel deploys: static files for the pages and one function for the API and sockets.
  * https://vercel.com/docs/build-output-api
  */
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SiteManifest } from '@threadbuz/contracts';
 import { migrate, prepareManaged, SetupRefused } from '@threadbuz/db';
@@ -34,13 +36,25 @@ await build({
   format: 'esm',
   target: 'node24',
   minifySyntax: true,
-  // Everything is in one file, so nothing depends on how node_modules is laid out on the host.
-  external: ['pg-native'],
+  // Everything is in one file, so nothing depends on how node_modules is laid out on the host. Except sharp, see below.
+  external: ['pg-native', 'sharp'],
   banner: { js: "import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);" },
   alias: { '@threadbuz/contracts': at('../../packages/contracts/src/index.ts'), '@threadbuz/db': at('../../packages/db/src/index.ts') },
   logLevel: 'warning',
 });
 cpSync(at('../../packages/db/migrations'), `${func}/migrations`, { recursive: true });
+
+// The library that decodes pictures is native code. It travels as packages, with the build for the machine a function runs on.
+const native = path.dirname(realpathSync(at('node_modules/sharp')));
+const { dependencies } = JSON.parse(readFileSync(`${native}/sharp/package.json`, 'utf8')) as { dependencies: Record<string, string> };
+for (const name of ['sharp', ...Object.keys(dependencies), '@img/sharp-linux-x64', '@img/sharp-libvips-linux-x64']) {
+  cpSync(realpathSync(`${native}/${name}`), `${func}/node_modules/${name}`, { recursive: true, filter: (file) => !/\/sharp\/(?:src|install|node_modules)$/.test(file) });
+}
+if (process.platform === 'linux' && process.arch === 'x64') {
+  // From outside of this repository, where only what was copied can be found.
+  const probe = `const { default: sharp } = await import(process.argv[1]); const { info } = await sharp({ create: { width: 2, height: 2, channels: 3, background: '#f00' } }).webp().toBuffer({ resolveWithObject: true }); if (info.width !== 2) process.exit(1);`;
+  execFileSync(process.execPath, ['--input-type=module', '-e', probe, `${func}/node_modules/sharp/dist/index.mjs`], { cwd: '/', stdio: 'inherit' });
+}
 writeFileSync(
   `${func}/.vc-config.json`,
   JSON.stringify({ runtime: 'nodejs24.x', handler: 'index.mjs', launcherType: 'Nodejs', shouldAddHelpers: false, supportsResponseStreaming: true, maxDuration: 300 }, null, 2),

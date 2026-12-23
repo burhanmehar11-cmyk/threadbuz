@@ -4,6 +4,7 @@ import type { z } from 'zod';
 import type { Actor } from '../http/route.ts';
 import { digest } from '../lib/crypto.ts';
 import { AppError } from '../lib/errors.ts';
+import { attachFiles, FILES_OF_MESSAGE } from './files.ts';
 import { appendEvent, lockRoom, requireReadable, requireWritable } from './rooms.ts';
 
 /** Current state of messages, with everything the client needs to draw them. */
@@ -14,7 +15,7 @@ const messageQuery = (actor: Actor, filter: Sql, tail: Sql) => sql`
     CASE WHEN m.reply_count = 0 THEN '{}'::uuid[] ELSE ARRAY(
       SELECT x.sender_id FROM messages x WHERE x.workspace_id = m.workspace_id AND x.room_id = m.room_id AND x.root_id = m.id AND x.deleted_at IS NULL
       GROUP BY x.sender_id ORDER BY max(x.created_seq) DESC LIMIT 4) END AS "replierIds",
-    '[]'::json AS reactions, '[]'::json AS files, '[]'::json AS mentions, false AS pinned, false AS saved, NULL AS review
+    '[]'::json AS reactions, ${FILES_OF_MESSAGE} AS files, '[]'::json AS mentions, false AS pinned, false AS saved, NULL AS review
   FROM messages m WHERE m.workspace_id = ${actor.workspaceId} AND ${filter} ${tail}`;
 
 const readMessages = (db: Db, actor: Actor, filter: Sql, tail: Sql): Promise<Message[]> => db.rows(messageQuery(actor, filter, tail));
@@ -36,7 +37,6 @@ export async function sendMessage(db: Db, actor: Actor, roomId: string, input: z
     return { messageId: previous.id, seq: previous.seq, duplicate: true, message: await readMessage(db, actor, previous.id) };
   }
   requireWritable(room);
-  if (input.fileIds.length) throw new AppError('bad_request');
   if (room.kind === 'dm') {
     const peer = await db.maybe(sql`
       SELECT 1 FROM room_members rm JOIN memberships m ON m.workspace_id = rm.workspace_id AND m.user_id = rm.user_id
@@ -54,6 +54,7 @@ export async function sendMessage(db: Db, actor: Actor, roomId: string, input: z
   await db.exec(sql`
     INSERT INTO messages (id, workspace_id, room_id, sender_id, client_message_id, request_digest, root_id, body, created_seq, updated_seq)
     VALUES (${id}, ${actor.workspaceId}, ${roomId}, ${actor.userId}, ${input.clientMessageId}, ${content}, ${input.rootId}, ${input.body}, ${seq}, ${seq})`);
+  if (input.fileIds.length) await attachFiles(db, actor, roomId, id, input.fileIds);
   if (input.rootId) {
     await db.exec(sql`
       UPDATE messages SET reply_count = reply_count + 1, last_reply_at = now(), updated_seq = ${seq}
@@ -87,6 +88,9 @@ export async function editMessage(db: Db, actor: Actor, id: string, input: z.out
   if (target.deleted) throw new AppError('message_deleted');
   if (target.body === input.body) return readMessage(db, actor, id);
   if (target.revision !== input.revision) throw new AppError('stale_version');
+  if (!input.body && !(await db.maybe(sql`SELECT 1 FROM files WHERE workspace_id = ${actor.workspaceId} AND message_id = ${id} LIMIT 1`))) {
+    throw new AppError('validation_failed', { fields: { body: 'Write a message first.' } });
+  }
   const seq = await appendEvent(db, actor, target.roomId, 'message.edited', id);
   await db.exec(sql`
     INSERT INTO message_revisions (workspace_id, room_id, message_id, revision, body) VALUES (${actor.workspaceId}, ${target.roomId}, ${id}, ${target.revision}, ${target.body})`);
@@ -95,7 +99,7 @@ export async function editMessage(db: Db, actor: Actor, id: string, input: z.out
   return readMessage(db, actor, id);
 }
 
-/** Leaves a marker without text. Earlier versions are removed too, so nothing can bring the words back. */
+/** Leaves a marker without text. Earlier versions and pictures are removed too, so nothing can bring them back. */
 export async function deleteMessage(db: Db, actor: Actor, id: string): Promise<Message> {
   const target = await lockMessage(db, actor, id);
   if (target.senderId !== actor.userId) throw new AppError('forbidden');
@@ -109,6 +113,8 @@ export async function deleteMessage(db: Db, actor: Actor, id: string): Promise<M
           last_reply_at = (SELECT max(x.created_at) FROM messages x WHERE x.workspace_id = r.workspace_id AND x.room_id = r.room_id AND x.root_id = r.id AND x.deleted_at IS NULL)
         WHERE r.workspace_id = ${actor.workspaceId} AND r.room_id = ${target.roomId} AND r.id = ${target.rootId}`);
     }
+    // Last, because it also changes how much the workspace stores, and everyone waits for that number.
+    await db.exec(sql`DELETE FROM files WHERE workspace_id = ${actor.workspaceId} AND message_id = ${id}`);
   }
   return readMessage(db, actor, id);
 }

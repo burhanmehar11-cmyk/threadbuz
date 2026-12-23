@@ -2,7 +2,7 @@ import { Id, PAGE_USER, type Role } from '@threadbuz/contracts';
 import { sql, withTenant, type Db, type TxOptions } from '@threadbuz/db';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type pg from 'pg';
-import type { z } from 'zod';
+import { z } from 'zod';
 import type { Identity, Sessions } from '../auth/session.ts';
 import type { Config } from '../config.ts';
 import { AppError } from '../lib/errors.ts';
@@ -42,16 +42,22 @@ interface WorkspaceCall<P extends Schema, Q extends Schema, B extends Schema> ex
 }
 interface WorkspaceSpec<P extends Schema, Q extends Schema, B extends Schema, R extends z.ZodType> extends Spec<P, Q, B, R> {
   /** `snapshot` reads everything at one point in time, so a page and its sequence always agree. */
-  tx?: 'write' | 'read' | 'snapshot';
+  tx?: keyof typeof TX;
   /** Runs before the transaction. For rate limits. */
   before?: (me: Identity, workspaceId: string) => void | Promise<void>;
 }
 
-const TX: Record<'write' | 'read' | 'snapshot', TxOptions> = {
+const TX = {
   write: {},
   read: { readOnly: true },
   snapshot: { readOnly: true, isolation: 'repeatable read' },
-};
+} satisfies Record<string, TxOptions>;
+/** One transaction that can see only this workspace, on behalf of the person who asked. */
+type Within = <T>(tx: keyof typeof TX, work: (db: Db, actor: Actor) => Promise<T>) => Promise<T>;
+
+/** What a handler returns that sent its bytes itself. The reply won't do: waiting for it means waiting until it has arrived. */
+export const SENT = { sent: true } as const;
+export const Bytes = z.custom<typeof SENT>((value) => value === SENT);
 
 /** Every endpoint is declared through this, so none can forget the origin check, the session or validation. */
 export function createRouter(app: FastifyInstance, { config, pool, sessions }: { config: Config; pool: pg.Pool; sessions: Sessions }) {
@@ -77,6 +83,7 @@ export function createRouter(app: FastifyInstance, { config, pool, sessions }: {
           query: spec.query?.parse(request.query) as Out<Q>,
           body: spec.body?.parse(request.body ?? {}) as Out<B>,
         });
+        if ((result as unknown) === SENT) return reply;
         const checked = spec.response.safeParse(result);
         if (!checked.success) throw new Error(`Response contract mismatch at ${checked.error.issues.map((issue) => issue.path.join('.')).join(', ')}`);
         return reply.code(spec.status ?? 200).send(checked.data);
@@ -100,31 +107,46 @@ export function createRouter(app: FastifyInstance, { config, pool, sessions }: {
     });
   }
 
-  /** `path` is relative to one workspace. The handler runs inside a transaction that can see only that workspace. */
+  /**
+   * `path` is relative to one workspace. For requests that carry bytes: those can take minutes, so the handler opens a
+   * short transaction where it needs one instead of holding one all the time.
+   */
+  function transfer<P extends Schema, Q extends Schema, B extends Schema, R extends z.ZodType>(
+    method: Method,
+    path: string,
+    spec: Omit<WorkspaceSpec<P, Q, B, R>, 'tx'>,
+    run: (call: UserCall<P, Q, B> & { within: Within }) => Promise<z.input<R>>,
+  ): void {
+    user(method, `/api/v1/workspaces/:wid${path}`, spec, async (call) => {
+      const id = Id.safeParse((call.request.params as { wid?: string }).wid);
+      if (!id.success) throw new AppError('not_found');
+      const context = { workspaceId: id.data.toLowerCase(), userId: call.me.userId };
+      await spec.before?.(call.me, context.workspaceId);
+      const within: Within = (tx, work) =>
+        withTenant(
+          pool,
+          context,
+          async (db) => {
+            const { role } = await db.one<{ role: Role | null }>(sql`SELECT authz.my_role() AS role`);
+            if (!role) throw new AppError('not_found');
+            return work(db, { ...context, role, requestId: call.request.id });
+          },
+          TX[tx],
+        );
+      return run({ ...call, within });
+    });
+  }
+
+  /** The same for everything else: the whole handler is one transaction. */
   function workspace<P extends Schema, Q extends Schema, B extends Schema, R extends z.ZodType>(
     method: Method,
     path: string,
     spec: WorkspaceSpec<P, Q, B, R>,
     run: (call: WorkspaceCall<P, Q, B>) => Promise<z.input<R>>,
   ): void {
-    user(method, `/api/v1/workspaces/:wid${path}`, spec, async (call) => {
-      const id = Id.safeParse((call.request.params as { wid?: string }).wid);
-      if (!id.success) throw new AppError('not_found');
-      const workspaceId = id.data.toLowerCase();
-      await spec.before?.(call.me, workspaceId);
-      return withTenant(
-        pool,
-        { workspaceId, userId: call.me.userId },
-        async (db) => {
-          const { role } = await db.one<{ role: Role | null }>(sql`SELECT authz.my_role() AS role`);
-          if (!role) throw new AppError('not_found');
-          return run({ ...call, db, actor: { workspaceId, userId: call.me.userId, role, requestId: call.request.id } });
-        },
-        TX[spec.tx ?? (method === 'GET' ? 'read' : 'write')],
-      );
-    });
+    transfer(method, path, spec, ({ within, ...call }) => within(spec.tx ?? (method === 'GET' ? 'read' : 'write'), (db, actor) => run({ ...call, db, actor })));
   }
-  return { open, user, workspace };
+  return { open, user, transfer, workspace };
 }
 export type Router = ReturnType<typeof createRouter>;
 

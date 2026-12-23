@@ -1,13 +1,14 @@
 import type { Message, Room, RoomMembers } from '@threadbuz/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isCode, messageOf } from '../../data/api.ts';
 import type { Feed } from '../../data/feed.ts';
 import type { Typist } from '../../data/workspace.ts';
 import { draftKey } from '../../lib/drafts.ts';
 import { useStore } from '../../lib/store.ts';
 import { personOf, roomLabel, roomTitle, useWorkspaceView, type MessageActions, type TimelineMessage, type WorkspaceView } from '../../lib/view.ts';
-import { Composer, type Outgoing } from '../../room/Composer.tsx';
+import { Composer, type ComposerHandle, type Outgoing } from '../../room/Composer.tsx';
+import { DropArea } from '../../room/DropArea.tsx';
 import { MessageEditor } from '../../room/MessageEditor.tsx';
 import { RoomHeader, RoomTabs, type RoomTab } from '../../room/RoomHeader.tsx';
 import { ThreadPane } from '../../room/ThreadPane.tsx';
@@ -15,10 +16,11 @@ import { Timeline } from '../../room/Timeline.tsx';
 import { Button } from '../../ui/Button.tsx';
 import { Dialog } from '../../ui/Dialog.tsx';
 import { Empty } from '../../ui/Empty.tsx';
-import { ClipboardCheck, File, MessageSquare, Pin } from '../../ui/Icon.tsx';
+import { ClipboardCheck, MessageSquare, Pin } from '../../ui/Icon.tsx';
 import type { Anchor } from '../../ui/Menu.tsx';
 import { useToast } from '../../ui/Toast.tsx';
 import { useShell } from './context.ts';
+import { Files } from './Files.tsx';
 import { RoomMenu } from './RoomMenu.tsx';
 
 export interface Target {
@@ -58,6 +60,7 @@ function useMessages(room: Room, feed: Feed, rootId: string | null) {
       openProfile: (userId) => open({ kind: 'profile', userId }),
       retry: (message) => store.outbox.retry(message.id),
       discard: (message) => store.outbox.discard(message.id),
+      openImage: ({ files, senderId, createdAt }, fileId) => open({ kind: 'pictures', shots: files.map((file) => ({ file, senderId, at: createdAt })), start: files.findIndex((file) => file.id === fileId) }),
     }),
     [go, open, room.id, store, toast],
   );
@@ -163,7 +166,14 @@ export function Conversation({ room, target, inThread }: { room: Room; target: T
   const feed = store.feed(room.id);
   const state = useStore(feed);
   const [tab, setTab] = useState<RoomTab>('messages');
+  // A link to a message also works from another tab of the same conversation.
+  const [followed, setFollowed] = useState(target?.nonce);
+  if (target && target.nonce !== followed) {
+    setFollowed(target.nonce);
+    setTab('messages');
+  }
   const [menu, setMenu] = useState<Anchor | null>(null);
+  const composer = useRef<ComposerHandle>(null);
   const { actions, unsent, send, editing, editLast, dialog } = useMessages(room, feed, null);
   const locked = lockReason(view, room);
   const label = roomLabel(view, room);
@@ -213,7 +223,7 @@ export function Conversation({ room, target, inThread }: { room: Room; target: T
       />
       <RoomTabs room={room} tab={tab} onTab={setTab} />
       {tab === 'messages' ? (
-        <>
+        <DropArea label={label} disabled={locked !== null} onFiles={(files) => composer.current?.addFiles(files)}>
           <Timeline
             label={`Messages in ${label}`}
             state={status}
@@ -240,6 +250,8 @@ export function Conversation({ room, target, inThread }: { room: Room; target: T
             onSeen={onSeen}
           />
           <Composer
+            ref={composer}
+            attachments={store.attachments(room.id)}
             draftKey={draftKey({ userId: view.me.userId, workspaceId: store.id }, room.id)}
             label={`Message ${label}`}
             placeholder={`Message ${label}`}
@@ -252,7 +264,9 @@ export function Conversation({ room, target, inThread }: { room: Room; target: T
             onEditLast={() => editLast(state.messages)}
             footer={<Typing roomId={room.id} rootId={null} />}
           />
-        </>
+        </DropArea>
+      ) : tab === 'files' ? (
+        <Files roomId={room.id} />
       ) : (
         <Soon tab={tab} />
       )}
@@ -290,9 +304,8 @@ function Intro({ room, label, empty }: { room: Room; label: string; empty: boole
   );
 }
 
-function Soon({ tab }: { tab: Exclude<RoomTab, 'messages'> }) {
-  const text: Record<typeof tab, [typeof File, string, ReactNode]> = {
-    files: [File, 'No files yet', 'Images shared in this conversation will be listed here.'],
+function Soon({ tab }: { tab: Exclude<RoomTab, 'messages' | 'files'> }) {
+  const text: Record<typeof tab, [typeof Pin, string, string]> = {
     pins: [Pin, 'Nothing pinned', 'Pinned messages will be listed here.'],
     reviews: [ClipboardCheck, 'No reviews yet', 'Client reviews of work in this channel will be listed here.'],
   };
@@ -304,6 +317,7 @@ export function Thread({ room, rootId, target }: { room: Room; rootId: string; t
   const view = useWorkspaceView();
   const { store, go } = useShell();
   const feed = store.feed(room.id);
+  const composer = useRef<ComposerHandle>(null);
   const { thread } = useStore(feed);
   const { actions, unsent, send, editing, editLast, dialog } = useMessages(room, feed, rootId);
   const locked = lockReason(view, room);
@@ -320,7 +334,7 @@ export function Thread({ room, rootId, target }: { room: Room; rootId: string; t
       {status === 'gone' ? (
         <Empty icon={MessageSquare} title="This thread isn’t available">It may have been removed, or the link is incomplete.</Empty>
       ) : (
-        <>
+        <DropArea label="this thread" disabled={locked !== null} onFiles={(files) => composer.current?.addFiles(files)}>
           <Timeline
             inThread
             label="Thread"
@@ -338,6 +352,8 @@ export function Thread({ room, rootId, target }: { room: Room; rootId: string; t
             actions={actions}
           />
           <Composer
+            ref={composer}
+            attachments={store.attachments(room.id, rootId)}
             draftKey={draftKey({ userId: view.me.userId, workspaceId: store.id }, room.id, rootId)}
             label="Reply"
             placeholder="Reply…"
@@ -351,7 +367,7 @@ export function Thread({ room, rootId, target }: { room: Room; rootId: string; t
             onEditLast={() => editLast(current?.messages ?? [])}
             footer={<Typing roomId={room.id} rootId={rootId} />}
           />
-        </>
+        </DropArea>
       )}
       {dialog}
     </ThreadPane>

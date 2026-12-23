@@ -26,12 +26,16 @@ const LOCK = 'threadbuz.session';
  */
 export const replaceSession = <T>(work: () => Promise<T>): Promise<T> => navigator.locks.request(LOCK, work);
 
+let lastUser: string | null = null;
 /** Null means signed out, which is an answer and not a failure. */
 export const meQuery = queryOptions({
   queryKey: ['me'],
   queryFn: ({ signal }) => navigator.locks.request(LOCK, { mode: 'shared' }, async (): Promise<Me | null> => {
     try {
       const me = await api.get<Me>('/me', { signal });
+      // A session can also end by itself, and the next one belong to somebody else.
+      if (lastUser !== null && lastUser !== me.user.id) forgetAccountData();
+      lastUser = me.user.id;
       left = false;
       keepSignedIn(true);
       return me;

@@ -26,6 +26,9 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
         ))}
       </dl>
       <p className="sub" style={{ marginTop: 18 }}>
+        Pictures: choose them with +, drop them on the conversation or paste them. PNG, JPEG and WebP work.
+      </p>
+      <p className="sub" style={{ marginTop: 8 }}>
         Formatting: **bold**, _italic_, ~strikethrough~, `code`, and lines that start with • or &gt;.
       </p>
     </Dialog>

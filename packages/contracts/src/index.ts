@@ -4,6 +4,7 @@ export * from './workspaces.ts';
 export * from './auth.ts';
 export * from './rooms.ts';
 export * from './messages.ts';
+export * from './files.ts';
 export * from './realtime.ts';
 export * from './plans.ts';
 export * from './marketing.ts';

@@ -38,7 +38,7 @@ describe.skipIf(!hasDocker).each(POSTGRES_VERSIONS)('PostgreSQL %i from a provid
 
   it('is prepared once, also when two deployments build at the same moment', async () => {
     const both = await Promise.all([1, 2].map(() => prepareManaged({ ...connected(), use: 'production' })));
-    expect(both.map((result) => result.applied.length).sort()).toEqual([0, 3]);
+    expect(both.map((result) => result.applied.length).sort()).toEqual([0, 4]);
     expect(both.every((result) => !result.accounts)).toBe(true);
     expect(await prepareManaged({ ...connected(), use: 'production' })).toEqual({ applied: [], accounts: false });
   });

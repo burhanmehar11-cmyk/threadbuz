@@ -24,8 +24,9 @@ export function MessageEditor({ message, members, allowEveryone, onSave, onClose
   const [error, setError] = useState<string | null>(null);
   const body = text.trim();
   const over = body.length > LIMITS.messageChars;
+  const empty = !body && !message.files.length;
   const save = async () => {
-    if (busy || !body || over) return;
+    if (busy || empty || over) return;
     if (body === message.body) return onClose();
     setBusy(true);
     setError(null);
@@ -54,7 +55,7 @@ export function MessageEditor({ message, members, allowEveryone, onSave, onClose
       {error || over ? <p className="form-error" role="alert">{error ?? `${body.length - LIMITS.messageChars} characters over the ${LIMITS.messageChars} limit`}</p> : null}
       <div className="edit-actions">
         <Button onClick={onClose}>Cancel</Button>
-        <Button variant="primary" busy={busy} disabled={!body || over} onClick={() => void save()}>Save</Button>
+        <Button variant="primary" busy={busy} disabled={empty || over} onClick={() => void save()}>Save</Button>
         <small className="keys">Esc to cancel, Enter to save</small>
       </div>
     </div>

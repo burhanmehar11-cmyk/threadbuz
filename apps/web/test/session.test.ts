@@ -63,11 +63,15 @@ describe('a session that ends while a page is open', () => {
   it('gives way to the account that signed in to this browser meanwhile', async () => {
     const state = server(MAYA);
     await open();
+    queryClient.setQueryData(['files', 'maya'], 'hers alone');
+    queryClient.setQueryData(['config'], 'the same for everyone');
     state.me = ZOE;
     await expect(apiAs('maya').get('/rooms/1')).rejects.toMatchObject({ code: 'unauthenticated' });
     await vi.advanceTimersByTimeAsync(60_000);
     expect(shown()).toEqual(ZOE);
     expect(state.asked).toHaveLength(3);
+    // Nothing that was read for the first account is left for the second.
+    expect([queryClient.getQueryData(['files', 'maya']), queryClient.getQueryData(['config'])]).toEqual([undefined, 'the same for everyone']);
   });
   it('is not mistaken for the end while a new password replaces it', async () => {
     const state = server(MAYA);

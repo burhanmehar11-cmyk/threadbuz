@@ -147,6 +147,21 @@ test.describe('states', () => {
     await open(page, 'trouble');
     await expect(page.getByRole('status').filter({ hasText: 'ThreadBuz is having trouble' })).toBeVisible();
   });
+  test('a notice leaves what lies below it usable', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page);
+    await page.getByRole('button', { name: 'More actions' }).last().click();
+    await page.getByRole('menuitem', { name: 'Copy link' }).click();
+    const notice = page.getByText('Link copied');
+    await expect(notice).toBeVisible();
+    const box = (await notice.boundingBox())!;
+    const send = (await page.locator('.composer').boundingBox())!;
+    // On a phone it lies on the box to write in. The click has to get through.
+    expect(box.y).toBeGreaterThan(send.y);
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    expect(await page.evaluate(([x, y]) => !document.elementFromPoint(x!, y!)?.closest('.toasts'), [box.x + box.width / 2, box.y + box.height / 2])).toBe(true);
+    await expect(notice).toBeVisible();
+  });
   test('remembers the theme across a reload', async ({ page }) => {
     await open(page);
     await expect(page.locator('html')).not.toHaveClass(/dark/);

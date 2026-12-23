@@ -1,10 +1,12 @@
-import { memo, useState, type CSSProperties, type ReactNode } from 'react';
+import { memo, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import type { FileRef, Member } from '@threadbuz/contracts';
+import { localPicture } from '../data/attachments.ts';
 import { Avatar } from '../ui/Avatar.tsx';
 import { IconButton } from '../ui/Button.tsx';
 import { EmojiPicker } from '../ui/Emoji.tsx';
 import { Menu, type Anchor, type MenuItem } from '../ui/Menu.tsx';
-import { Bookmark, BookmarkCheck, ChevronDown, ClipboardCheck, Copy, Ellipsis, Icon, Link2, MailOpen, MessageSquare, PenLine, Pin, PinOff, Smile, Trash2 } from '../ui/Icon.tsx';
+import { Bookmark, BookmarkCheck, ChevronDown, ChevronRight, ClipboardCheck, Copy, Ellipsis, Icon, Link2, MailOpen, MessageSquare, PenLine, Pin, PinOff, Smile, Trash2 } from '../ui/Icon.tsx';
+import { useFileUrl } from '../lib/files.ts';
 import { isEmojiOnly, plainPreview } from '../lib/richtext.ts';
 import { clock, clockFace, fullDate, when } from '../lib/time.ts';
 import type { MessageActions, TimelineMessage } from '../lib/view.ts';
@@ -115,18 +117,7 @@ export const MessageItem = memo(function MessageItem(props: MessageItemProps) {
             {message.editedAt ? <small title={`Edited ${fullDate(message.editedAt)}`}> (edited)</small> : null}
           </div>
         ) : null)}
-        {message.files.map((file) => (
-          <div key={file.id}>
-            <button type="button" className="file-line" onClick={() => openImage?.(message, file.id)}>
-              {file.name}
-              <Icon as={ChevronDown} size={13} />
-            </button>
-            <Picture file={file} onOpen={() => openImage?.(message, file.id)} />
-          </div>
-        ))}
-        {message.local?.previews?.map((preview) => (
-          <div key={preview.url} className="art"><img src={preview.url} alt={preview.name} /></div>
-        ))}
+        {message.files.length ? <Pictures files={message.files} onOpen={(id) => openImage(message, id)} /> : null}
         {message.reactions.length || message.review ? (
           <div className="pills">
             {message.reactions.map((reaction) => (
@@ -197,24 +188,46 @@ export const MessageItem = memo(function MessageItem(props: MessageItemProps) {
   );
 });
 
-let fileUrl = (fileId: string) => `/api/v1/files/${fileId}`;
-/** Set once per workspace, because file reads are authorized inside a workspace. */
-export const setFileUrl = (build: (fileId: string) => string) => {
-  fileUrl = build;
-};
-export const urlForFile = (fileId: string) => fileUrl(fileId);
+/** One picture has its name above it, which also folds it away. Several stand side by side. */
+function Pictures({ files, onOpen }: { files: FileRef[]; onOpen: (fileId: string) => void }) {
+  const [folded, setFolded] = useState(false);
+  if (files.length > 1) return <div className="gallery">{files.map((file) => <Picture key={file.id} file={file} onOpen={() => onOpen(file.id)} />)}</div>;
+  const [file] = files as [FileRef];
+  return (
+    <>
+      <button type="button" className="file-line" aria-expanded={!folded} onClick={() => setFolded(!folded)}>
+        {file.name}
+        <Icon as={folded ? ChevronRight : ChevronDown} size={13} />
+      </button>
+      {folded ? null : <Picture file={file} onOpen={() => onOpen(file.id)} />}
+    </>
+  );
+}
 
 /** The space comes from the stored measurements, so the conversation doesn't jump when the picture arrives. */
 function Picture({ file, onOpen }: { file: FileRef; onOpen: () => void }) {
-  const [failed, setFailed] = useState(false);
-  const { name, width, height } = file;
-  const space = width && height ? ({ '--wide': width, '--shape': width / height } as CSSProperties) : undefined;
+  const url = useFileUrl();
+  /** The address that didn't work. */
+  const [bad, setBad] = useState<string | null>(null);
+  const { id, name, width, height } = file;
+  const local = localPicture(id);
+  const remote = url(id, 'preview');
+  const failed = bad === remote;
+  useEffect(() => {
+    if (!failed) return;
+    const again = () => setBad(null);
+    window.addEventListener('online', again);
+    return () => window.removeEventListener('online', again);
+  }, [failed]);
+  const src = local && bad !== local ? local : remote;
+  // A strip is cut to a shape that can still be seen and clicked. The viewer shows all of it.
+  const space = width && height ? ({ '--wide': Math.max(width, 80), '--shape': Math.min(5, Math.max(0.45, width / height)) } as CSSProperties) : undefined;
   return (
     <button type="button" className={space ? 'art sized' : 'art'} style={space} aria-label={`Open ${name}`} onClick={onOpen}>
       {failed ? (
-        <span className="notice">Preview unavailable. The file may have been removed.</span>
+        <span className="missing">This picture can’t be shown right now.</span>
       ) : (
-        <img src={urlForFile(file.id)} alt={name} loading="lazy" decoding="async" width={width ?? undefined} height={height ?? undefined} onError={() => setFailed(true)} />
+        <img src={src} alt={name} loading="lazy" decoding="async" width={width ?? undefined} height={height ?? undefined} onError={() => setBad(src)} />
       )}
     </button>
   );

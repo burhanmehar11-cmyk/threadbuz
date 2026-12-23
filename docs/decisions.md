@@ -140,6 +140,31 @@ what was written and goes on by itself. Only an answer about the request itself 
 
 **Pictures have their place before they load.** Their measurements are stored with the message. A conversation doesn't move while somebody reads it.
 
+## Pictures and client reviews (M3)
+
+**Pictures are drawn anew.** What arrives is decoded and written again, so only its pixels are kept. The place, the camera, hidden text and
+anything attached behind the picture disappear, and a file that only pretends to be a picture can't get through. A picture that
+moves is refused, because a client can't approve one frame of it.
+
+**Every look is a question.** There is no address that opens a picture for whoever holds it. The browser may keep a copy, but asks each time
+whether this person may still see it. The answer "yes, unchanged" costs one small request and reads no picture.
+
+**The database counts the storage.** Space is reserved before the first byte is kept and given back by the same row that held it. Uploads that
+arrive together can't get past the limit, and no code has to remember to count.
+
+**Nothing is deleted halfway.** When a message goes, the names of its stored pictures move to a list in the same transaction. A job works through
+that list and tries again until each of them is gone. An upload that nobody sends is given up after a day.
+
+**Two places to keep them.** A server with a disk keeps pictures in a private folder. The hosted build keeps them in PostgreSQL, since its functions have
+no disk that lasts and this needs no further account. It is meant for modest amounts. The provider limits what may leave the
+database, so the function remembers what was used last.
+
+**Large photos shrink before they travel.** The hosted function takes 4.5 MB per request, and phones make larger photos. The browser makes them fit and
+says so. The server stays the one that decides.
+
+**Trouble with a picture is told where it is.** It stands in the message box beside the picture, not in a notice that fades. Notices let clicks through.
+They used to cover the message box for as long as they stayed.
+
 ## Hosting
 
 **Being ready has reasons.** The database can be away, refuse the login, be older than the code, or give the app too many rights. Only the first

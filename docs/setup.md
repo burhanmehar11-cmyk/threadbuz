@@ -66,6 +66,12 @@ Texts are in `apps/web/src/marketing/content` and `apps/web/src/marketing/pages`
 `apps/web/src/marketing/routes.ts`. An article is a Markdown file in `content/articles`. It appears outside your machine
 only with `state: published` and a date.
 
+## Pictures
+
+They are kept in `FILE_ROOT`, outside of everything a browser can reach. `FILE_DRIVER=database` keeps them in PostgreSQL instead, as the hosted build
+does. Pictures stay where they were stored when you change this, so change it only on an empty system. `MAX_UPLOAD_BYTES` limits one
+picture and `STORAGE_LIMIT_BYTES` everything together.
+
 ## Ports
 
 | Port | Service | Setting |
@@ -124,7 +130,8 @@ matches the build, so a stale database fails clearly.
 pnpm infra:reset
 ```
 
-This deletes the local database and captured mail. It works only when `APP_ENV=development`.
+This deletes the local database, the pictures in `var/private` and captured mail. It works only when `APP_ENV=development`. Then
+continue with `pnpm infra:up`, `pnpm db:migrate` and `pnpm db:seed`.
 
 ## Common problems
 

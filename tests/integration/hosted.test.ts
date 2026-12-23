@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingHttpHeaders } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { MessagePage } from '@threadbuz/contracts';
 import { prepareManaged } from '@threadbuz/db';
@@ -38,10 +39,10 @@ const over = (host: Host): Carry => async ({ method, url, headers, remoteAddress
   const response = await fetch(host.url + url, {
     method,
     redirect: 'manual',
-    headers: { ...headers, 'x-forwarded-for': remoteAddress, ...(payload ? { 'content-type': 'application/json' } : {}) },
-    ...(payload ? { body: JSON.stringify(payload) } : {}),
+    headers: { 'x-forwarded-for': remoteAddress, ...(payload ? { 'content-type': 'application/json' } : {}), ...headers },
+    ...(payload ? { body: payload instanceof Buffer ? new Uint8Array(payload) : JSON.stringify(payload) } : {}),
   });
-  return { statusCode: response.status, headers: { ...Object.fromEntries(response.headers), 'set-cookie': response.headers.getSetCookie() }, body: await response.text() };
+  return { statusCode: response.status, headers: { ...Object.fromEntries(response.headers), 'set-cookie': response.headers.getSetCookie() }, rawPayload: Buffer.from(await response.arrayBuffer()) };
 };
 const visitor = (host: Host) => new Browser(over(host), ORIGIN);
 /** Signs in the way a browser does, except that Google agrees at once. */
@@ -86,7 +87,7 @@ describe.skipIf(!hasDocker)('a finished deployment', () => {
   let owner: Browser;
   let maya: Browser;
   let studio: { url: string; id: string; roomId: string };
-  const history = async (who: Browser) => (await who.get<MessagePage>(`${studio.url}/rooms/${studio.roomId}/messages`)).body.messages.map((message) => message.body);
+  const history = async (who: Browser) => (await who.get<MessagePage>(`${studio.url}/rooms/${studio.roomId}/messages`)).body.messages.filter((message) => !message.deletedAt).map((message) => message.body);
   const say = (who: Browser, body: string) => who.post(`${studio.url}/rooms/${studio.roomId}/messages`, { clientMessageId: randomUUID(), body });
   beforeAll(async () => {
     await prepareManaged({ ...databaseOn(settings())!, use: 'production' });
@@ -115,6 +116,18 @@ describe.skipIf(!hasDocker)('a finished deployment', () => {
     await until(() => tab.rooms.some((hint) => hint.roomId === studio.roomId), 'the message to be announced');
     expect(await history(maya)).toEqual(['Hello from the other instance']);
     tab.socket.disconnect();
+  });
+
+  it('keeps pictures where every instance finds them, and clears them away without a worker', async () => {
+    const picture = await sharp({ create: { width: 1500, height: 1000, channels: 3, background: '#808080', noise: { type: 'gaussian', mean: 128, sigma: 12 } } }).jpeg().toBuffer();
+    const file = (await maya.upload(`${studio.url}/rooms/${studio.roomId}/files`, picture, { type: 'image/jpeg' })).body;
+    const { messageId } = (await maya.post<{ messageId: string }>(`${studio.url}/rooms/${studio.roomId}/messages`, { clientMessageId: randomUUID(), body: '', fileIds: [file.id] })).body;
+    const [full, preview] = await Promise.all([owner.get(`${studio.url}/files/${file.id}`), owner.get(`${studio.url}/files/${file.id}?size=preview`)]);
+    expect([full.bytes.length, (await sharp(full.bytes).metadata()).width, (await sharp(preview.bytes).metadata()).width]).toEqual([file.bytes, 1500, 960]);
+    const left = async () => (await provider.root<{ count: number }>('SELECT count(*)::int AS count FROM stored_objects', 'neondb'))[0]!.count;
+    expect(await left()).toBe(2);
+    await maya.del(`${studio.url}/messages/${messageId}`);
+    await expect.poll(left).toBe(0);
   });
 
   it('sends its mail without a worker', async () => {

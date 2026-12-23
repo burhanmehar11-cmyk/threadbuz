@@ -1,5 +1,6 @@
 /** Starts, stops or resets the local PostgreSQL and Mailpit containers. */
 import { spawnSync } from 'node:child_process';
+import { rmSync } from 'node:fs';
 import path from 'node:path';
 import { bootstrap, bootstrapOptionsFromEnv } from '../packages/db/src/bootstrap.ts';
 import { loadEnv, ROOT } from './env.ts';
@@ -26,7 +27,10 @@ if (action === 'up') {
 } else if (action === 'reset') {
   if (process.env.APP_ENV !== 'development') throw new Error('Reset is allowed only when APP_ENV=development.');
   compose('down', '--volumes');
-  console.log('Local database and captured mail were deleted.');
+  // Pictures belong to the rows that are gone. Another place than the usual one may hold more than this app's files.
+  const pictures = path.join(ROOT, 'var/private');
+  if (path.resolve(ROOT, process.env.FILE_ROOT ?? 'var/private') === pictures) rmSync(pictures, { recursive: true, force: true });
+  console.log('Local database, captured mail and stored pictures were deleted. Start again with: pnpm infra:up && pnpm db:migrate && pnpm db:seed');
 } else {
   console.error('Usage: infra.ts up | down | reset');
   process.exit(1);

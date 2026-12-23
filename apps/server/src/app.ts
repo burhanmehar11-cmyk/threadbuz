@@ -8,6 +8,7 @@ import { createBridge } from './auth/bridge.ts';
 import { createSessions } from './auth/session.ts';
 import { createStaffAuth } from './auth/staff.ts';
 import type { Config } from './config.ts';
+import { createStore } from './files/store.ts';
 import { healthRoutes } from './http/health.ts';
 import { createRouter } from './http/route.ts';
 import { securityHeaders, site } from './http/site.ts';
@@ -16,6 +17,7 @@ import { AppError, fromDatabase } from './lib/errors.ts';
 import { createLimiter } from './lib/limits.ts';
 import { createGateway } from './realtime/gateway.ts';
 import { accountRoutes } from './routes/accounts.ts';
+import { fileListRoutes, fileRoutes } from './routes/files.ts';
 import { roomRoutes } from './routes/rooms.ts';
 import { workspaceRoutes } from './routes/workspaces.ts';
 
@@ -43,7 +45,8 @@ export async function buildApp({ config, pool, suspends }: AppDeps): Promise<Fas
     trustProxy: config.trustProxy,
     bodyLimit: 131_072,
     routerOptions: { maxParamLength: 200 },
-    requestTimeout: 60_000,
+    // A picture over a slow line takes a few minutes.
+    requestTimeout: 300_000,
   });
 
   // JSON is the only body this API reads. A plain-text form post from another site is refused before any handler.
@@ -114,6 +117,13 @@ export async function buildApp({ config, pool, suspends }: AppDeps): Promise<Fas
   accountRoutes(app, route, { config, pool, bridge: createBridge(auth, config, authPool), sessions });
   workspaceRoutes(route, { config, pool, sealer, limiter });
   roomRoutes(route, { config, limiter });
+  fileListRoutes(route);
+  await app.register(async (scope) => {
+    // Here a body stays on the line until the handler knows who sends it, and that there is room for it.
+    scope.removeAllContentTypeParsers();
+    scope.addContentTypeParser('*', (_request, payload, done) => done(null, payload));
+    fileRoutes(createRouter(scope, { config, pool, sessions }), { config, limiter, files: createStore(config, pool) });
+  });
 
   const gateway = createGateway({ server: app.server, config, pool, sessions, log: app.log, restMs: suspends?.restMs });
   app.addHook('preClose', () => gateway.close());

@@ -78,6 +78,7 @@ kbd { font: 12px system-ui, sans-serif; }
 .push { flex: 1; }
 
 .icon-btn { position: relative; width: 30px; height: 30px; }
+a.icon-btn { display: inline-flex; align-items: center; justify-content: center; color: inherit; }
 .icon-btn:hover:not(:disabled) { background: var(--chip); }
 .icon-btn.active { color: var(--accent); background: var(--soft); }
 .icon-btn.active.fill svg { fill: currentColor; }

@@ -1,6 +1,8 @@
 import { sql, withoutTenant, withWorkspaceJob } from '@threadbuz/db';
 import type pg from 'pg';
 import type { Config } from '../config.ts';
+import { purgeDiscarded } from '../files/purge.ts';
+import type { FileStore } from '../files/store.ts';
 import { existsLetter, inviteLetter, render, resetLetter, verifyLetter, type Letter } from '../mail/templates.ts';
 import type { MailTransport } from '../mail/transport.ts';
 
@@ -19,6 +21,7 @@ export interface JobContext {
   config: Config;
   pool: pg.Pool;
   mail: MailTransport;
+  files: FileStore;
 }
 /** `skipped` ends the job without doing it, because it no longer makes sense. */
 export type Outcome = { done: true; ref?: string } | { skipped: string };
@@ -46,13 +49,21 @@ export const HANDLERS: Record<string, Handler> = {
     return deliver(job, context, invite.email, inviteLetter(context.config.APP_ORIGIN, job.secret!, invite.inviter ?? 'A colleague', invite.workspace));
   },
 
-  'maintenance.hourly': async (_job, { pool, config }) => {
+  // Queued by the database whenever a file is removed, whatever removed it.
+  'files.purge': async (_job, { pool, files }) => {
+    await purgeDiscarded(pool, files);
+    return { done: true };
+  },
+
+  'maintenance.hourly': async (_job, { pool, config, files }) => {
     await withoutTenant(pool, async (db) => {
-      await db.exec(sql`SELECT authz.expire_counters(), authz.expire_auth(), authz.expire_events(${config.EVENT_RETENTION_DAYS})`);
+      await db.exec(sql`SELECT authz.expire_counters(), authz.expire_auth(), authz.expire_events(${config.EVENT_RETENTION_DAYS}), authz.expire_files()`);
       // Finished work is kept for a week for support questions. It holds no links.
       await db.exec(sql`DELETE FROM outbox_jobs WHERE state IN ('done', 'cancelled') AND finished_at < now() - interval '7 days'`);
       await db.exec(sql`DELETE FROM outbox_jobs WHERE state = 'failed' AND finished_at < now() - interval '30 days'`);
     });
+    // Also what an earlier attempt could not remove.
+    await purgeDiscarded(pool, files);
     return { done: true };
   },
 };

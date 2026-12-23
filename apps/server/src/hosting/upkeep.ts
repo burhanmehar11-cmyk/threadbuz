@@ -1,6 +1,7 @@
 import type { Server } from 'node:http';
 import { createPool } from '@threadbuz/db';
 import type { Config } from '../config.ts';
+import { createStore } from '../files/store.ts';
 import { createSealer } from '../lib/crypto.ts';
 import { createTransport } from '../mail/transport.ts';
 import { IDLE_LISTENER_MS } from '../realtime/gateway.ts';
@@ -32,7 +33,7 @@ const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
  */
 export function createUpkeep({ config, log, hold }: UpkeepDeps) {
   const pool = createPool(config.WORKER_DATABASE_URL, { max: 2, idleMs: IDLE_MS, applicationName: 'threadbuz-worker' });
-  const deps: RunDeps = { config, pool, mail: createTransport(config), sealer: createSealer(config.OUTBOX_SECRET), log };
+  const deps: RunDeps = { config, pool, mail: createTransport(config), files: createStore(config, pool), sealer: createSealer(config.OUTBOX_SECRET), log };
   const tasks = new Set<Promise<unknown>>();
   let current: Promise<void> | null = null;
   let again = false;

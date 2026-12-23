@@ -2,6 +2,7 @@ import { compareSeq, type Bootstrap, type Message, type Room, type RoomHint, typ
 import { Rest } from '../lib/rest.ts';
 import { Store } from '../lib/store.ts';
 import { apiAs, isCode, type Api, type FailureCode } from './api.ts';
+import { Attachments, forgetPictures } from './attachments.ts';
 import { Feed } from './feed.ts';
 import { Live, type LiveState } from './live.ts';
 import { Outbox } from './outbox.ts';
@@ -49,6 +50,7 @@ export class WorkspaceStore extends Store<WorkspaceState> {
   readonly outbox: Outbox;
   readonly #live: Live;
   readonly #feeds = new Map<string, Feed>();
+  readonly #attachments = new Map<string, Attachments>();
   #activeRoom: string | null = null;
   #unfollow: () => void = () => undefined;
   #liveState: LiveState = 'online';
@@ -131,6 +133,8 @@ export class WorkspaceStore extends Store<WorkspaceState> {
     this.#flushReads(true);
     this.#live.stop();
     this.outbox.stop();
+    this.#attachments.forEach((attachments) => attachments.clear());
+    forgetPictures();
     this.#timers.forEach(clearInterval);
     clearTimeout(this.#troubleTimer);
     clearTimeout(this.#roomsTimer);
@@ -156,6 +160,21 @@ export class WorkspaceStore extends Store<WorkspaceState> {
       if (oldest) this.#feeds.delete(oldest);
     }
     return feed;
+  }
+  /** Pictures waiting to be sent, in a conversation or in one of its threads. */
+  attachments(roomId: string, rootId: string | null = null): Attachments {
+    const key = `${roomId}/${rootId ?? ''}`;
+    let attachments = this.#attachments.get(key);
+    if (!attachments) {
+      attachments = new Attachments({
+        upload: (file, options) => this.api.upload(`/rooms/${roomId}/files`, file, options),
+        discard: (fileId) => void this.api.del(`/files/${fileId}`).catch(() => undefined),
+        // A server from before uploads, as after a rollback, names no limit and takes nothing.
+        limit: () => (this.state.boot as Partial<Bootstrap> | null)?.limits?.uploadBytes ?? 0,
+      });
+      this.#attachments.set(key, attachments);
+    }
+    return attachments;
   }
   /** The conversation on screen. Only this one is followed message by message. */
   show(roomId: string | null): void {
@@ -300,21 +319,22 @@ export class WorkspaceStore extends Store<WorkspaceState> {
   /** A room that disappeared from the list is no longer ours to read, so its content goes too. */
   #dropLostRooms(rooms: readonly Room[]): void {
     const allowed = new Set(rooms.map((room) => room.id));
-    this.#forget([...this.#feeds.keys()].filter((id) => !allowed.has(id)));
+    this.#forget((id) => !allowed.has(id));
   }
   #revoked(): void {
     this.#live.stop();
-    this.#forget([...this.#feeds.keys()]);
+    this.#forget(() => true);
     this.set({ status: 'gone', boot: null, typing: [], online: NOBODY, away: NOBODY });
     void refreshMe();
   }
   /** Clearing a conversation tells whoever follows it, so it leaves the map before that. */
-  #forget(roomIds: readonly string[]): void {
-    for (const id of roomIds) {
-      const feed = this.#feeds.get(id);
+  #forget(lost: (roomId: string) => boolean): void {
+    for (const [id, feed] of [...this.#feeds]) {
+      if (!lost(id)) continue;
       this.#feeds.delete(id);
-      feed?.purge();
+      feed.purge();
     }
+    for (const [key, attachments] of this.#attachments) if (lost(key.split('/')[0]!)) attachments.clear();
   }
 
   /* Connection */

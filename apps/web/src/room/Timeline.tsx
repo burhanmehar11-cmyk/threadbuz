@@ -140,7 +140,7 @@ export function Timeline(props: TimelineProps) {
   useEffect(() => {
     if (state !== 'ready' || !newest) return;
     if (lastAnnounced.current && lastAnnounced.current !== newest.id && newest.senderId !== view.me.userId && !newest.deletedAt) {
-      setAnnouncement(`${personOf(view, newest.senderId).displayName}: ${plainPreview(newest.body) || 'sent a file'}`);
+      setAnnouncement(`${personOf(view, newest.senderId).displayName}: ${plainPreview(newest.body) || 'sent a picture'}`);
     }
     lastAnnounced.current = newest.id;
   }, [newest, state, view]);

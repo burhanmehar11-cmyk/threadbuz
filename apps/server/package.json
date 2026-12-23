@@ -13,9 +13,7 @@
     "build:vercel": "node build-vercel.ts"
   },
   "dependencies": {
-    "@fastify/cookie": "catalog:",
     "@fastify/helmet": "catalog:",
-    "@fastify/multipart": "catalog:",
     "@fastify/static": "catalog:",
     "@threadbuz/contracts": "workspace:*",
     "@threadbuz/db": "workspace:*",

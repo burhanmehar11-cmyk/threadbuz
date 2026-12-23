@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import {
-  AtSign, BellOff, Building2, Hash, KeyRound, Laptop, LogOut, MailOpen, MessageSquareText, MessagesSquare, Moon, PenLine, Search,
+  AtSign, BellOff, Building2, FileImage, Hash, Images, KeyRound, Laptop, LogOut, MailOpen, MessageSquareText, MessagesSquare, Moon, PenLine, Search,
   Settings2, Shield, Type, UserPlus, UserRound, Users, WifiOff,
 } from '../../ui/Icon.tsx';
 
@@ -23,6 +23,7 @@ const ui = (test: string) => ({ file: 'tests/e2e/ui/shell.spec.ts', test });
 const talk = (test: string) => ({ file: 'tests/e2e/app/talk.spec.ts', test });
 const everyday = (test: string) => ({ file: 'tests/e2e/app/everyday.spec.ts', test });
 const accounts = (test: string) => ({ file: 'tests/e2e/app/accounts.spec.ts', test });
+const pictures = (test: string) => ({ file: 'tests/e2e/app/pictures.spec.ts', test });
 const server = (file: 'accounts' | 'hosted' | 'messages' | 'migrations' | 'realtime' | 'workspaces', test: string) => ({ file: `tests/integration/${file}.test.ts`, test });
 
 export const TODAY: readonly FeatureGroup[] = [
@@ -33,6 +34,7 @@ export const TODAY: readonly FeatureGroup[] = [
       { icon: Hash, title: 'Public and private channels', text: 'Open to the whole team, or only to the people you add.', proof: [server('messages', 'shows public channels to the team and private ones only to the people in them')] },
       { icon: MessagesSquare, title: 'Direct messages', text: 'One conversation with each colleague, always in the same place.', proof: [server('messages', 'opens one direct conversation per pair, however many tabs ask at once')] },
       { icon: MessageSquareText, title: 'Threads', text: 'Answers stay under the message they belong to.', proof: [server('messages', 'threads replies one level deep, inside one room')] },
+      { icon: FileImage, title: 'Pictures', text: 'Attach, drop or paste them. Where and how a photo was taken stays with you.', proof: [pictures('pictures arrive with their message, open in full and are found again'), pictures('pictures can be dropped on a conversation, pasted, and sent in a thread without a word'), { file: 'apps/server/test/pictures.test.ts', test: 'keeps the pixels and drops everything else' }] },
       { icon: AtSign, title: 'Mentions and emoji', text: 'Type @ to reach a colleague, or everyone in the channel.', proof: [ui('completes a mention with the keyboard'), { file: 'apps/web/test/richtext.test.ts', test: 'highlights only people the server says were mentioned, longest name first' }] },
       { icon: PenLine, title: 'Edit and delete', text: 'Correct your message later. Deleted words disappear for everyone.', proof: [server('messages', 'lets only the author change a message, and notices an older draft'), server('messages', 'removes deleted words everywhere, including from the log and earlier versions')] },
     ],
@@ -45,6 +47,7 @@ export const TODAY: readonly FeatureGroup[] = [
       { icon: BellOff, title: 'Quiet where you want it', text: 'Choose per channel: every message, only mentions, or nothing.', proof: [server('messages', 'keep each person’s star, mute and notification choice to themselves')] },
       { icon: Search, title: 'Quick switcher', text: 'Press Ctrl K or ⌘ K and jump to a channel or person.', proof: [everyday('jumps to a channel or a person from the keyboard')] },
       { icon: UserRound, title: 'Who is here, who is typing', text: 'See who is around before you ask.', proof: [server('realtime', 'shows typing only to people looking at a room they may read'), server('realtime', 'follows the most active tab, and survives a page reload')] },
+      { icon: Images, title: 'Every picture in one place', text: 'Browse what was shared with you, by channel or all at once.', proof: [pictures('pictures arrive with their message, open in full and are found again')] },
       { icon: Type, title: 'Drafts that wait', text: 'An unfinished message is still there when you come back.', proof: [everyday('keeps an unfinished message in its own conversation')] },
     ],
   },
@@ -76,7 +79,6 @@ export const TODAY: readonly FeatureGroup[] = [
 export const NEXT = [
   { title: 'Reviews with real clients', demo: true },
   { title: 'Search across messages', demo: true },
-  { title: 'File uploads' },
   { title: 'Reactions and saved messages' },
   { title: 'Export of your workspace' },
   { title: 'Calls' },

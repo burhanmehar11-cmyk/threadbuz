@@ -45,7 +45,7 @@ export function workspaceRoutes(route: Router, { config, pool, sealer, limiter }
     return acceptInvite(pool, me.userId, body.token, body.displayName);
   });
 
-  route.workspace('GET', '/bootstrap', { response: Bootstrap, tx: 'snapshot' }, ({ db, actor }) => bootstrap(db, actor));
+  route.workspace('GET', '/bootstrap', { response: Bootstrap, tx: 'snapshot' }, ({ db, actor }) => bootstrap(db, actor, config));
   route.workspace('PATCH', '', { body: UpdateWorkspaceInput, response: Ok }, async ({ db, actor, body }) => {
     await updateWorkspace(db, actor, body);
     return OK;

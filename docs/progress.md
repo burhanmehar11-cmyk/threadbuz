@@ -2,22 +2,23 @@
 
 ## Current handoff
 
-**Works today.** Accounts with email or Google, workspaces, invitations, channels, direct messages, threads and live messages between
-separate people, also through a lost connection. The public website with its sample walkthrough. Both run from one
+**Works today.** Accounts with email or Google, workspaces, invitations, channels, direct messages, threads, pictures and live messages
+between separate people, also through a lost connection. The public website with its sample walkthrough. Both run from one
 command, see [setup](setup.md).
 
 **Live.** Website and app are at https://threadbuz.vercel.app, deployed from `main`, see [hosting](hosting.md). The owner's standing
 instruction of 22 December 2026: finished, tested work goes to `main` without asking first. It doesn't cover spending money, live
 payments, mail to real people, domains or legal details.
 
-**Next task** — M3, first item: private file storage with validated uploads, previews and short-lived downloads.
+**Next task** — M3, second item: a preview of what the client will see, sending it for review, and a separate sign-in for the reviewer.
 
 | Stage | State | Evidence required |
 |---|---|---|
 | M1 | Verified locally and in CI | See below |
 | M1.5 | Live. One check needs people | See below |
 | M2 | Verified locally and in CI, live | See below |
-| M3–M5 | Planned | Isolated reviewers, everyday messaging, pilot readiness |
+| M3 | In progress. Pictures work, reviews are next | See below |
+| M4–M5 | Planned | Everyday messaging, pilot readiness |
 | M6 | Requires evidence | Agency interviews and live pilot outcomes |
 | M7–M8 | Planned | Billing fixtures, operations and release QA |
 | M9–M15 | Roadmap | Prioritize based on use and costs after M8 |
@@ -26,6 +27,52 @@ payments, mail to real people, domains or legal details.
 
 Record date, stage, files changed, commands run, observed outcomes, failing tests, decisions and the exact next task. Never
 replace unresolved problems with an assumed pass.
+
+## 23 December 2026 · M3 · Pictures in chat · first part
+
+The first work item of M3: private storage for pictures. Client reviews will keep their own copies in the same place.
+
+**Built.** People attach pictures with a button, drop them on a conversation or paste them. PNG, JPEG and WebP, up to ten per message, 10 MB each on an
+ordinary server and 4 MB on the hosted one, where the browser makes larger photos fit. They show progress and can be tried again, open
+in full, can be saved, and are found again under Files, per conversation and for the workspace.
+
+**Where.** `packages/db/migrations/0004_files.sql`, `packages/contracts/src/files.ts`, `apps/server/src/files`, `apps/server/src/services/files.ts`,
+`apps/server/src/routes/files.ts`, `apps/web/src/data/attachments.ts`, `apps/web/src/room` (`Composer.tsx`, `DropArea.tsx`, `Lightbox.tsx`,
+`MessageItem.tsx`), `apps/web/src/pages/workspace/Files.tsx`.
+
+| What the plan asks for | Test |
+|---|---|
+| Only real pictures, without place, camera or hidden content | `apps/server/test/pictures.test.ts` |
+| No picture without permission, not even for the owner of the workspace | `tests/integration/files.test.ts`: stay inside their workspace and their conversation |
+| Parallel uploads can't get past the limit | The same file: take no more space than the plan has, however many arrive at once |
+| Duplicate, interrupted and refused uploads leave nothing behind | The same file. After each case the stored objects are compared with the rows |
+| Everything on both stores, and on several hosted instances | Every case runs with the folder and with the database. `tests/integration/hosted.test.ts` |
+| Attach, drop, paste, look, find, with separate people | `tests/e2e/app/pictures.spec.ts` |
+
+| Check | Command | Result |
+|---|---|---|
+| Lint, types, unit tests | `pnpm check` | Pass |
+| PostgreSQL and server | `pnpm test:integration` | 195 passed in 12 files |
+| App in a browser | `pnpm test:e2e` | 38 passed for the app, 36 for the interface, and no warning from the server |
+| Website in a browser, three releases | `pnpm test:e2e:marketing` | 99 passed in Chromium |
+| Finished pages | `pnpm build`, `pnpm check:marketing` | Pass, 24 pages |
+| Hosted build | `pnpm build:vercel`, then a local emulator | Pass. A photo of 15.7 MB is made to fit, arrives and is seen by a second person |
+| Going back | The version of 22 December with the new database schema | Pass, 150 of its tests. Three others only count the migrations |
+
+**Failures found and fixed.**
+
+| Problem | Cause |
+|---|---|
+| Stored pictures came back damaged | The database driver's binary mode changes bytes. Pictures now travel as text, and a test compares every byte |
+| Every picture put a warning in the log | Fastify waits for an answer that was already on its way. The browser tests now fail when the server warns |
+| A notice covered the message box and took its clicks for eight seconds | Notices let clicks through now, and trouble with a picture is told inside the message box |
+| "Show in conversation" stayed on the list of files | The conversation was open already, so nothing changed. A followed link now shows the messages |
+| Somebody who signed in after a session had ended by itself could have met data of the person before | Only signing out cleared it. Now a different person does too |
+| One object that could not be removed kept all others from being cleared away | The job stopped at the first failure |
+
+**Going back.** Migration `0004_files.sql` only adds things. The version before it keeps working with the newer schema and doesn't show pictures.
+
+**Not checked.** Pictures from a real phone camera, and many large uploads at the same time.
 
 ## 22 December 2026 · M1.5 · New home page and sign-in pages
 

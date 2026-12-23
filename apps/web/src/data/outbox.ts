@@ -14,7 +14,7 @@ export interface Unsent {
   state: 'waiting' | 'failed';
   error: string | null;
 }
-type NewMessage = Pick<Unsent, 'roomId' | 'rootId' | 'body' | 'files' | 'mentionIds'> & { previews?: { name: string; url: string }[] };
+type NewMessage = Pick<Unsent, 'roomId' | 'rootId' | 'body' | 'files' | 'mentionIds'>;
 
 const PREFIX = 'threadbuz.unsent.v1';
 /** Text found again after this long is not sent without asking. */
@@ -33,7 +33,6 @@ export class Outbox extends Store<{ items: readonly Unsent[] }> {
   readonly #busy = new Set<string>();
   /** Conversations pausing before the next attempt, and how to end the pause early. */
   readonly #waiting = new Map<string, () => void>();
-  readonly #previews = new Map<string, { name: string; url: string }[]>();
   #running = false;
 
   constructor(api: Api, scope: { userId: string; workspaceId: string }, sent: (message: Message) => void, storage: Storage | null = safeStorage()) {
@@ -57,9 +56,7 @@ export class Outbox extends Store<{ items: readonly Unsent[] }> {
   }
 
   add(message: NewMessage): void {
-    const { previews, ...rest } = message;
-    const item: Unsent = { ...rest, clientMessageId: crypto.randomUUID(), createdAt: new Date().toISOString(), state: 'waiting', error: null };
-    if (previews?.length) this.#previews.set(item.clientMessageId, previews);
+    const item: Unsent = { ...message, clientMessageId: crypto.randomUUID(), createdAt: new Date().toISOString(), state: 'waiting', error: null };
     this.#write(item);
     this.set({ items: [...this.state.items, item] });
     void this.#run(item.roomId);
@@ -70,7 +67,10 @@ export class Outbox extends Store<{ items: readonly Unsent[] }> {
     if (item) this.#now(item.roomId);
   }
   discard(clientMessageId: string): void {
+    const files = this.state.items.find((item) => item.clientMessageId === clientMessageId)?.files ?? [];
     this.#remove([clientMessageId]);
+    // The server only does this for files that are in no message, and by itself after a day.
+    for (const file of files) this.#api.del(`/files/${file.id}`).catch(() => undefined);
   }
   /** The connection is back. */
   resume(): void {
@@ -106,7 +106,7 @@ export class Outbox extends Store<{ items: readonly Unsent[] }> {
         lastReplyAt: null,
         replierIds: [],
         reactions: [],
-        files: this.#previews.has(item.clientMessageId) ? [] : item.files,
+        files: item.files,
         mentions: [],
         pinned: false,
         saved: false,
@@ -114,7 +114,6 @@ export class Outbox extends Store<{ items: readonly Unsent[] }> {
         local: {
           state: item.state === 'failed' ? ('failed' as const) : ('sending' as const),
           ...(item.error ? { error: item.error } : {}),
-          ...(this.#previews.has(item.clientMessageId) ? { previews: this.#previews.get(item.clientMessageId)! } : {}),
         },
       }));
   }
@@ -181,10 +180,7 @@ export class Outbox extends Store<{ items: readonly Unsent[] }> {
     });
   }
   #remove(ids: readonly string[]): void {
-    for (const id of ids) {
-      this.#previews.delete(id);
-      this.#storage?.removeItem(this.#prefix + id);
-    }
+    for (const id of ids) this.#storage?.removeItem(this.#prefix + id);
     const gone = this.state.items.filter((item) => ids.includes(item.clientMessageId));
     this.set({ items: this.state.items.filter((item) => !ids.includes(item.clientMessageId)) });
     // The next message has no reason to wait for the repeat of this one.

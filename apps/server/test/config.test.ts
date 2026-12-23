@@ -58,7 +58,7 @@ describe('configuration', () => {
     ['example database passwords when hosted', { ...hosted, DATABASE_URL: local.DATABASE_URL }, /DATABASE_URL needs a generated password/],
     ['a mail provider without its key', { ...hosted, RESEND_API_KEY: '' }, /RESEND_API_KEY is required/],
     ['billing fixtures when hosted', { ...hosted, BILLING_DRIVER: 'fixture', BILLING_WEBHOOK_SECRET: secret('w') }, /for tests/],
-    ['half an object store', { ...local, FILE_DRIVER: 's3' }, /S3_ENDPOINT/],
+    ['a place for files that nobody has built', { ...local, FILE_DRIVER: 's3' }, /FILE_DRIVER/],
     ['a public address in development', { ...local, APP_ORIGIN: 'http://chat.example.com' }, /must be a localhost address/],
     ['an origin with a path', { ...local, APP_ORIGIN: 'http://localhost:3000/app' }, /origin without a path/],
   ])('refuses %s', (_name, env, expected) => expect(problem(env)).toMatch(expected));

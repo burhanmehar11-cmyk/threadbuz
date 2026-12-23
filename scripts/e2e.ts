@@ -2,10 +2,11 @@
  * Browser tests against the built application: a throwaway database, the bundled API and worker,
  * and captured mail. Extra arguments go to Playwright, for example `pnpm test:e2e -- --project=app`.
  */
-import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 import { loadEnv, ROOT } from './env.ts';
 
@@ -35,8 +36,14 @@ const files = mkdtempSync(path.join(tmpdir(), 'tb-e2e-files-'));
 const env: NodeJS.ProcessEnv = { ...process.env, ...db.env, APP_ENV: 'test', ALLOW_PUBLIC_SIGNUP: 'true', AUTH_ATTEMPTS_PER_MINUTE: '1000', GOOGLE_CLIENT_ID: 'stand-in.apps.googleusercontent.com', GOOGLE_CLIENT_SECRET: 'not-a-real-secret', APP_ORIGIN: origin, PORT: port, HOST: '127.0.0.1', FILE_ROOT: files, LOG_LEVEL: process.env.E2E_LOG_LEVEL ?? 'warn', WEB_ROOT: path.join(ROOT, 'apps/web/dist') };
 
 const children: ChildProcess[] = [];
+/** Warnings and errors the server or worker wrote. Nothing in these tests explains one, except wrong passwords, which the sign-in library reports. */
+const complaints: string[] = [];
 const start = (file: string) => {
-  const child = spawn(node, ['--enable-source-maps', '--import', pathToFileURL(path.join(ROOT, 'tests/e2e/app/google.ts')).href, path.join(ROOT, 'apps/server/dist', file)], { stdio: ['ignore', 'inherit', 'inherit'], env });
+  const child = spawn(node, ['--enable-source-maps', '--import', pathToFileURL(path.join(ROOT, 'tests/e2e/app/google.ts')).href, path.join(ROOT, 'apps/server/dist', file)], { stdio: ['ignore', 'pipe', 'inherit'], env });
+  createInterface(child.stdout!).on('line', (line) => {
+    console.log(line);
+    if (/"level":[456]0/.test(line) && !line.includes('"source":"auth"')) complaints.push(line);
+  });
   children.push(child);
   return child;
 };
@@ -52,11 +59,11 @@ try {
     if (Date.now() > deadline || children[0]!.exitCode !== null) throw new Error('The server did not become ready.');
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  const result = spawnSync(node, [path.join(ROOT, 'node_modules/@playwright/test/cli.js'), 'test', '-c', path.join(ROOT, 'tests/e2e/playwright.config.ts'), ...forwarded], {
+  const run = spawn(node, [path.join(ROOT, 'node_modules/@playwright/test/cli.js'), 'test', '-c', path.join(ROOT, 'tests/e2e/playwright.config.ts'), ...forwarded], {
     stdio: 'inherit',
     env: { ...env, E2E_BASE_URL: origin, E2E_ADMIN_URL: db.urls.migrator, FORCE_COLOR: process.env.FORCE_COLOR },
   });
-  status = result.status ?? 1;
+  status = await new Promise<number>((resolve) => run.on('exit', (code) => resolve(code ?? 1)));
 } finally {
   await Promise.all(children.map((child) => new Promise((resolve) => {
     if (child.exitCode !== null) return resolve(null);
@@ -66,4 +73,5 @@ try {
   await db.destroy();
   rmSync(files, { recursive: true, force: true });
 }
-process.exit(status);
+if (complaints.length) console.error(`The server complained ${complaints.length} times, see above.`);
+process.exit(status || (complaints.length ? 1 : 0));

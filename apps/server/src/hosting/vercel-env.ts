@@ -97,6 +97,10 @@ export function fromVercel(env: Env): Env {
     GOOGLE_CLIENT_ID: real(env, 'GOOGLE_CLIENT_ID') ?? byForm(env, /^[\w-]+\.apps\.googleusercontent\.com$/),
     GOOGLE_CLIENT_SECRET: real(env, 'GOOGLE_CLIENT_SECRET') ?? byForm(env, /^GOCSPX-[\w-]+$/),
     MAIL_DRIVER: real(env, 'RESEND_API_KEY') ? 'resend' : 'none',
+    // A function has no disk that lasts, takes requests of up to 4.5 MB, and a free database holds half a gigabyte.
+    FILE_DRIVER: 'database',
+    MAX_UPLOAD_BYTES: real(env, 'MAX_UPLOAD_BYTES') ?? '4194304',
+    STORAGE_LIMIT_BYTES: real(env, 'STORAGE_LIMIT_BYTES') ?? '300000000',
   };
 }
 

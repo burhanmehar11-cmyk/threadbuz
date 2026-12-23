@@ -1,6 +1,7 @@
 import type { Me } from '@threadbuz/contracts';
 import { createContext, useContext } from 'react';
 import type { WorkspaceStore } from '../../data/workspace.ts';
+import type { Shot } from '../../room/Lightbox.tsx';
 
 export type DetailsTab = 'about' | 'members';
 export type DialogState =
@@ -9,6 +10,7 @@ export type DialogState =
   | { kind: 'new-dm' }
   | { kind: 'details'; roomId: string; tab: DetailsTab }
   | { kind: 'profile'; userId: string }
+  | { kind: 'pictures'; shots: readonly Shot[]; start: number; onShow?: (index: number) => void }
   | { kind: 'invite' }
   | { kind: 'preferences' }
   | { kind: 'switcher' }

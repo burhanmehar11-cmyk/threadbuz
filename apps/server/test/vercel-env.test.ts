@@ -16,6 +16,11 @@ describe('settings on Vercel', () => {
     expect(ownerStep(ready)).toEqual({});
   });
 
+  it('keeps pictures in the database, within what the platform carries and the free database holds', () => {
+    expect(configOn(ready).config).toMatchObject({ FILE_DRIVER: 'database', MAX_UPLOAD_BYTES: 4_194_304, STORAGE_LIMIT_BYTES: 300_000_000 });
+    expect(configOn({ ...ready, STORAGE_LIMIT_BYTES: '9000000000', FILE_DRIVER: 'local' }).config).toMatchObject({ FILE_DRIVER: 'database', STORAGE_LIMIT_BYTES: 9_000_000_000 });
+  });
+
   it('gives every part its own database login and every purpose its own secret', () => {
     const { adminUrl, urls } = databaseOn(ready)!;
     expect(new URL(adminUrl)).toMatchObject({ username: 'neondb_owner', hostname: 'ep-cool-sun-123.us-east-1.aws.neon.tech', search: '?sslmode=verify-full' });

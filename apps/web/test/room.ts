@@ -82,10 +82,10 @@ export class Room {
   }
 }
 
-/** Requests that answer through `get` and `post`. Anything else is a mistake in the test. */
-export function fakeApi(handlers: Partial<Pick<Api, 'get' | 'post'>>): Api {
+/** Requests that a test answers. Any other is a mistake in the test. */
+export function fakeApi(handlers: Partial<Api>): Api {
   const never = () => Promise.reject(new Error('Unexpected request'));
-  return { get: never, post: never, put: never, patch: never, del: never, ...handlers };
+  return { get: never, post: never, put: never, patch: never, del: never, upload: never, ...handlers };
 }
 export const offline = () => new ApiError('offline', 'The server can’t be reached. Try again.');
 

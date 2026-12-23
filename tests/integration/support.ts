@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { hashPassword } from 'better-auth/crypto';
-import type { Bootstrap, ClientEvents, Me, PresenceSnapshot, RoomHint, ServerEvents, TypingHint, WatchReply, WorkspaceHint } from '@threadbuz/contracts';
-import { buildApp, createSealer, drain, loadConfig, type Config, type MailTransport, type OutgoingMail, type RunDeps } from '@threadbuz/server';
+import { UPLOAD_ID, UPLOAD_NAME, type Bootstrap, type ClientEvents, type FileRef, type Me, type PresenceSnapshot, type RoomHint, type ServerEvents, type TypingHint, type WatchReply, type WorkspaceHint } from '@threadbuz/contracts';
+import { buildApp, createSealer, createStore, drain, loadConfig, type Config, type MailTransport, type OutgoingMail, type RunDeps } from '@threadbuz/server';
 import { createTestDatabase, type OpenDatabase } from '@threadbuz/testkit';
 import { io, type Socket } from 'socket.io-client';
 
@@ -13,16 +16,17 @@ type App = Awaited<ReturnType<typeof buildApp>>;
 export interface Answer<T = unknown> {
   status: number;
   body: T;
+  bytes: Buffer;
   headers: Record<string, string | string[] | number | undefined>;
   code: string | undefined;
 }
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-/** Carries a request to a server and brings back its answer. */
+/** Carries a request to a server and brings back its answer. A payload is JSON, unless it is bytes. */
 export type Carry = (request: { method: Method; url: string; headers: Record<string, string>; remoteAddress: string; payload?: object }) => Promise<{
   statusCode: number;
   headers: Record<string, string | string[] | number | undefined>;
-  body: string;
+  rawPayload: Buffer;
 }>;
 
 /** A signed-in or signed-out person with their own cookies. */
@@ -58,14 +62,17 @@ export class Browser {
       if (!value || attributes.some((item) => /^\s*max-age=0$/i.test(item))) this.cookies.delete(name);
       else this.cookies.set(name, value);
     }
-    const json: unknown = String(response.headers['content-type'] ?? '').includes('json') ? JSON.parse(response.body) : response.body;
-    return { status: response.statusCode, body: json as T, headers: response.headers, code: (json as { error?: { code?: string } } | null)?.error?.code };
+    const text = response.rawPayload.toString();
+    const json: unknown = String(response.headers['content-type'] ?? '').includes('json') ? JSON.parse(text) : text;
+    return { status: response.statusCode, body: json as T, bytes: response.rawPayload, headers: response.headers, code: (json as { error?: { code?: string } } | null)?.error?.code };
   }
   get = <T = unknown>(url: string) => this.request<T>('GET', url);
   post = <T = unknown>(url: string, body: unknown = {}) => this.request<T>('POST', url, body);
   put = <T = unknown>(url: string, body: unknown = {}) => this.request<T>('PUT', url, body);
   patch = <T = unknown>(url: string, body: unknown = {}) => this.request<T>('PATCH', url, body);
   del = <T = unknown>(url: string) => this.request<T>('DELETE', url);
+  upload = (url: string, picture: Buffer, { id = randomUUID(), name = 'picture.png', type = 'image/png' }: { id?: string; name?: string; type?: string } = {}) =>
+    this.request<FileRef>('POST', url, picture, { 'content-type': type, [UPLOAD_ID]: id, [UPLOAD_NAME]: encodeURIComponent(name) });
 
   async signIn(email = this.email, password = PASSWORD): Promise<this> {
     const answer = await this.post('/api/v1/auth/sign-in', { email, password });
@@ -90,6 +97,7 @@ export interface TestServer {
   /** The one-time value in the newest message to this address, after the queue has run. */
   mailTo: (email: string, subject?: RegExp) => Promise<{ mail: OutgoingMail; token: string }>;
   flush: () => Promise<void>;
+  /** Its address on this machine, for what `carry` can't do. */
   listen: () => Promise<string>;
   close: () => Promise<void>;
 }
@@ -97,6 +105,7 @@ export interface TestServer {
 /** Runs on a fresh database, or on a given one that stays when the server closes. */
 export async function startServer(env: Record<string, string> = {}, own?: OpenDatabase): Promise<TestServer> {
   const db = own ?? (await createTestDatabase());
+  const files = await mkdtemp(path.join(tmpdir(), 'tb-files-'));
   const config = loadConfig({
     ...process.env,
     GOOGLE_CLIENT_ID: '',
@@ -109,6 +118,7 @@ export async function startServer(env: Record<string, string> = {}, own?: OpenDa
     ALLOW_PUBLIC_SIGNUP: 'true',
     AUTH_ATTEMPTS_PER_MINUTE: '1000',
     MESSAGE_BURST: '1000',
+    FILE_ROOT: files,
     ...env,
   });
   const app = await buildApp({ config, pool: db.pool('app', 10) });
@@ -116,8 +126,10 @@ export async function startServer(env: Record<string, string> = {}, own?: OpenDa
   const sent: OutgoingMail[] = [];
   const mail: MailTransport = { send: async (message) => (sent.push(message), `ref-${message.id}`), close: () => undefined };
   const quiet = { info: () => undefined, warn: () => undefined };
-  const worker: RunDeps = { config, pool: db.pool('worker'), mail, sealer: createSealer(config.OUTBOX_SECRET), log: quiet };
+  const jobs = db.pool('worker');
+  const worker: RunDeps = { config, pool: jobs, mail, files: createStore(config, jobs), sealer: createSealer(config.OUTBOX_SECRET), log: quiet };
   const carry: Carry = (request) => app.inject(request);
+  let address: Promise<string> | undefined;
   const server: TestServer = {
     app,
     carry,
@@ -149,10 +161,11 @@ export async function startServer(env: Record<string, string> = {}, own?: OpenDa
         await new Promise((resolve) => setTimeout(resolve, 20));
       }
     },
-    listen: () => app.listen({ port: 0, host: '127.0.0.1' }),
+    listen: () => (address ??= app.listen({ port: 0, host: '127.0.0.1' })),
     async close() {
       await app.close();
       if (!own) await db.destroy();
+      await rm(files, { recursive: true, force: true });
     },
   };
   return server;

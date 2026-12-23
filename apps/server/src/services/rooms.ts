@@ -53,7 +53,7 @@ export async function requireReadable(db: Db, actor: Actor, roomId: string): Pro
   if (!room) throw new AppError('not_found');
   return room;
 }
-export function requireWritable(room: LockedRoom): void {
+export function requireWritable(room: Pick<LockedRoom, 'readOnly' | 'archived'>): void {
   if (room.readOnly) throw new AppError('workspace_read_only');
   if (room.archived) throw new AppError('room_archived');
 }

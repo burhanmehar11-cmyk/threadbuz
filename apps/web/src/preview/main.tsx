@@ -2,10 +2,12 @@ import { StrictMode, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Member, Message, Room } from '@threadbuz/contracts';
 import '../styles/index.css';
+import { Attachments } from '../data/attachments.ts';
+import { FileUrlContext } from '../lib/files.ts';
 import { setPrefs, usePrefs } from '../lib/prefs.ts';
 import { roomLabel, WorkspaceViewContext, type MessageActions, type TimelineMessage, type WorkspaceView } from '../lib/view.ts';
 import { Composer, type Outgoing } from '../room/Composer.tsx';
-import { setFileUrl } from '../room/MessageItem.tsx';
+import { Lightbox, type Shot } from '../room/Lightbox.tsx';
 import { RoomHeader, RoomTabs, type RoomTab } from '../room/RoomHeader.tsx';
 import { ThreadPane } from '../room/ThreadPane.tsx';
 import { Timeline } from '../room/Timeline.tsx';
@@ -26,7 +28,20 @@ import * as fixtures from './fixtures.ts';
  */
 const params = new URLSearchParams(location.search);
 const state = params.get('state') ?? 'seeded';
-setFileUrl(() => fixtures.solaUrl);
+const fileUrl = () => fixtures.solaUrl;
+/** Stores nothing. The pictures stay in this tab. */
+const attachments = () => new Attachments({
+  upload: async (file, { id, onProgress }) => {
+    for (let step = 1; step <= 8; step++) {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      onProgress(step / 8);
+    }
+    return { id, name: file.name, mime: file.type, bytes: file.size, width: null, height: null };
+  },
+  discard: () => undefined,
+  limit: () => 10_485_760,
+});
+const waiting = { room: attachments(), thread: attachments() };
 
 function Preview({ people }: { people: Member[] }) {
   const toast = useToast();
@@ -41,6 +56,7 @@ function Preview({ people }: { people: Member[] }) {
   const [tab, setTab] = useState<RoomTab>('messages');
   const [drawer, setDrawer] = useState(false);
   const [help, setHelp] = useState(false);
+  const [shots, setShots] = useState<Shot[] | null>(null);
   const [menu, setMenu] = useState<Anchor | null>(null);
 
   const visible = empty ? people.filter((person) => person.userId === fixtures.PEOPLE.me) : people;
@@ -77,13 +93,13 @@ function Preview({ people }: { people: Member[] }) {
     remove: (message) => patch(message, (item) => ({ ...item, body: '', files: [], reactions: [], deletedAt: new Date().toISOString() })),
     requestReview: () => toast('Client reviews arrive in M3'),
     openReview: () => undefined,
-    openImage: () => undefined,
+    openImage: ({ files, senderId, createdAt }) => setShots(files.map((file) => ({ file, senderId, at: createdAt }))),
     openProfile: (id) => toast(view.memberById.get(id)?.displayName ?? ''),
     retry: () => undefined,
     discard: () => undefined,
   };
   const send = (rootId: string | null) => (outgoing: Outgoing) => {
-    const next: Message = fixtures.message(view.me.userId, outgoing.body, (Date.now() - new Date().setHours(9, 0, 0, 0)) / 60_000, { rootId });
+    const next: Message = fixtures.message(view.me.userId, outgoing.body, (Date.now() - new Date().setHours(9, 0, 0, 0)) / 60_000, { rootId, files: outgoing.files });
     if (rootId) {
       setReplies((list) => [...list, next]);
       setRoots((list) => list.map((item) => (item.id === rootId ? { ...item, replyCount: item.replyCount + 1, lastReplyAt: next.createdAt } : item)));
@@ -115,7 +131,7 @@ function Preview({ people }: { people: Member[] }) {
         thread={thread ? (
           <ThreadPane roomLabel={roomLabel(view, room)} onClose={() => setThreadId(null)}>
             <Timeline inThread label="Thread" state="ready" messages={[{ ...thread, replyCount: 0 }, ...replies.filter((reply) => reply.rootId === thread.id)]} hasOlder={false} canPost canRequestReview={false} actions={actions} />
-            <Composer draftKey={`preview:${thread.id}`} label="Reply" placeholder="Reply…" members={visible} onSend={send(thread.id)} compactBar autoFocus />
+            <Composer attachments={waiting.thread} draftKey={`preview:${thread.id}`} label="Reply" placeholder="Reply…" members={visible} onSend={send(thread.id)} compactBar autoFocus />
           </ThreadPane>
         ) : undefined}
       >
@@ -128,7 +144,7 @@ function Preview({ people }: { people: Member[] }) {
               onRetry={() => undefined}
               intro={<div className="room-intro"><h2>{roomLabel(view, room)}</h2><p>{shown.length ? 'This is where the conversation starts.' : 'Send the first message in this conversation.'}</p></div>}
             />
-            <Composer draftKey={`preview:${room.id}`} label={`Message ${roomLabel(view, room)}`} placeholder={`Message ${roomLabel(view, room)}`} members={visible} allowEveryone onSend={send(null)} />
+            <Composer attachments={waiting.room} draftKey={`preview:${room.id}`} label={`Message ${roomLabel(view, room)}`} placeholder={`Message ${roomLabel(view, room)}`} members={visible} allowEveryone onSend={send(null)} />
           </>
         ) : (
           <Empty icon={tab === 'files' ? File : tab === 'pins' ? Pin : tab === 'reviews' ? ClipboardCheck : MessageSquareText} title={`No ${tab} yet`}>
@@ -137,6 +153,7 @@ function Preview({ people }: { people: Member[] }) {
         )}
       </Shell>
       {help ? <HelpDialog onClose={() => setHelp(false)} /> : null}
+      {shots ? <Lightbox shots={shots} start={0} onClose={() => setShots(null)} /> : null}
       {menu ? (
         <Menu
           anchor={menu} label="Preview" onClose={() => setMenu(null)}
@@ -154,4 +171,4 @@ function Preview({ people }: { people: Member[] }) {
 }
 
 const people = await fixtures.members();
-createRoot(document.getElementById('root')!).render(<StrictMode><ToastProvider><Preview people={people} /></ToastProvider></StrictMode>);
+createRoot(document.getElementById('root')!).render(<StrictMode><ToastProvider><FileUrlContext value={fileUrl}><Preview people={people} /></FileUrlContext></ToastProvider></StrictMode>);

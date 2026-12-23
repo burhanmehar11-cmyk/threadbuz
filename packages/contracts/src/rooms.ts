@@ -89,5 +89,7 @@ export const Bootstrap = z.object({
   me: Member.extend({ canShare: z.boolean() }),
   members: z.array(Member),
   rooms: z.array(Room),
+  /** What this server takes, whatever the plan allows. */
+  limits: z.object({ uploadBytes: z.number().int().positive() }),
 });
 export type Bootstrap = z.infer<typeof Bootstrap>;

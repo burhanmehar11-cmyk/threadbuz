@@ -63,7 +63,11 @@
 .art img { display: block; width: auto; height: auto; max-width: min(100%, 470px); max-height: var(--tall); border: 1px solid var(--line); border-radius: 9px; background: var(--chip); object-fit: contain; }
 /* The size of a stored picture is known, so the conversation doesn't jump when it arrives. */
 .art.sized { width: min(100%, 470px, var(--tall) * var(--shape), var(--wide) * 1px); aspect-ratio: var(--shape); }
-.art.sized img { width: 100%; height: 100%; max-height: none; }
+.art.sized img { width: 100%; height: 100%; max-height: none; object-fit: cover; }
+.art .missing { display: grid; place-items: center; width: 100%; height: 100%; min-height: 60px; padding: 8px 14px; overflow: hidden; border: 1px dashed var(--line); border-radius: 9px; background: var(--hover); color: var(--sub); font-size: 13px; line-height: 1.35; text-align: center; }
+.gallery { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 7px; }
+.gallery .art { --tall: clamp(110px, 17vh, 180px); }
+.message.pending .art { opacity: .62; }
 
 .pills { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
 .pill { height: 27px; padding: 3px 9px; border: 1px solid transparent; border-radius: 18px; background: var(--chip); font-size: 14px; line-height: 18px; }
@@ -108,11 +112,29 @@
 .composer-foot .over { color: var(--danger); font-weight: 600; }
 .composer.locked { display: flex; align-items: center; gap: 12px; padding: 14px 16px; color: var(--sub); font-size: 14.5px; line-height: 1.45; }
 .thread .composer { margin: 8px 12px 0; }
-.attachments { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 12px 0; }
-.attachment { position: relative; display: flex; align-items: center; gap: 8px; max-width: 260px; padding: 6px 30px 6px 6px; border: 1px solid var(--line); border-radius: 9px; font-size: 13px; }
-.attachment img { width: 40px; height: 40px; border-radius: 6px; object-fit: cover; }
-.attachment .icon-btn { position: absolute; top: 4px; right: 3px; width: 22px; height: 22px; }
-.attachment.failed { border-color: var(--danger); color: var(--danger); }
+.attachments { display: flex; flex-wrap: wrap; gap: 8px; max-height: 30vh; margin: 0; padding: 8px 12px 2px; overflow: auto; list-style: none; }
+.attachment { position: relative; display: flex; align-items: center; gap: 4px; max-width: 270px; padding: 6px 4px 6px 6px; overflow: hidden; border: 1px solid var(--line); border-radius: 9px; font-size: 13px; }
+.attachment img { flex-shrink: 0; width: 40px; height: 40px; margin-right: 5px; border-radius: 6px; background: var(--chip); object-fit: cover; }
+.attachment .icon-btn { flex-shrink: 0; width: 26px; height: 26px; }
+.attachment.failed { border-color: var(--danger); }
+.attachment.failed small { color: var(--danger); }
+.attachment .progress { position: absolute; inset: auto 0 0; height: 3px; background: var(--accent); transform-origin: left; transition: transform .16s linear; }
+.problems { display: flex; align-items: flex-start; gap: 6px; padding: 8px 8px 2px 14px; color: var(--danger); font-size: 13.5px; line-height: 1.45; }
+.problems ul { flex: 1; min-width: 0; max-height: 90px; margin: 0; padding: 3px 0 0; overflow: auto; list-style: none; overflow-wrap: anywhere; }
+.facts { display: grid; min-width: 0; line-height: 1.35; }
+.facts small { color: var(--sub); }
+
+/* Pictures can be dropped anywhere on a conversation. The box itself takes no space. */
+.drop-area { display: contents; }
+.drop-hint { position: absolute; inset: 8px; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 20px; border: 2px dashed var(--accent); border-radius: 12px; background: color-mix(in srgb, var(--bg) 95%, transparent); color: var(--accent); font-weight: 650; text-align: center; pointer-events: none; }
+
+.files { flex: 1; min-height: 0; padding: 18px 20px 28px; overflow: auto; }
+.files ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
+.files li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px; font-size: 13.5px; }
+.files .thumb { grid-column: 1 / -1; width: 100%; aspect-ratio: 4 / 3; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--chip); cursor: zoom-in; }
+.files .thumb img { width: 100%; height: 100%; object-fit: cover; }
+.files .thumb:hover img { transform: scale(1.03); }
+.files > .btn { display: flex; margin: 22px auto 0; }
 
 @media (max-height: 820px) {
   .message { padding-block: 6px; }
@@ -136,6 +158,11 @@
   .art img { width: 100%; max-width: 450px; height: auto; max-height: none; }
   .art.sized { width: min(100%, 450px); }
   .art.sized img { height: 100%; }
+  /* Two columns of equal squares. The whole picture is one tap away. */
+  .gallery { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; max-width: 450px; }
+  .gallery .art.sized { width: 100%; aspect-ratio: 1; }
+  .files { padding: 14px 12px 24px; }
+  .files ul { grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 14px 12px; }
   .composer { margin: 4px 9px 0; }
   .composer textarea { font-size: 16px; }
   .composer-foot { margin: 0 14px; }

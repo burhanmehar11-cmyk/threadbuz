@@ -24,6 +24,8 @@ export const LIMITS = {
   pageMax: 100,
   eventsPage: 200,
   filesPerMessage: 10,
+  /** Width times height. */
+  picturePixels: 20_000_000,
   inviteDays: 7,
 } as const;
 

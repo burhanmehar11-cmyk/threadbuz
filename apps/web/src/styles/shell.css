@@ -69,7 +69,7 @@ hr + .group { margin-top: 0; }
 .app.no-sidebar .main { border-radius: 12px; }
 .app.no-sidebar.has-thread .main { border-radius: 12px 0 0 12px; }
 .app.has-thread .main { border-radius: 0; }
-.thread { flex: 0 0 clamp(340px, 30vw, 490px); border-left: 1px solid var(--line); border-radius: 0 12px 12px 0; }
+.thread { position: relative; flex: 0 0 clamp(340px, 30vw, 490px); border-left: 1px solid var(--line); border-radius: 0 12px 12px 0; }
 
 .banner { display: flex; align-items: center; justify-content: center; gap: 10px; flex-shrink: 0; padding: 7px 14px; background: var(--warn-soft); color: var(--warn); font-size: 13.5px; font-weight: 600; }
 .banner button { text-decoration: underline; }
