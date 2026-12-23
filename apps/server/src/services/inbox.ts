@@ -103,13 +103,16 @@ const ALERTS = 20;
 export async function listAlerts(db: Db, actor: Actor, after: string | undefined): Promise<AlertList> {
   // The first time only says where to begin.
   if (!after) return { messages: [], cursor: uuidv7() };
-  const rows = await db.rows<{ id: string }>(sql`
-    SELECT m.id FROM room_members rm JOIN rooms r ON r.id = rm.room_id JOIN messages m ON m.room_id = rm.room_id
+  const rows = await db.rows<{ id: string; key: string; reminder: boolean }>(sql`
+    (SELECT m.id, m.id AS key, false AS reminder FROM room_members rm JOIN rooms r ON r.id = rm.room_id JOIN messages m ON m.room_id = rm.room_id
     WHERE rm.workspace_id = ${actor.workspaceId} AND rm.user_id = ${actor.userId} AND NOT rm.muted AND (r.kind = 'dm' OR rm.notify <> 'none') AND r.archived_at IS NULL
       AND m.id > ${after} AND m.created_at > now() - interval '1 hour' AND m.deleted_at IS NULL AND m.sender_id IS DISTINCT FROM ${actor.userId}
       AND ((m.root_id IS NULL AND m.kind = 'user' AND m.created_seq > rm.last_read_seq AND (r.kind = 'dm' OR rm.notify = 'all'))
-        OR EXISTS (SELECT 1 FROM inbox i WHERE i.user_id = rm.user_id AND i.message_id = m.id AND i.type <> 'reaction' AND i.read_at IS NULL AND i.cleared_at IS NULL))
-    ORDER BY m.id DESC LIMIT ${ALERTS}`);
+        OR EXISTS (SELECT 1 FROM inbox i WHERE i.user_id = rm.user_id AND i.message_id = m.id AND i.type NOT IN ('reaction', 'reminder') AND i.read_at IS NULL AND i.cleared_at IS NULL))
+    ORDER BY m.id DESC LIMIT ${ALERTS})
+    UNION ALL
+    (SELECT i.message_id, i.id, true FROM inbox i WHERE ${mine(actor)} AND i.type = 'reminder' AND i.id > ${after} AND i.created_at > now() - interval '1 hour' AND i.read_at IS NULL AND i.cleared_at IS NULL)
+    ORDER BY key DESC LIMIT ${ALERTS}`);
   const messages = await messagesById(db, actor, rows.map(({ id }) => id));
-  return { messages: rows.reverse().flatMap(({ id }) => messages.get(id) ?? []), cursor: rows.at(-1)?.id ?? after };
+  return { messages: rows.toReversed().flatMap(({ id }) => messages.get(id) ?? []), reminders: rows.flatMap((row) => (row.reminder ? [row.id] : [])), cursor: rows[0]?.key ?? after };
 }

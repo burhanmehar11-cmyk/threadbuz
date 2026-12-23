@@ -20,6 +20,7 @@ export async function securityHeaders(app: FastifyInstance, config: { APP_ORIGIN
         scriptSrc: ["'self'"],
         styleSrc: ["'self'"],
         imgSrc: ["'self'", 'blob:', 'data:'],
+        mediaSrc: ["'self'", 'blob:'],
         fontSrc: ["'self'"],
         connectSrc: ["'self'", ...socket],
         manifestSrc: ["'self'"],
@@ -40,7 +41,7 @@ export async function securityHeaders(app: FastifyInstance, config: { APP_ORIGIN
     strictTransportSecurity: config.hosted ? { maxAge: 31_536_000, includeSubDomains: false } : false,
   });
   app.addHook('onRequest', async (_request, reply) => {
-    reply.header('permissions-policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+    reply.header('permissions-policy', 'camera=(self), microphone=(self), display-capture=(self), geolocation=(), payment=(), usb=()');
   });
 }
 

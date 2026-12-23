@@ -256,7 +256,7 @@ export async function listReviews(db: Db, actor: Actor, query: z.output<typeof R
 
 /** The picture of a version, as it was or will be sent. */
 export async function findReviewPicture(db: Db, actor: Actor, version: string): Promise<StoredPicture> {
-  const found = await db.maybe<Omit<StoredPicture, 'name'> & { title: string; ordinal: number }>(sql`
+  const found = await db.maybe<Omit<StoredPicture, 'name' | 'mime'> & { mime: PictureMime; title: string; ordinal: number }>(sql`
     SELECT v.title, v.ordinal, a.mime, a.size::float8 AS size, (a.bytes - a.size)::float8 AS "previewSize", a.digest, a.object_key AS "objectKey", a.preview_key AS "previewKey"
     FROM review_versions v JOIN review_assets a ON a.id = v.asset_id WHERE v.workspace_id = ${actor.workspaceId} AND v.id = ${version}`);
   if (!found) throw new AppError('not_found');

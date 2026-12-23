@@ -2,15 +2,18 @@ import { searchTerms } from '@threadbuz/contracts';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
+import { messageOf } from '../../../data/api.ts';
 import { searchQuery, type Sought } from '../../../data/lists.ts';
+import { usePersonal } from '../../../data/planning.ts';
 import { queueQuery } from '../../../data/reviews.ts';
 import { excerptOf, pathTo } from '../../../lib/activity.ts';
 import { plainPreview } from '../../../lib/richtext.ts';
 import { pieces } from '../../../lib/search.ts';
 import { roomLabel, useWorkspaceView } from '../../../lib/view.ts';
-import { Button } from '../../../ui/Button.tsx';
+import { Button, IconButton } from '../../../ui/Button.tsx';
 import { Empty } from '../../../ui/Empty.tsx';
-import { Icon, Search, X } from '../../../ui/Icon.tsx';
+import { Bookmark, Icon, Search, X } from '../../../ui/Icon.tsx';
+import { useToast } from '../../../ui/Toast.tsx';
 import { useShell } from '../context.ts';
 import { Files } from '../Files.tsx';
 import { ReviewRow } from '../reviews/Reviews.tsx';
@@ -42,6 +45,13 @@ export function SearchPage() {
         else next.delete(key);
       return next;
     }, { replace: true });
+
+  const { store } = useShell();
+  const toast = useToast();
+  const { searches, save } = usePersonal(store);
+  const here = params.toString();
+  const kept = searches.find(({ query }) => query === here);
+  const keep = (next: typeof searches) => void save({ searches: next }).catch((error: unknown) => toast(messageOf(error), { tone: 'error' }));
 
   const [text, setText] = useState(q);
   const [asked, setAsked] = useState(q);
@@ -100,6 +110,17 @@ export function SearchPage() {
           </div>
         </form>
         <Choices label="Look in" options={KINDS} value={kind} onChoose={(id) => change({ type: id === 'messages' ? '' : id })} />
+        {ready || searches.length ? (
+          <div className="kept" role="group" aria-label="Kept searches">
+            {searches.map((item) => (
+              <span key={item.id} className="kept-search">
+                <button type="button" className="chip" aria-pressed={item.id === kept?.id} onClick={() => setParams(new URLSearchParams(item.query))}>{item.name}</button>
+                <IconButton icon={X} size={13} label={`Forget the search ${item.name}`} onClick={() => keep(searches.filter(({ id }) => id !== item.id))} />
+              </span>
+            ))}
+            {ready && !kept && searches.length < 30 ? <Button variant="quiet" onClick={() => keep([...searches, { id: crypto.randomUUID(), name: [q, room ? `in ${roomLabel(view, view.rooms.find(({ id }) => id === room)!)}` : ''].filter(Boolean).join(' ').slice(0, 60), query: here }])}><Icon as={Bookmark} size={15} />Keep this search</Button> : null}
+          </div>
+        ) : null}
         {!ready ? (
           <Empty icon={Search} title="What are you looking for?">Every word has to be there, in any order. The beginning of a word is enough. Put a phrase in quotes to find it as it is.</Empty>
         ) : kind === 'files' ? (

@@ -97,6 +97,7 @@ export const UpdateWorkspaceInput = z.object({
   timezone: TimeZone.optional(),
   sharingEnabled: z.boolean().optional(),
   measuresShared: z.boolean().optional(),
+  callsEnabled: z.boolean().optional(),
 });
 
 export const InviteInput = z.object({

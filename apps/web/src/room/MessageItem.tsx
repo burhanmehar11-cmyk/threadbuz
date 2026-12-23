@@ -5,7 +5,7 @@ import { Avatar } from '../ui/Avatar.tsx';
 import { IconButton } from '../ui/Button.tsx';
 import { EmojiPicker } from '../ui/Emoji.tsx';
 import { Menu, type Anchor, type MenuItem } from '../ui/Menu.tsx';
-import { Bookmark, BookmarkCheck, Check, ChevronDown, ChevronRight, ClipboardCheck, Copy, Ellipsis, Icon, Link2, MailOpen, MessageSquare, PenLine, Pin, PinOff, Smile, Trash2 } from '../ui/Icon.tsx';
+import { AlarmClock, Bookmark, BookmarkCheck, Check, ChevronDown, ChevronRight, ClipboardCheck, Copy, Ellipsis, Forward, Icon, Link2, MailOpen, MessageSquare, PenLine, Pin, PinOff, Smile, Trash2 } from '../ui/Icon.tsx';
 import { listed } from '../lib/activity.ts';
 import { useFileUrl } from '../lib/files.ts';
 import { isEmojiOnly, plainPreview } from '../lib/richtext.ts';
@@ -13,6 +13,8 @@ import { clock, clockFace, fullDate, when } from '../lib/time.ts';
 import { decisionLine, REVIEW_LABEL, REVIEW_TONE, reviewsOf } from '../lib/reviews.ts';
 import type { MessageActions, TimelineMessage } from '../lib/view.ts';
 import { RichText } from './RichText.tsx';
+import { isSound, SoundMessage } from './Sound.tsx';
+import { useShared } from './shared.ts';
 
 interface MessageItemProps {
   message: TimelineMessage;
@@ -41,7 +43,8 @@ export const MessageItem = memo(function MessageItem(props: MessageItemProps) {
   const settled = !message.local;
   const interactive = settled && !deleted && !editor;
   const reviews = reviewsOf(message);
-  const { react, toggleSaved, togglePinned, markUnread, requestReview, openReview, openImage } = actions;
+  const linked = useShared(deleted ? '' : message.body);
+  const { react, toggleSaved, togglePinned, markUnread, requestReview, openReview, openImage, remind, share } = actions;
   const domId = `${inThread ? 'reply' : 'message'}-${message.id}`;
   const reacted = ({ mine: own, userIds }: Message['reactions'][number]) => [...(own ? ['You'] : []), ...userIds.filter((id) => id !== meId).map(nameOf)];
 
@@ -64,6 +67,8 @@ export const MessageItem = memo(function MessageItem(props: MessageItemProps) {
   if (settled && !inThread) items.push({ label: canPost && !deleted ? 'Reply in thread' : 'Open thread', icon: MessageSquare, onSelect: () => actions.openThread(message) });
   if (interactive) {
     if (toggleSaved) items.push({ label: message.saved ? 'Remove from Later' : 'Save for later', icon: message.saved ? BookmarkCheck : Bookmark, onSelect: () => toggleSaved(message) });
+    if (remind) items.push({ label: 'Remind me…', icon: AlarmClock, onSelect: () => remind(message) });
+    if (share) items.push({ label: 'Share message…', icon: Forward, onSelect: () => share(message) });
     items.push({ label: 'Copy link', icon: Link2, onSelect: () => actions.copyLink(message) }, { label: 'Copy text', icon: Copy, disabled: !message.body, onSelect: () => void navigator.clipboard?.writeText(message.body) });
     if (!inThread && markUnread) items.push({ label: 'Mark unread from here', icon: MailOpen, onSelect: () => markUnread(message) });
     if (canPost && togglePinned) items.push({ label: message.pinned ? 'Unpin from conversation' : 'Pin to conversation', icon: message.pinned ? PinOff : Pin, onSelect: () => togglePinned(message) });
@@ -142,7 +147,9 @@ export const MessageItem = memo(function MessageItem(props: MessageItemProps) {
             {message.editedAt ? <small title={`Edited ${fullDate(message.editedAt)}`}> (edited)</small> : null}
           </div>
         ) : null)}
-        {message.files.length ? <Pictures files={message.files} onOpen={(id) => openImage(message, id)} /> : null}
+        {editor ? null : linked}
+        {message.files.filter(isSound).map((file) => <SoundMessage key={file.id} file={file} />)}
+        {message.files.some((file) => !isSound(file)) ? <Pictures files={message.files.filter((file) => !isSound(file))} onOpen={(id) => openImage(message, id)} /> : null}
         {message.reactions.length || reviews.length ? (
           <div className="pills">
             {message.reactions.map((reaction) => (

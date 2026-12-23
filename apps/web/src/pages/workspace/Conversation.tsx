@@ -10,11 +10,12 @@ import { mentionsIn } from '../../lib/compose.ts';
 import { draftKey } from '../../lib/drafts.ts';
 import { mayShare, reviewsOf } from '../../lib/reviews.ts';
 import { useStore } from '../../lib/store.ts';
-import { personOf, roomLabel, roomTitle, useWorkspaceView, type MessageActions, type TimelineMessage, type WorkspaceView } from '../../lib/view.ts';
+import { isGroup, peersOf, personOf, roomLabel, roomTitle, useWorkspaceView, type MessageActions, type TimelineMessage, type WorkspaceView } from '../../lib/view.ts';
 import { Composer, type ComposerHandle, type Outgoing } from '../../room/Composer.tsx';
 import { DropArea } from '../../room/DropArea.tsx';
 import { MessageEditor } from '../../room/MessageEditor.tsx';
 import { RoomHeader, RoomTabs, type RoomTab } from '../../room/RoomHeader.tsx';
+import { isSound } from '../../room/Sound.tsx';
 import { ThreadPane } from '../../room/ThreadPane.tsx';
 import { Timeline } from '../../room/Timeline.tsx';
 import { Button } from '../../ui/Button.tsx';
@@ -23,6 +24,7 @@ import { Empty } from '../../ui/Empty.tsx';
 import { MessageSquare } from '../../ui/Icon.tsx';
 import type { Anchor } from '../../ui/Menu.tsx';
 import { useToast } from '../../ui/Toast.tsx';
+import { CallButton } from './Calls.tsx';
 import { useShell } from './context.ts';
 import { Files } from './Files.tsx';
 import { Pins } from './lists/Pins.tsx';
@@ -40,7 +42,7 @@ export function lockReason(view: WorkspaceView, room: Room): 'join' | 'archived'
   if (view.workspaces.find((item) => item.id === view.workspace.id)?.status === 'read_only') return 'read_only';
   if (room.archivedAt) return 'archived';
   if (!room.joined) return 'join';
-  if (room.kind === 'dm' && view.memberById.get(room.peerId ?? '')?.status !== 'active') return 'left';
+  if (room.kind === 'dm' && !peersOf(room).some((id) => view.memberById.get(id)?.status === 'active')) return 'left';
   return null;
 }
 
@@ -125,7 +127,9 @@ function useMessages(room: Room, feed: Feed, rootId: string | null, onUnread?: (
       openProfile: (userId) => open({ kind: 'profile', userId }),
       retry: (message) => store.outbox.retry(message.id),
       discard: (message) => store.outbox.discard(message.id),
-      openImage: ({ files, senderId, createdAt }, fileId) => open({ kind: 'pictures', shots: files.map((file) => ({ file, senderId, at: createdAt })), start: files.findIndex((file) => file.id === fileId) }),
+      openImage: ({ files, senderId, createdAt }, fileId) => open({ kind: 'pictures', shots: files.filter((file) => !isSound(file)).map((file) => ({ file, senderId, at: createdAt })), start: files.filter((file) => !isSound(file)).findIndex((file) => file.id === fileId) }),
+      remind: (message) => open({ kind: 'when', plan: { kind: 'remind', message } }),
+      share: (message) => open({ kind: 'share', message }),
       openReview: (id) => open({ kind: 'review', id }),
       ...(shares ? { requestReview: (message) => open({ kind: 'request-review', message }) } : {}),
     };
@@ -136,6 +140,7 @@ function useMessages(room: Room, feed: Feed, rootId: string | null, onUnread?: (
     // Writing always continues at the end of the conversation.
     if (!rootId && feed.state.hasNewer) void feed.load();
   };
+  const later = (outgoing: Outgoing, done: () => void) => open({ kind: 'when', plan: { kind: 'send', roomId: room.id, rootId, outgoing, done } });
   const editable = (messages: readonly Message[]) => messages.findLast((message) => message.senderId === meId && !message.deletedAt && message.kind === 'user');
   const editing = (messages: readonly TimelineMessage[]) => {
     const message = messages.find((item) => item.id === editingId);
@@ -181,7 +186,7 @@ function useMessages(room: Room, feed: Feed, rootId: string | null, onUnread?: (
       </div>
     </Dialog>
   ) : null;
-  return { actions, unsent, send, editing, editLast: (messages: readonly Message[]) => setEditingId(editable(messages)?.id ?? null), dialog };
+  return { actions, unsent, send, later, editing, editLast: (messages: readonly Message[]) => setEditingId(editable(messages)?.id ?? null), dialog };
 }
 
 function typingText(view: WorkspaceView, typists: readonly Typist[]): string {
@@ -205,7 +210,7 @@ function Locked({ room, reason }: { room: Room; reason: NonNullable<ReturnType<t
   const [busy, setBusy] = useState(false);
   if (reason === 'archived') return <span>This channel is archived. You can still read it.</span>;
   if (reason === 'read_only') return <span>This workspace is read-only. Its owner can change that.</span>;
-  if (reason === 'left') return <span>{roomTitle(view, room)} is no longer in this workspace.</span>;
+  if (reason === 'left') return <span>{roomTitle(view, room)} {isGroup(room) ? 'are' : 'is'} no longer in this workspace.</span>;
   return (
     <>
       <span>You’re looking at <b>{roomLabel(view, room)}</b>. Join to write and get updates.</span>
@@ -244,7 +249,7 @@ export function Conversation({ room, target, inThread }: { room: Room; target: T
   const composer = useRef<ComposerHandle>(null);
   // Where the line "New" stands: before what somebody has not read yet, or has put aside.
   const [unreadAfter, setUnreadAfter] = useState(() => store.state.aside[room.id] ?? (room.joined && room.unread > 0 ? store.room(room.id)!.lastReadSeq : null));
-  const { actions, unsent, send, editing, editLast, dialog } = useMessages(room, feed, null, setUnreadAfter);
+  const { actions, unsent, send, later, editing, editLast, dialog } = useMessages(room, feed, null, setUnreadAfter);
   const locked = lockReason(view, room);
   const label = roomLabel(view, room);
 
@@ -276,6 +281,7 @@ export function Conversation({ room, target, inThread }: { room: Room; target: T
         onMembers={() => open({ kind: 'details', roomId: room.id, tab: 'members' })}
         onSearch={() => go(`search?in=${room.id}`)}
         onMenu={(element) => setMenu({ element })}
+        call={<CallButton room={room} />}
       />
       <RoomTabs room={room} tab={tab} onTab={setTab} />
       {tab === 'messages' ? (
@@ -316,6 +322,7 @@ export function Conversation({ room, target, inThread }: { room: Room; target: T
             autoFocus={!inThread}
             locked={locked ? <Locked room={room} reason={locked} /> : undefined}
             onSend={send}
+            onLater={later}
             onTyping={() => store.typing(room.id, null)}
             onEditLast={() => editLast(state.messages)}
             footer={<Typing roomId={room.id} rootId={null} />}
@@ -341,7 +348,7 @@ function Intro({ room, label, empty }: { room: Room; label: string; empty: boole
     return (
       <div className="room-intro">
         <h2>{label}</h2>
-        <p>{room.peerId === view.me.userId ? 'Your own space for notes and links.' : `Only you and ${label} can read this conversation.`}</p>
+        <p>{room.peerId === view.me.userId ? 'Your own space for notes and links.' : isGroup(room) ? `Only the ${room.memberCount} of you can read this conversation. Nobody can be added later.` : `Only you and ${label} can read this conversation.`}</p>
       </div>
     );
   }
@@ -370,7 +377,7 @@ export function Thread({ room, rootId, target }: { room: Room; rootId: string; t
   const feed = store.feed(room.id);
   const composer = useRef<ComposerHandle>(null);
   const { thread } = useStore(feed);
-  const { actions, unsent, send, editing, editLast, dialog } = useMessages(room, feed, rootId);
+  const { actions, unsent, send, later, editing, editLast, dialog } = useMessages(room, feed, rootId);
   const locked = lockReason(view, room);
   const current = thread?.rootId === rootId ? thread : null;
   useEffect(() => {
@@ -428,6 +435,7 @@ export function Thread({ room, rootId, target }: { room: Room; rootId: string; t
             autoFocus
             locked={locked ? <Locked room={room} reason={locked} /> : undefined}
             onSend={send}
+            onLater={later}
             onTyping={() => store.typing(room.id, rootId)}
             onEditLast={() => editLast(current?.messages ?? [])}
             footer={<Typing roomId={room.id} rootId={rootId} />}

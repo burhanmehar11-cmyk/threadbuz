@@ -29,7 +29,12 @@ export const personOf = (view: Pick<WorkspaceView, 'memberById'>, userId: string
 export const authorOf = (view: Pick<WorkspaceView, 'memberById'>, message: Pick<Message, 'senderId' | 'importedFrom'>): Known =>
   message.importedFrom ? { ...UNKNOWN, displayName: message.importedFrom } : personOf(view, message.senderId);
 
+/** Everybody else in a direct message. */
+export const peersOf = (room: Pick<Room, 'peerId' | 'peerIds'>): readonly string[] => (room.peerIds?.length ? room.peerIds : room.peerId ? [room.peerId] : []);
+export const isGroup = (room: Room): boolean => room.kind === 'dm' && peersOf(room).length > 1;
+
 export function roomTitle(view: Pick<WorkspaceView, 'memberById' | 'me'>, room: Room): string {
+  if (isGroup(room)) return peersOf(room).map((id) => personOf(view, id).displayName).sort((a, b) => a.localeCompare(b)).join(', ');
   return room.kind === 'dm' ? personOf(view, room.peerId ?? view.me.userId).displayName : (room.name ?? '');
 }
 /** "#design" for channels, a person's name for direct messages. */
@@ -55,6 +60,8 @@ export interface MessageActions {
   toggleSaved?: (message: TimelineMessage) => void;
   togglePinned?: (message: TimelineMessage) => void;
   markUnread?: (message: TimelineMessage) => void;
+  remind?: (message: TimelineMessage) => void;
+  share?: (message: TimelineMessage) => void;
   requestReview?: (message: TimelineMessage) => void;
   openReview?: (deliverableId: string) => void;
 }

@@ -23,7 +23,9 @@ import { activityRoutes } from './routes/activity.ts';
 import { billingRoutes } from './billing/webhook.ts';
 import { dataRoutes } from './routes/data.ts';
 import { fileListRoutes, fileRoutes } from './routes/files.ts';
+import { callRoutes } from './routes/calls.ts';
 import { importRoutes } from './routes/imports.ts';
+import { planningRoutes } from './routes/planning.ts';
 import { operatorRoutes } from './routes/operator.ts';
 import { portalRoutes } from './routes/portal.ts';
 import { reviewRoutes } from './routes/reviews.ts';
@@ -138,6 +140,8 @@ export async function buildApp({ config, pool, logTo, suspends }: AppDeps): Prom
   const bridge = createBridge(auth, config, authPool);
   accountRoutes(app, route, { config, pool, bridge, confirm, sessions });
   const opsPool = createPool(config.OPS_DATABASE_URL, { max: 2, dates: true, ...(suspends ? { idleMs: suspends.idleMs } : {}), applicationName: 'threadbuz-operator' });
+  callRoutes(route, { config, limiter });
+  planningRoutes(route, { limiter, sealer });
   importRoutes(route);
   operatorRoutes(route, { config, pool, opsPool, bridge });
   await billingRoutes(app, { config, pool: opsPool });

@@ -33,8 +33,8 @@ export interface Alert {
   onOpen: () => void;
 }
 export function show(alerts: readonly Alert[]): void {
-  const { alerts: wanted, quiet, sound } = getPrefs();
-  if (!alerts.length || !wanted || permission() !== 'granted' || isQuiet(quiet)) return;
+  const { alerts: wanted, quiet, quietDays, sound } = getPrefs();
+  if (!alerts.length || !wanted || permission() !== 'granted' || isQuiet(quiet, new Date(), quietDays)) return;
   for (const { tag, title, body, onOpen } of alerts) {
     const notice = new Notification(title, { body, tag, icon: '/icon-192.png', silent: true });
     notice.onclick = () => {

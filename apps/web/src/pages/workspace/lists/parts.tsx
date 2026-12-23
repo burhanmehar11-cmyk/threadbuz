@@ -5,7 +5,7 @@ import { messageOf } from '../../../data/api.ts';
 import { excerptOf } from '../../../lib/activity.ts';
 import { REVIEW_TONE } from '../../../lib/reviews.ts';
 import { fullDate, when } from '../../../lib/time.ts';
-import { authorOf, useWorkspaceView, type WorkspaceView } from '../../../lib/view.ts';
+import { authorOf, isGroup, useWorkspaceView, type WorkspaceView } from '../../../lib/view.ts';
 import { Avatar } from '../../../ui/Avatar.tsx';
 import { Button } from '../../../ui/Button.tsx';
 import { Empty } from '../../../ui/Empty.tsx';
@@ -46,7 +46,7 @@ export function Choices<Id extends string>({ label, options, value, onChoose }: 
 export function placeOf(view: WorkspaceView, roomId: string): string {
   const room = view.rooms.find((item) => item.id === roomId);
   if (!room) return 'a conversation';
-  return room.kind !== 'dm' ? `#${room.name}` : room.peerId === view.me.userId ? 'your own notes' : 'a direct message';
+  return room.kind !== 'dm' ? `#${room.name}` : isGroup(room) ? 'a group message' : room.peerId === view.me.userId ? 'your own notes' : 'a direct message';
 }
 
 /** Whoever wrote a message, or what a client decided. */

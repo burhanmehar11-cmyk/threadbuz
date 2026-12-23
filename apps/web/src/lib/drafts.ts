@@ -13,6 +13,9 @@ export const draftKey = (scope: DraftScope, roomId: string, rootId?: string | nu
   [PREFIX, scope.userId, scope.workspaceId, roomId, rootId ?? ''].join(':');
 
 const listeners = new Set<() => void>();
+let cleared = 0;
+/** How often this browser has forgotten an account since the page was opened. */
+export const clearings = () => cleared;
 let version = 0;
 const emit = () => {
   version++;
@@ -21,7 +24,7 @@ const emit = () => {
 window.addEventListener('storage', (event) => {
   if (!event.key || event.key.startsWith(PREFIX)) emit();
 });
-const subscribe = (listener: () => void) => {
+export const onDrafts = (listener: () => void) => {
   listeners.add(listener);
   return () => listeners.delete(listener);
 };
@@ -66,6 +69,7 @@ export function listDrafts(scope: DraftScope): Draft[] {
 }
 /** Removes everything this browser keeps for an account: drafts, unsent messages and the last place. */
 export function clearLocal(userId: string): void {
+  cleared++;
   try {
     const keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index));
     // Every such key names its account, whatever feature wrote it.
@@ -77,13 +81,13 @@ export function clearLocal(userId: string): void {
 }
 
 export function useDraft(key: string): [string, (text: string) => void] {
-  const text = useSyncExternalStore(subscribe, () => readDraft(key));
+  const text = useSyncExternalStore(onDrafts, () => readDraft(key));
   return [text, useCallback((next: string) => writeDraft(key, next), [key])];
 }
 
 let cached: { version: number; scope: string; list: Draft[] } = { version: -1, scope: '', list: [] };
 export function useDrafts(scope: DraftScope): Draft[] {
-  return useSyncExternalStore(subscribe, () => {
+  return useSyncExternalStore(onDrafts, () => {
     const id = `${scope.userId}:${scope.workspaceId}`;
     if (cached.version !== version || cached.scope !== id) cached = { version, scope: id, list: listDrafts(scope) };
     return cached.list;

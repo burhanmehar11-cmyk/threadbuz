@@ -536,7 +536,7 @@ describe('the inbox', () => {
     await Promise.all([hers.watch(studio.id), his.watch(studio.id)]);
     const id = await everyone('signals');
     const message = await say(maya, id, 'Hi @Zoe', names(zoe));
-    await until(() => his.rooms.some((hint) => hint.roomId === id), 'the message');
+    await until(() => [hers, his].every((tab) => tab.rooms.some((hint) => hint.roomId === id)), 'the message');
     [hers.changes.length, his.changes.length] = [0, 0];
     must(await zoe.put(at(`/messages/${message}/saved`)));
     must(await zoe.patch(at(`/inbox/${message}`), { read: true }));

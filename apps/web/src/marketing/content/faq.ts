@@ -12,7 +12,7 @@ export const faq = ({ released, pricing, signin, signup }: SiteSettings): [quest
     : 'Switch to Client view to see the selected image and caption. Your team’s thread stays in Team view.'],
   ['What happens when someone requests a change?', 'The team prepares a new version. You can compare the earlier feedback with the revised caption before approving it.'],
   ['Can I invite a real client from this demo?', 'No. This walkthrough uses sample people and sample decisions.'],
-  ['Is ThreadBuz an alternative to Slack or Pumble?', `For channels, threads and direct messages, yes. It has no ${released.search ? 'calls yet' : 'search and no calls yet'}, takes pictures but no other files, and has no app directory. Stay with your current tool if you depend on those. The comparison pages list the differences with their sources.`],
+  ['Is ThreadBuz an alternative to Slack or Pumble?', `For channels, threads and direct messages, yes. It has calls for up to four people but none for large meetings, takes pictures and voice messages but no other files, and has no app directory. Stay with your current tool if you depend on those. The comparison pages list the differences with their sources.`],
   ...(signin ? [['How do I get a workspace?', signup
     ? 'Choose “Start a workspace” and invite your team with a link.'
     : 'ThreadBuz is in a pilot. If a team has invited you, open the link in your invitation and sign in. New workspaces are not open to everyone yet, so the demo is the best place to start.'] satisfies [string, string]] : []),

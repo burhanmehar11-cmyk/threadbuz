@@ -2,6 +2,7 @@ import type { FilePage, FileQuery, FileRef, SharedFile } from '@threadbuz/contra
 import { sql, uuidv7, type Db } from '@threadbuz/db';
 import type { z } from 'zod';
 import { EXTENSION, type CleanPicture, type PictureMime } from '../files/pictures.ts';
+import type { SoundMime } from '../files/sounds.ts';
 import { newKey } from '../files/store.ts';
 import type { StoredPicture } from '../http/picture.ts';
 import type { Actor } from '../http/route.ts';
@@ -18,15 +19,22 @@ export const FILES_OF_MESSAGE = sql`
 
 // Control characters, invisible marks and those that turn the direction of a line, so a name shows what it is.
 const UNSEEN = /[\p{Cc}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/gu;
-const ENDINGS: Record<PictureMime, RegExp> = { 'image/jpeg': /\.jpe?g$/i, 'image/png': /\.png$/i, 'image/webp': /\.webp$/i };
+const ENDINGS: Record<PictureMime | SoundMime, RegExp> = { 'audio/webm': /\.webm$/i, 'audio/mp4': /\.(?:m4a|mp4)$/i, 'image/jpeg': /\.jpe?g$/i, 'image/png': /\.png$/i, 'image/webp': /\.webp$/i };
 /** The name as people know it, with the ending of what the file really is. */
-export function tidyName(given: string, mime?: PictureMime): string {
+export function tidyName(given: string, mime?: PictureMime | SoundMime): string {
   const last = given.normalize('NFC').replace(UNSEEN, '').split(/[\\/]/).at(-1)!.replace(/\s+/g, ' ').trim();
   const ending = mime && ENDINGS[mime].exec(last)?.[0];
   const stem = last.slice(0, ending ? -ending.length : undefined).replace(ending || !mime ? '' : /\.(?:jpe?g|png|webp|gif|heic|heif|avif|bmp|tiff?)$/i, '');
   return `${[...stem].slice(0, 100).join('').replace(/^[. ]+|[. ]+$/g, '') || 'image'}${ending ?? (mime ? `.${EXTENSION[mime]}` : '')}`;
 }
 
+export interface StoredSound {
+  mime: SoundMime;
+  body: Buffer;
+  preview: null;
+  width: null;
+  height: null;
+}
 export interface Slot {
   id: string;
   objectKey: string;
@@ -62,7 +70,7 @@ export async function reserveFile(db: Db, actor: Actor, roomId: string, upload: 
   return { slot };
 }
 
-export async function finishFile(db: Db, slot: Slot, given: string, source: Buffer, picture: CleanPicture, serverLimit: number | null): Promise<FileRef> {
+export async function finishFile(db: Db, slot: Slot, given: string, source: Buffer, picture: CleanPicture | StoredSound, serverLimit: number | null): Promise<FileRef> {
   const { mime, body, preview, width, height } = picture;
   const name = tidyName(given, mime);
   await db.exec(sql`SELECT authz.finish_file(${slot.id}, ${name}, ${mime}, ${body.length}, ${preview?.length ?? null}, ${width}, ${height}, ${digest(body)}, ${digest(source)}, ${serverLimit})`);

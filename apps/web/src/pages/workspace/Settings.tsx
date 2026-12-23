@@ -16,6 +16,7 @@ import { Ellipsis, Laptop } from '../../ui/Icon.tsx';
 import { Menu, type Anchor, type MenuItem } from '../../ui/Menu.tsx';
 import { useToast } from '../../ui/Toast.tsx';
 import { InviteLinks } from '../account/Start.tsx';
+import { CallSettings } from './Calls.tsx';
 import { isManager, useShell } from './context.ts';
 import { DataSettings } from './Data.tsx';
 import { ROLE } from './dialogs.tsx';
@@ -34,7 +35,8 @@ export function Settings({ tab }: { tab: string }) {
   const { go } = useShell();
   const tabs = TABS.filter((item) => !item.managers || isManager(view.me.role));
   const current = tabs.find((item) => item.id === tab) ?? tabs[0]!;
-  const page: Record<(typeof TABS)[number]['id'], () => ReactNode> = { general: () => <><General /><Sharing /></>, members: () => <Members />, data: () => <DataSettings />, profile: () => <Profile />, security: () => <Security /> };
+  const page: Record<(typeof TABS)[number]['id'], () => ReactNode> = { general: () => <><General /><Sharing />
+      <CallSettings /></>, members: () => <Members />, data: () => <DataSettings />, profile: () => <Profile />, security: () => <Security /> };
   return (
     <>
       <header className="page-head"><h1>Settings</h1></header>

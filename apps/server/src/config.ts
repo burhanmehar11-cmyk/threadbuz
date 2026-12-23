@@ -12,6 +12,8 @@ const LOCAL_SENDER = /[@.]localhost>?$/i;
 export const REPO_ROOT = fileURLToPath(new URL('../../..', import.meta.url));
 
 const flag = z.enum(['true', 'false']).transform((value) => value === 'true');
+const addresses = (form: RegExp) =>
+  z.string().default('').transform((value) => value.split(',').map((item) => item.trim()).filter(Boolean)).refine((list) => list.every((item) => form.test(item)), 'is not a list of such addresses');
 const secret = z.string().min(32, 'must be at least 32 characters. Run pnpm setup:local').refine((value) => !EXAMPLE_VALUES.has(value), 'is an example value');
 const dsn = (role: string) =>
   z.url({ protocol: /^postgres(ql)?$/ }).refine((value) => URL.parse(value)?.username === role, `must connect as the ${role} role`);
@@ -80,7 +82,17 @@ const Env = z.object({
   /** May register and create workspaces while registration is closed. Everyone else needs an invitation. */
   OWNER_EMAIL: z.string().trim().toLowerCase().pipe(z.email()).optional(),
   ENABLE_WEB_PUSH: flag.default(false),
+  /** Calls at all. Each workspace switches them on for itself. */
   ENABLE_MEDIA_CALLS: flag.default(false),
+  /** Every browser sends to every other one, so a home connection sets the limit. */
+  CALL_PEOPLE: z.coerce.number().int().min(2).max(8).default(4),
+  /** Tells a browser its own public address. Without it calls work only where browsers reach each other anyway. */
+  CALL_STUN_URLS: addresses(/^stuns?:\S+$/),
+  /** A relay for networks that let nothing else through. Its traffic costs money, so it stays off until both are set. */
+  CALL_TURN_URLS: addresses(/^turns?:\S+$/),
+  CALL_TURN_SECRET: z.string().min(16).optional(),
+  /** What may go through the relay per workspace and month. Afterwards calls go on without one. */
+  CALL_RELAY_BYTES: z.coerce.number().int().min(0).default(10_737_418_240),
   REQUIRE_PRIVILEGED_MFA: flag.default(false),
   /** How long a workspace whose owner deleted it can still be brought back by the operator. Nobody can open it meanwhile. */
   DELETION_DAYS: z.coerce.number().int().min(1).max(30).default(7),
@@ -120,6 +132,7 @@ export function loadConfig(source: Record<string, string | undefined> = process.
     problems.push('BILLING_WEBHOOK_SECRET of at least 32 characters is required when BILLING_DRIVER=fixture');
   }
   if (env.FILE_DRIVER === 's3') for (const key of ['S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'] as const) if (!env[key]) problems.push(`${key} is required when FILE_DRIVER=s3`);
+  if (Boolean(env.CALL_TURN_URLS.length) !== Boolean(env.CALL_TURN_SECRET)) problems.push('CALL_TURN_URLS and CALL_TURN_SECRET must be set together');
   if (env.MAIL_AUTH_RESERVE > env.MAIL_DAILY_LIMIT) problems.push('MAIL_AUTH_RESERVE cannot exceed MAIL_DAILY_LIMIT');
   if (hosted) {
     if (origin.protocol !== 'https:') problems.push('APP_ORIGIN must use https outside development');

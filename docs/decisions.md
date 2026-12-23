@@ -245,6 +245,15 @@ offering a request that can't arrive. Mail counts as set up only with a key and 
 - **The app can be installed but works without a service worker.** With one, the browser lost the last read position when a tab was closed, and there is nothing private it should keep.
 - **15,000 requests a minute per address.** An office of a hundred shares one.
 
+## Planning and calls
+
+- **A message for later is kept as a time on the wall and a time zone.** Nine o'clock stays nine o'clock when clocks change. An hour that doesn't exist becomes the next one.
+- **What can't be sent stays with its author**, with the reason. Nothing planned is lost silently, and nothing goes out for somebody who left.
+- **Nobody can be added to a group conversation later.** Its members would hand over what was said before. A private channel is the place for that.
+- **A shared message is a link.** Whoever may not read the original sees that, not its words.
+- **Calls go from browser to browser.** Nothing in between could listen or record, and they cost nothing. The price: about four people, and participants can learn each other's network address, which the app says before joining. Each workspace turns calls on for itself.
+- **A relay is optional and capped.** Its login ends after four hours. When a workspace has used up its month, calls go on without it.
+
 ## Hosting
 
 **Being ready has reasons.** The database can be away, refuse the login, be older than the code, or give the app too many rights. Only the first

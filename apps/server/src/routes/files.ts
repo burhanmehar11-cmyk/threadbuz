@@ -1,8 +1,9 @@
-import { FilePage, FileQuery, FileRef, Id, OK, Ok, PICTURE_TYPES, UPLOAD_ID, UPLOAD_NAME } from '@threadbuz/contracts';
+import { FilePage, FileQuery, FileRef, Id, OK, Ok, PICTURE_TYPES, SOUND_TYPES, UPLOAD_ID, UPLOAD_NAME } from '@threadbuz/contracts';
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Config } from '../config.ts';
 import { cleanPicture } from '../files/pictures.ts';
+import { soundType } from '../files/sounds.ts';
 import type { FileStore } from '../files/store.ts';
 import { createTurnstile } from '../files/turnstile.ts';
 import { sendPicture } from '../http/picture.ts';
@@ -68,7 +69,8 @@ export function fileRoutes(route: Router, { config, limiter, files }: { config: 
       const upload = Id.safeParse(request.headers[UPLOAD_ID]);
       if (!upload.success) throw new AppError('bad_request');
       const type = request.headers['content-type']?.split(';')[0]?.trim().toLowerCase();
-      if (!PICTURE_TYPES.some((known) => known === type)) throw new AppError('unsupported_media');
+      const sound = SOUND_TYPES.some((known) => known === type);
+      if (!sound && !PICTURE_TYPES.some((known) => known === type)) throw new AppError('unsupported_media');
       const bytes = Number(request.headers['content-length'] ?? most);
       if (!(bytes > 0)) throw new AppError('bad_request');
       if (bytes > most) throw new AppError('too_large', { message: `Pictures can be up to ${Math.floor(most / 1_048_576)} MB.` });
@@ -87,7 +89,9 @@ export function fileRoutes(route: Router, { config, limiter, files }: { config: 
       try {
         return await intoMemory(me.userId, bytes, async () => {
           const original = await source();
-          const picture = await atWork(me.userId, 1, () => cleanPicture(original));
+          const spoken = sound ? soundType(original) : null;
+          if (sound && spoken !== type) throw new AppError('unsupported_media', { message: 'This recording can’t be read.' });
+          const picture = spoken ? { mime: spoken, body: original, preview: null, width: null, height: null } : await atWork(me.userId, 1, () => cleanPicture(original));
           for (const [key, body] of [[slot.objectKey, picture.body], [slot.previewKey, picture.preview]] as const) {
             if (!body) continue;
             written.push(key);

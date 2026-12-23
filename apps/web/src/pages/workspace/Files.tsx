@@ -5,9 +5,10 @@ import { messageOf } from '../../data/api.ts';
 import { useFileUrl } from '../../lib/files.ts';
 import { fullDate, when } from '../../lib/time.ts';
 import { personOf, roomLabel, useWorkspaceView } from '../../lib/view.ts';
+import { isSound } from '../../room/Sound.tsx';
 import { Button, IconButton } from '../../ui/Button.tsx';
 import { Empty } from '../../ui/Empty.tsx';
-import { File, MessageSquare } from '../../ui/Icon.tsx';
+import { File, Icon, MessageSquare, Mic } from '../../ui/Icon.tsx';
 import { useShell } from './context.ts';
 
 /** Pictures shared in one conversation, or in all that this person can read. */
@@ -52,7 +53,8 @@ export function Files({ roomId, find }: { roomId?: string; find?: { q: string; f
     open(null);
     go(`c/${file.roomId}${file.rootId ? `/t/${file.rootId}` : ''}?m=${file.messageId}`);
   };
-  const openAt = (start: number) => open({ kind: 'pictures', shots: files.map((file) => ({ file, senderId: file.ownerId, at: file.sentAt })), start, onShow: show });
+  const pictures = files.filter((file) => !isSound(file));
+  const openAt = (id: string) => open({ kind: 'pictures', shots: pictures.map((file) => ({ file, senderId: file.ownerId, at: file.sentAt })), start: pictures.findIndex((file) => file.id === id), onShow: (index) => show(files.indexOf(pictures[index]!)) });
   return (
     <div className="files">
       <ul>
@@ -61,8 +63,8 @@ export function Files({ roomId, find }: { roomId?: string; find?: { q: string; f
           const person = personOf(view, file.ownerId).displayName;
           return (
             <li key={file.id}>
-              <button type="button" className="thumb" aria-label={`Open ${file.name}`} onClick={() => openAt(index)}>
-                <img src={url(file.id, 'preview')} alt="" loading="lazy" decoding="async" width={file.width ?? undefined} height={file.height ?? undefined} />
+              <button type="button" className="thumb" aria-label={`Open ${file.name}`} onClick={() => (isSound(file) ? show(index) : openAt(file.id))}>
+                {isSound(file) ? <Icon as={Mic} size={30} /> : <img src={url(file.id, 'preview')} alt="" loading="lazy" decoding="async" width={file.width ?? undefined} height={file.height ?? undefined} />}
               </button>
               <div className="facts">
                 <b className="truncate" title={file.name}>{file.name}</b>

@@ -1,4 +1,4 @@
-import { LIMITS, PICTURE_TYPES, type FileRef } from '@threadbuz/contracts';
+import { LIMITS, PICTURE_TYPES, SOUND_TYPES, type FileRef } from '@threadbuz/contracts';
 import { Store } from '../lib/store.ts';
 import { ApiError, messageOf, type UploadOptions } from './api.ts';
 
@@ -42,7 +42,7 @@ export function forgetPictures(): void {
 }
 
 const megabytes = (bytes: number) => `${Math.floor(bytes / 1_048_576)} MB`;
-const isPicture = (file: File) => PICTURE_TYPES.some((type) => type === file.type);
+const isPicture = (file: File) => [...PICTURE_TYPES, ...SOUND_TYPES].some((type) => type === file.type);
 /** A camera's photo loses nothing anyone would miss. In a design every pixel can matter, so it is never changed here. */
 const mayShrink = (file: File) => file.type === 'image/jpeg';
 

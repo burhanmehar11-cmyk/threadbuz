@@ -1,12 +1,13 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { PictureMime } from '../files/pictures.ts';
+import type { SoundMime } from '../files/sounds.ts';
 import type { FileStore } from '../files/store.ts';
 import { AppError } from '../lib/errors.ts';
 import { SENT } from './route.ts';
 
 export interface StoredPicture {
   name: string;
-  mime: PictureMime;
+  mime: PictureMime | SoundMime;
   size: number;
   previewSize: number;
   digest: Buffer;

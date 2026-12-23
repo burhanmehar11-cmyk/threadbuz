@@ -11,6 +11,8 @@ import { Feed } from './feed.ts';
 import { Live, type LiveState } from './live.ts';
 import { Marks } from './marks.ts';
 import { Outbox } from './outbox.ts';
+import { CallSession, type Devices } from './call.ts';
+import { DraftSync } from './planning.ts';
 import { refreshMe } from './session.ts';
 import { countAfter, fresh } from './timeline.ts';
 
@@ -31,6 +33,12 @@ export interface WorkspaceState {
   reviewsAt: number;
   /** The same for a person's own lists: activity, saved messages, threads. */
   listsAt: number;
+  /** And for what they keep in order for themselves: folders, searches, what is planned. */
+  ownAt: number;
+  /** Raised when somebody joins or leaves a call. */
+  callsAt: number;
+  /** The call this browser is in. */
+  call: CallSession | null;
   /** Conversations somebody marked unread here: the position after which they want to read again. Known to this browser alone. */
   aside: Readonly<Record<string, string>>;
 }
@@ -72,7 +80,8 @@ export class WorkspaceStore extends Store<WorkspaceState> {
   readonly api: Api;
   readonly outbox: Outbox;
   readonly marks: Marks;
-  #onAlerts: ((messages: Message[]) => void) | null = null;
+  readonly #drafts: DraftSync;
+  #onAlerts: ((messages: Message[], reminders: readonly string[]) => void) | null = null;
   readonly #alerts: Alerts;
   readonly #asideKey: string;
   readonly #live: Live;
@@ -103,7 +112,7 @@ export class WorkspaceStore extends Store<WorkspaceState> {
   readonly refreshRooms = fresh(() => this.#rooms().catch(() => undefined));
 
   constructor(userId: string, id: string) {
-    super({ status: 'loading', error: null, boot: null, connection: 'online', online: NOBODY, away: NOBODY, typing: [], reviewsAt: 0, listsAt: 0, aside: {} });
+    super({ status: 'loading', error: null, boot: null, connection: 'online', online: NOBODY, away: NOBODY, typing: [], reviewsAt: 0, listsAt: 0, ownAt: 0, callsAt: 0, call: null, aside: {} });
     this.userId = userId;
     this.id = id;
     this.#asideKey = `threadbuz.unread.v1:${userId}:${id}`;
@@ -116,7 +125,8 @@ export class WorkspaceStore extends Store<WorkspaceState> {
       if (message.rootId) feed.setThread(message.rootId, { following: true, lastReadSeq: message.seq });
       void feed.hint(message.seq, message.roomId === this.#activeRoom);
     });
-    this.#alerts = new Alerts(this.api, userId, id, (messages) => this.#onAlerts?.(messages));
+    this.#alerts = new Alerts(this.api, userId, id, (messages, reminders) => this.#onAlerts?.(messages, reminders));
+    this.#drafts = new DraftSync(this.api, { userId, workspaceId: id });
     this.marks = new Marks(
       this.api,
       userId,
@@ -142,7 +152,8 @@ export class WorkspaceStore extends Store<WorkspaceState> {
         const known = new Map(this.state.boot?.rooms.map((room) => [room.id, room.headSeq]));
         // Names, members and settings may have changed while the socket was away.
         if (again) {
-          this.set({ reviewsAt: this.state.reviewsAt + 1, listsAt: this.state.listsAt + 1 });
+          this.set({ reviewsAt: this.state.reviewsAt + 1, listsAt: this.state.listsAt + 1, ownAt: this.state.ownAt + 1, callsAt: this.state.callsAt + 1 });
+          void this.#drafts.pull();
           void this.refresh();
         } else if (this.state.boot && rooms.some((room) => known.get(room.roomId) !== room.headSeq)) this.#roomsSoon();
         this.outbox.resume();
@@ -155,10 +166,18 @@ export class WorkspaceStore extends Store<WorkspaceState> {
       workspace: ({ what }) => {
         if (what === 'read' && Date.now() - this.#ownReadAt < 2000) return;
         const [word, id = ''] = what.split(':');
-        if (word === 'saved' || word === 'unsaved') {
+        if (word === 'signal') {
+          if (id === this.state.call?.state.peerId) void this.state.call.signals();
+        } else if (what === 'calls') this.set({ callsAt: this.state.callsAt + 1 });
+        else if (word === 'saved' || word === 'unsaved') {
           for (const feed of this.#feeds.values()) feed.setSaved(id, word === 'saved');
           this.listsChanged();
-        } else if (what === 'activity') this.activityChanged();
+        } else if (what === 'drafts') void this.#drafts.pull();
+        else if (what === 'lists' || what === 'scheduled') this.ownChanged();
+        else if (what === 'activity') {
+          this.activityChanged();
+          this.#alertsSoon();
+        }
         else if (what === 'read' || what === 'rooms') this.#roomsSoon();
         else if (what === 'reviews' || what === 'projects') this.reviewsChanged();
         else if (what === 'resync') void this.reconcile();
@@ -178,6 +197,7 @@ export class WorkspaceStore extends Store<WorkspaceState> {
     void this.refresh();
     this.#live.start();
     this.outbox.start();
+    this.#drafts.start();
     this.#timers = [setInterval(() => this.#tick(), 1000)];
     document.addEventListener('visibilitychange', this.#onAttention);
     for (const type of ['focus', 'blur'] as const) window.addEventListener(type, this.#onAttention);
@@ -186,7 +206,10 @@ export class WorkspaceStore extends Store<WorkspaceState> {
     window.addEventListener('pagehide', this.#onLeave);
   }
   stop(): void {
+    this.state.call?.leave();
     this.#alerts.stop();
+    void this.#drafts.push(true);
+    this.#drafts.stop();
     this.#flushReads(true);
     this.#live.stop();
     this.outbox.stop();
@@ -250,7 +273,7 @@ export class WorkspaceStore extends Store<WorkspaceState> {
     else this.#unfollow = () => undefined;
   }
   /** What to do with messages that deserve a notification. */
-  showAlerts(show: (messages: Message[]) => void): () => void {
+  showAlerts(show: (messages: Message[], reminders: readonly string[]) => void): () => void {
     this.#onAlerts = show;
     return () => {
       this.#onAlerts = null;
@@ -324,6 +347,19 @@ export class WorkspaceStore extends Store<WorkspaceState> {
   /** Whatever lists messages asks again. */
   listsChanged(): void {
     this.set({ listsAt: this.state.listsAt + 1 });
+  }
+  startCall(roomId: string, wanted: { audio: boolean; video: boolean }, devices: Devices): void {
+    this.state.call?.leave();
+    const call = new CallSession(this.api, roomId);
+    this.set({ call });
+    void call.join(wanted, devices).then(() => this.set({ callsAt: this.state.callsAt + 1 }));
+  }
+  endCall(call: CallSession): void {
+    if (this.state.call === call) this.set({ call: null });
+  }
+  /** Folders, kept searches and what is planned are asked for again. */
+  ownChanged(): void {
+    this.set({ ownAt: this.state.ownAt + 1 });
   }
   /** The same, with the numbers in the menu. */
   activityChanged(): void {
@@ -511,7 +547,7 @@ export class WorkspaceStore extends Store<WorkspaceState> {
     const live = this.#liveState === 'online';
     this.#live.active(active);
     if (this.state.status === 'gone') return;
-    const step = this.#rest.step(now, active || (live && this.state.online.size > 0));
+    const step = this.#rest.step(now, active || this.state.call !== null || (live && this.state.online.size > 0));
     if (step === 'rest') this.#live.stop();
     else if (step === 'wake') this.#live.start();
     if (step === 'rest' || step === 'wake') this.#showConnection();
@@ -536,7 +572,10 @@ export class WorkspaceStore extends Store<WorkspaceState> {
     this.#movedAt = Date.now();
     if (this.#rest.resting) this.#tick();
   };
-  readonly #onLeave = () => this.#flushReads(true);
+  readonly #onLeave = () => {
+    this.#flushReads(true);
+    void this.#drafts.push(true);
+  };
 
   /** Results of editing or deleting, shown before the signal about them arrives. */
   apply(message: Message): void {

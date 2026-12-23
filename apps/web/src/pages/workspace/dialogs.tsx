@@ -9,14 +9,15 @@ import { useForm } from '../../lib/form.ts';
 import { setPrefs, usePrefs, type Prefs } from '../../lib/prefs.ts';
 import { useStore } from '../../lib/store.ts';
 import { fullDate, localTime, when } from '../../lib/time.ts';
-import { roomTitle, useWorkspaceView } from '../../lib/view.ts';
+import { listed } from '../../lib/activity.ts';
+import { isGroup, peersOf, personOf, roomTitle, useWorkspaceView } from '../../lib/view.ts';
 import { RoomIcon } from '../../shell/Sidebar.tsx';
 import { Avatar } from '../../ui/Avatar.tsx';
 import { Button, IconButton } from '../../ui/Button.tsx';
 import { Dialog } from '../../ui/Dialog.tsx';
 import { EmojiPicker } from '../../ui/Emoji.tsx';
 import { Field, FormError } from '../../ui/Field.tsx';
-import { Hash, Icon, LockKeyhole, MessageCircle, Search, X } from '../../ui/Icon.tsx';
+import { Hash, Icon, LockKeyhole, MessageCircle, Search, Users, X } from '../../ui/Icon.tsx';
 import type { Anchor } from '../../ui/Menu.tsx';
 import { PeoplePicker } from '../../ui/PeoplePicker.tsx';
 import { useToast } from '../../ui/Toast.tsx';
@@ -109,7 +110,7 @@ export function NewDirect({ onClose }: { onClose: () => void }) {
   const view = useWorkspaceView();
   const { store, openRoom, open } = useShell();
   const start = useMutation({
-    mutationFn: (userId: string) => store.api.post<RoomResult>('/dms', { userId }),
+    mutationFn: (userIds: readonly string[]) => store.api.post<RoomResult>('/dms', userIds.length > 1 ? { userIds } : { userId: userIds[0] }),
     onSuccess: async ({ roomId }) => {
       await store.refreshRooms();
       onClose();
@@ -117,10 +118,17 @@ export function NewDirect({ onClose }: { onClose: () => void }) {
     },
   });
   const people = activeOthers(view.members, view.me.userId);
+  const [several, setSeveral] = useState<ReadonlySet<string> | null>(null);
   return (
     <Dialog title="New message" onClose={onClose}>
-      <PeoplePicker label="Write to" people={people} autoFocus onPick={(member) => start.mutate(member.userId)} empty={people.length ? 'Nobody matches.' : 'You’re the only one here so far.'} />
+      <PeoplePicker label="Write to" people={people} autoFocus {...(several ? { chosen: several } : {})} onPick={(member) => (several ? setSeveral(toggle(several, member.userId)) : start.mutate([member.userId]))} empty={people.length ? 'Nobody matches.' : 'You’re the only one here so far.'} />
       <FormError>{start.error ? messageOf(start.error) : null}</FormError>
+      {several ? (
+        <div className="modal-actions">
+          <span className="sub push-left">{several.size > 8 ? 'Up to eight people. Make a channel for more.' : several.size ? listed(people.filter(({ userId }) => several.has(userId)).map((member) => member.displayName)) : 'Choose up to eight people.'}</span>
+          <Button variant="primary" busy={start.isPending} disabled={!several.size || several.size > 8} onClick={() => start.mutate([...several])}>Start</Button>
+        </div>
+      ) : people.length > 1 ? <Button variant="quiet" onClick={() => setSeveral(new Set())}><Icon as={Users} size={16} />Write to several people</Button> : null}
       {!people.length && isManager(view.me.role) ? <Button variant="primary" onClick={() => open({ kind: 'invite' })}>Invite people</Button> : null}
     </Dialog>
   );
@@ -159,8 +167,9 @@ function About({ room, onClose }: { room: Room; onClose: () => void }) {
   if (room.kind === 'dm') {
     return (
       <>
-        <p className="sub">A conversation between two people. Nobody else in the workspace can read it, owners and admins included.</p>
-        <div className="modal-actions"><Button onClick={() => open({ kind: 'profile', userId: room.peerId ?? view.me.userId })}>View profile</Button></div>
+        {isGroup(room) ? <ul className="people-list">{peersOf(room).map((id) => <li key={id}><button type="button" className="link" onClick={() => open({ kind: 'profile', userId: id })}>{personOf(view, id).displayName}</button></li>)}</ul> : null}
+        <p className="sub">{isGroup(room) ? `A conversation of ${room.memberCount} people.` : 'A conversation between two people.'} Nobody else in the workspace can read it, owners and admins included.</p>
+        {isGroup(room) ? null : <div className="modal-actions"><Button onClick={() => open({ kind: 'profile', userId: room.peerId ?? view.me.userId })}>View profile</Button></div>}
       </>
     );
   }
@@ -348,9 +357,10 @@ export function Preferences({ onClose }: { onClose: () => void }) {
   );
 }
 
+const dayName = (day: number) => new Intl.DateTimeFormat(undefined, { weekday: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, 0, 4 + day)));
 /** Desktop notifications. The browser asks for its permission only after somebody has chosen them here. */
 function Notices() {
-  const { alerts, sound, quiet } = usePrefs();
+  const { alerts, sound, quiet, quietDays } = usePrefs();
   const [allowed, setAllowed] = useState(permission);
   const on = alerts && allowed === 'granted';
   const choose = async (wanted: boolean) => {
@@ -372,6 +382,12 @@ function Notices() {
             <div className="quiet-hours">
               <label>From <input className="input" type="time" value={quiet.from} onChange={(event) => event.target.value && setPrefs({ quiet: { ...quiet, from: event.target.value } })} /></label>
               <label>to <input className="input" type="time" value={quiet.to} onChange={(event) => event.target.value && setPrefs({ quiet: { ...quiet, to: event.target.value } })} /></label>
+            </div>
+          ) : null}
+          {on ? (
+            <div className="quiet-days" role="group" aria-label="Days without notifications">
+              <span>Quiet days</span>
+              {[1, 2, 3, 4, 5, 6, 0].map((day) => <button key={day} type="button" className="chip" aria-pressed={quietDays.includes(day)} onClick={() => setPrefs({ quietDays: quietDays.includes(day) ? quietDays.filter((item) => item !== day) : [...quietDays, day] })}>{dayName(day)}</button>)}
             </div>
           ) : null}
         </>
@@ -450,7 +466,7 @@ export function SignOutDialog({ onClose }: { onClose: () => void }) {
   const leave = useMutation({ mutationFn: () => signOut(me.user.id) });
   return (
     <Dialog title="Sign out?" onClose={onClose}>
-      <p>Drafts and the unsent messages of this account are removed from this browser.{items.length ? '' : ' Everything you sent stays.'}</p>
+      <p>Drafts and the unsent messages of this account are removed from this browser. Drafts come back when you sign in again.{items.length ? '' : ' Everything you sent stays.'}</p>
       {items.length ? <div className="notice warn" role="alert">{items.length === 1 ? 'One message hasn’t been sent yet and would be lost.' : `${items.length} messages haven’t been sent yet and would be lost.`}</div> : null}
       <FormError>{leave.error ? messageOf(leave.error) : null}</FormError>
       <div className="modal-actions">

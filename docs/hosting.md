@@ -116,6 +116,18 @@ a newer schema than it finds stays closed instead of writing anything.
 
 To undo a release for good, revert the commit on `main`.
 
+## Calls
+
+They work without any setting and cost nothing, because browsers connect directly. Each workspace turns them on under Settings. Some company and mobile
+networks block direct connections. For those a relay is needed, for example coturn or a paid service that takes the same kind of login:
+
+| Setting | Meaning |
+|---|---|
+| `CALL_TURN_URLS`, `CALL_TURN_SECRET` | The relay and the secret it shares with ThreadBuz. Both or none |
+| `CALL_RELAY_BYTES` | What may pass through it per workspace and month. 10 GB if not set |
+| `CALL_STUN_URLS` | Tells a browser its public address. Cloudflare's free service on Vercel, nothing elsewhere |
+| `ENABLE_MEDIA_CALLS=false` | Removes calls |
+
 ## Limits of the free plans
 
 Checked in the providers' documentation on 22 and 23 December 2026.

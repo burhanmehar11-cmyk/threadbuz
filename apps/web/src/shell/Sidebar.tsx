@@ -1,12 +1,12 @@
-import { useState, type ReactNode } from 'react';
-import type { Room } from '@threadbuz/contracts';
+import { Fragment, useState, type ReactNode } from 'react';
+import type { Folder, Room } from '@threadbuz/contracts';
 import type { LucideIcon } from 'lucide-react';
 import { Avatar } from '../ui/Avatar.tsx';
 import { IconButton } from '../ui/Button.tsx';
-import { BellOff, ChevronDown, ChevronRight, ClipboardCheck, Hash, Icon, LockKeyhole, MessageSquareText, PanelLeft, Plus, Settings2, SquarePen } from '../ui/Icon.tsx';
-import { personOf, roomTitle, useWorkspaceView } from '../lib/view.ts';
+import { BellOff, ChevronDown, ChevronRight, ClipboardCheck, Hash, Icon, LockKeyhole, MessageSquareText, PanelLeft, Plus, MailOpen, PenLine, Settings2, SquarePen, Users } from '../ui/Icon.tsx';
+import { isGroup, personOf, roomTitle, useWorkspaceView } from '../lib/view.ts';
 
-export type SidebarPage = 'threads' | 'drafts' | 'reviews';
+export type SidebarPage = 'unread' | 'threads' | 'drafts' | 'reviews';
 
 interface SidebarProps {
   selectedRoomId: string | null;
@@ -14,6 +14,10 @@ interface SidebarProps {
   /** Threads with new replies. */
   threadCount: number;
   draftCount: number;
+  /** Conversations with something new. */
+  unreadCount: number;
+  folders: readonly Folder[];
+  onFolder: (folder: Folder) => void;
   reviewCount: number;
   onRoom: (room: Room) => void;
   onPage: (page: SidebarPage) => void;
@@ -38,6 +42,7 @@ function loadFolded(): string[] {
 
 export function RoomIcon({ room, size = 17 }: { room: Room; size?: number }) {
   const view = useWorkspaceView();
+  if (isGroup(room)) return <Icon as={Users} size={size} />;
   if (room.kind === 'dm') {
     const person = personOf(view, room.peerId ?? view.me.userId);
     return <Avatar id={room.peerId ?? view.me.userId} name={person.displayName} src={person.avatar} size={size + 5} presence={view.presenceOf(room.peerId ?? view.me.userId)} />;
@@ -56,9 +61,10 @@ export function Sidebar(props: SidebarProps) {
   const joined = view.rooms.filter((room) => room.joined && !room.archivedAt);
   const byName = (a: Room, b: Room) => (a.name ?? '').localeCompare(b.name ?? '');
   const starred = joined.filter((room) => room.starred).sort((a, b) => roomTitle(view, a).localeCompare(roomTitle(view, b)));
-  const channels = joined.filter((room) => room.kind !== 'dm' && !room.starred).sort(byName);
+  const filed = new Set(props.folders.flatMap((folder) => folder.roomIds));
+  const channels = joined.filter((room) => room.kind !== 'dm' && !room.starred && !filed.has(room.id)).sort(byName);
   const directs = joined
-    .filter((room) => room.kind === 'dm' && !room.starred)
+    .filter((room) => room.kind === 'dm' && !room.starred && !filed.has(room.id))
     .sort((a, b) => (b.lastMessageAt ?? b.createdAt).localeCompare(a.lastMessageAt ?? a.createdAt));
 
   const toggle = (id: string) => {
@@ -92,7 +98,7 @@ export function Sidebar(props: SidebarProps) {
         >
           <RoomIcon room={room} />
           <span className="truncate">{roomTitle(view, room)}</span>
-          {room.kind === 'dm' ? <Mood userId={room.peerId ?? view.me.userId} /> : null}
+          {room.kind === 'dm' && !isGroup(room) ? <Mood userId={room.peerId ?? view.me.userId} /> : null}
           {room.kind === 'private' ? <span className="sr-only">, private</span> : null}
           {room.muted ? <Icon as={BellOff} size={14} /> : null}
           {(unread || mention) && !selected ? (
@@ -106,7 +112,7 @@ export function Sidebar(props: SidebarProps) {
     );
   };
 
-  const group = (id: string, label: string, rooms: Room[], add?: { label: string; run: () => void }, after?: ReactNode) => {
+  const group = (id: string, label: string, rooms: Room[], add?: { label: string; run: () => void; icon?: LucideIcon }, after?: ReactNode) => {
     const closed = folded.includes(id);
     // A folded group still shows what needs attention and where you are.
     const visible = closed ? rooms.filter((room) => room.id === props.selectedRoomId || (room.unread > 0 && !room.muted)) : rooms;
@@ -117,7 +123,7 @@ export function Sidebar(props: SidebarProps) {
             <Icon as={closed ? ChevronRight : ChevronDown} size={16} />
             {label}
           </button>
-          {add ? <IconButton icon={Plus} size={16} label={add.label} onClick={add.run} /> : null}
+          {add ? <IconButton icon={add.icon ?? Plus} size={16} label={add.label} onClick={add.run} /> : null}
         </div>
         <ul>{visible.map(row)}</ul>
         {closed ? null : after}
@@ -145,11 +151,17 @@ export function Sidebar(props: SidebarProps) {
         <IconButton icon={SquarePen} label="New message" onClick={props.onNewMessage} />
       </div>
       <nav className="channels" aria-label="Channels and direct messages">
+        {page('unread', 'Unread', MailOpen, props.unreadCount, 'with new messages', true)}
         {page('threads', 'Threads', MessageSquareText, props.threadCount, 'with new replies', true)}
         {page('drafts', 'Drafts', SquarePen, props.draftCount, 'open')}
         {page('reviews', 'All reviews', ClipboardCheck, props.reviewCount, 'open')}
         <hr />
         {starred.length ? group('starred', 'Starred', starred) : null}
+        {props.folders.map((folder) => (
+          <Fragment key={folder.id}>
+            {group(folder.id, folder.name, folder.roomIds.flatMap((id) => joined.find((room) => room.id === id && !room.starred) ?? []).sort((a, b) => Number(a.kind === 'dm') - Number(b.kind === 'dm') || roomTitle(view, a).localeCompare(roomTitle(view, b))), { label: `Change the folder ${folder.name}`, run: () => props.onFolder(folder), icon: PenLine })}
+          </Fragment>
+        ))}
         {group('channels', 'Channels', channels, { label: 'New channel', run: props.onCreateChannel }, (
           <button type="button" className="channel" onClick={props.onAddChannels}>
             <span className="plus"><Icon as={Plus} size={14} /></span>

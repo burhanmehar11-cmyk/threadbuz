@@ -25,9 +25,10 @@ const FILTERS: readonly { id: Filter; label: string; empty: string }[] = [
   { id: 'mention', label: 'Mentions', empty: 'Messages with your name in them appear here.' },
   { id: 'reply', label: 'Threads', empty: 'Replies in threads you take part in appear here.' },
   { id: 'reaction', label: 'Reactions', empty: 'Reactions to what you write appear here.' },
+  { id: 'reminder', label: 'Reminders', empty: 'Messages you asked to be reminded of appear here when it is time.' },
   { id: 'decision', label: 'Decisions', empty: 'What clients approve or want changed appears here.' },
 ];
-const KIND: Record<Exclude<InboxType, 'decision'>, LucideIcon> = { mention: AtSign, reply: MessageSquare, reaction: Smile };
+const KIND: Record<Exclude<InboxType, 'decision'>, LucideIcon> = { mention: AtSign, reply: MessageSquare, reaction: Smile, reminder: Bell };
 /** Shorter than this is passing through, not looking. */
 const LOOK_MS = 1000;
 
@@ -35,6 +36,7 @@ function sentence(view: WorkspaceView, item: InboxItem): ReactNode {
   const { message, root, type } = item;
   const who = <b>{listed(item.actorIds.map((id) => personOf(view, id).displayName))}</b>;
   const place = <b>{placeOf(view, message.roomId)}</b>;
+  if (type === 'reminder') return <><b>Reminder</b>: a message in {place}</>;
   if (message.notice) return <><b>{decisionLine(message.notice)}</b> in {place}</>;
   if (type === 'reaction') {
     const emoji = message.reactions.filter(({ userIds }) => userIds.some((id) => item.actorIds.includes(id))).map((reaction) => reaction.emoji);
@@ -103,7 +105,7 @@ export function Activity() {
 
   const entry = (item: InboxItem) => {
     const { message, root, actorIds } = item;
-    const [first] = actorIds;
+    const [first] = item.type === 'reminder' ? [message.senderId] : actorIds;
     const person = first ? personOf(view, first) : null;
     const several = item.type === 'reply' && actorIds.length > 1;
     return (

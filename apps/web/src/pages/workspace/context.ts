@@ -1,10 +1,20 @@
-import type { Me, Message } from '@threadbuz/contracts';
+import type { Folder, Me, Message, Scheduled } from '@threadbuz/contracts';
 import { createContext, useContext } from 'react';
 import type { WorkspaceStore } from '../../data/workspace.ts';
+import type { Outgoing } from '../../room/Composer.tsx';
 import type { Shot } from '../../room/Lightbox.tsx';
 
 export type DetailsTab = 'about' | 'members';
+/** What a time is chosen for. */
+export type Planned =
+  | { kind: 'send'; roomId: string; rootId: string | null; outgoing: Outgoing; done: () => void }
+  | { kind: 'remind'; message: Message }
+  | { kind: 'move'; item: Scheduled };
 export type DialogState =
+  | { kind: 'join-call'; roomId: string }
+  | { kind: 'when'; plan: Planned }
+  | { kind: 'share'; message: Message }
+  | { kind: 'folder'; folder: Folder | null; withRoom?: string }
   | { kind: 'create-channel' }
   | { kind: 'browse' }
   | { kind: 'new-dm' }
@@ -46,7 +56,7 @@ export type Place =
   | { kind: 'review'; id: string }
   | { kind: 'settings'; tab: string }
   | { kind: 'missing' };
-const SECTIONS = ['search', 'dms', 'activity', 'files', 'later', 'threads', 'drafts'] as const;
+const SECTIONS = ['search', 'dms', 'activity', 'files', 'later', 'threads', 'drafts', 'unread'] as const;
 
 export function parsePlace(pathname: string, workspaceId: string): Place {
   const [first, second, third, fourth, ...rest] = pathname.slice(`/w/${workspaceId}`.length).split('/').filter(Boolean);

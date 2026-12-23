@@ -43,7 +43,7 @@ describe('alerts', () => {
     const direct = await say(maya, dm, 'Just us');
     const news = await alerts(zoe, start.cursor);
     expect(news.messages.map((message) => message.id)).toEqual([one, named, direct]);
-    expect(await alerts(zoe, news.cursor)).toEqual({ messages: [], cursor: news.cursor });
+    expect(await alerts(zoe, news.cursor)).toEqual({ messages: [], reminders: [], cursor: news.cursor });
     // Somebody else in the same channels hears of nothing that isn't theirs.
     expect((await alerts(leo, start.cursor)).messages.map((message) => message.id)).not.toContain(direct);
   });

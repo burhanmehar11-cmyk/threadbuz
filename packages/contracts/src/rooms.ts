@@ -24,6 +24,8 @@ export const Room = z.object({
   headSeq: Seq,
   joined: z.boolean(),
   peerId: Id.nullable(),
+  /** Everybody else in a direct message. A conversation of several people has no `peerId`. */
+  peerIds: z.array(Id).optional(),
   lastReadSeq: Seq,
   unread: z.number().int(),
   /** Unread messages outside threads that name this person. */
@@ -65,7 +67,8 @@ export const CreateRoomInput = z.object({
 export type CreateRoomInput = z.input<typeof CreateRoomInput>;
 export const RoomResult = z.object({ roomId: Id });
 export type RoomResult = z.infer<typeof RoomResult>;
-export const OpenDmInput = z.object({ userId: Id });
+/** One person, or up to eight. */
+export const OpenDmInput = z.union([z.object({ userId: Id }), z.object({ userIds: z.array(Id).min(1).max(8, 'Up to eight people. Make a channel for more.') })]);
 
 export const UpdateRoomInput = z.object({
   name: RoomName.optional(),
@@ -92,12 +95,12 @@ export type RoomList = z.infer<typeof RoomList>;
 
 /** Everything the shell needs on first load, read in one consistent snapshot. */
 export const Bootstrap = z.object({
-  workspace: WorkspaceSummary.extend({ timezone: z.string(), sharingEnabled: z.boolean() }),
+  workspace: WorkspaceSummary.extend({ timezone: z.string(), sharingEnabled: z.boolean(), callsEnabled: z.boolean().optional() }),
   me: Member.extend({ canShare: z.boolean() }),
   members: z.array(Member),
   rooms: z.array(Room),
   /** What this server takes, whatever the plan allows. */
-  limits: z.object({ uploadBytes: z.number().int().positive() }),
+  limits: z.object({ uploadBytes: z.number().int().positive(), /** How many people can take part in a call. 0 where this server offers none. */ callPeople: z.number().int().optional() }),
   reviews: ReviewStatus,
   activity: ActivityCount,
   plan: PlanState,

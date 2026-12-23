@@ -11,10 +11,10 @@ const SETTLE_MS = 1200;
 export class Alerts {
   readonly #api: Api;
   readonly #key: string;
-  readonly #show: (messages: Message[]) => void;
+  readonly #show: (messages: Message[], reminders: readonly string[]) => void;
   #timer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(api: Api, userId: string, workspaceId: string, show: (messages: Message[]) => void) {
+  constructor(api: Api, userId: string, workspaceId: string, show: (messages: Message[], reminders: readonly string[]) => void) {
     this.#api = api;
     this.#key = `threadbuz.alerts.v1:${userId}:${workspaceId}`;
     this.#show = show;
@@ -32,9 +32,9 @@ export class Alerts {
   #ask(): Promise<void> {
     const work = async () => {
       const after = localStorage.getItem(this.#key);
-      const { messages, cursor } = await this.#api.get<AlertList>(`/alerts${after ? `?after=${encodeURIComponent(after)}` : ''}`);
+      const { messages, reminders, cursor } = await this.#api.get<AlertList>(`/alerts${after ? `?after=${encodeURIComponent(after)}` : ''}`);
       localStorage.setItem(this.#key, cursor);
-      if (messages.length) this.#show(messages);
+      if (messages.length) this.#show(messages, reminders ?? []);
     };
     return 'locks' in navigator ? navigator.locks.request(this.#key, work) : work();
   }

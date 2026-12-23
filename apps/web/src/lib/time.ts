@@ -56,7 +56,8 @@ export function localTime(timeZone: string, now = new Date()): string {
 
 const minutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
 /** Quiet hours may go past midnight. */
-export function isQuiet(quiet: { from: string; to: string } | null, now = new Date()): boolean {
+export function isQuiet(quiet: { from: string; to: string } | null, now = new Date(), days: readonly number[] = []): boolean {
+  if (days.includes(now.getDay())) return true;
   if (!quiet || quiet.from === quiet.to) return false;
   const [at, from, to] = [now.getHours() * 60 + now.getMinutes(), minutes(quiet.from), minutes(quiet.to)];
   return from < to ? at >= from && at < to : at >= from || at < to;

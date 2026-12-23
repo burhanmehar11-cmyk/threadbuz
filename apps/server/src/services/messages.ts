@@ -75,7 +75,7 @@ export async function sendMessage(db: Db, actor: Actor, roomId: string, input: z
     const peer = await db.maybe(sql`
       SELECT 1 FROM room_members rm JOIN memberships m ON m.workspace_id = rm.workspace_id AND m.user_id = rm.user_id
       WHERE rm.room_id = ${roomId} AND rm.user_id <> ${actor.userId} AND m.status = 'active' LIMIT 1`);
-    if (!peer) throw new AppError('forbidden', { message: 'This person is no longer in the workspace.' });
+    if (!peer) throw new AppError('forbidden', { message: 'Nobody else is left in this conversation.' });
   }
   if (input.rootId) {
     const root = await db.maybe<{ rootId: string | null }>(sql`
@@ -182,7 +182,7 @@ export async function readThread(db: Db, actor: Actor, id: string, query: { befo
   const { headSeq } = await requireReadable(db, actor, root.roomId);
   const own = await db.maybe<Pick<ThreadPage, 'following' | 'lastReadSeq' | 'waiting'>>(sql`
     SELECT following, last_read_seq::text AS "lastReadSeq",
-      EXISTS (SELECT 1 FROM inbox i WHERE i.user_id = t.user_id AND i.room_id = t.room_id AND i.root_id = t.root_id AND i.type <> 'reaction' AND i.read_at IS NULL AND i.cleared_at IS NULL) AS waiting
+      EXISTS (SELECT 1 FROM inbox i WHERE i.user_id = t.user_id AND i.room_id = t.room_id AND i.root_id = t.root_id AND i.type NOT IN ('reaction', 'reminder') AND i.read_at IS NULL AND i.cleared_at IS NULL) AS waiting
     FROM thread_members t WHERE workspace_id = ${actor.workspaceId} AND root_id = ${id} AND user_id = ${actor.userId}`);
   const inThread = sql`m.room_id = ${root.roomId} AND m.root_id = ${id}`;
   const rows = await readMessages(db, actor, query.before ? sql`${inThread} AND m.created_seq < ${query.before}` : inThread, sql`ORDER BY m.created_seq DESC LIMIT ${query.limit + 1}`);

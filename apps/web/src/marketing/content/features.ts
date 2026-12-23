@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import {
-  AtSign, Bell, BellOff, Bookmark, Building2, Download, FileImage, Hash, Images, KeyRound, Laptop, LogOut, MailOpen, MessageSquareText, MessagesSquare, Moon, PenLine, Search,
+  AlarmClock, AtSign, Bell, BellOff, Bookmark, Building2, Download, FileImage, Folder, Hash, Images, KeyRound, Laptop, LogOut, MailOpen, MessageSquareText, MessagesSquare, Mic, Moon, PenLine, Phone, Search,
   Settings2, Shield, Smartphone, Smile, Type, UserPlus, UserRound, Users, WifiOff, Zap,
 } from '../../ui/Icon.tsx';
 
@@ -28,7 +28,9 @@ const marks = (test: string) => ({ file: 'tests/e2e/app/marks.spec.ts', test });
 const profile = (test: string) => ({ file: 'tests/e2e/app/profile.spec.ts', test });
 const data = (test: string) => ({ file: 'tests/e2e/app/data.spec.ts', test });
 const moving = (test: string) => ({ file: 'tests/e2e/app/moving.spec.ts', test });
-const server = (file: 'accounts' | 'activity' | 'hosted' | 'imports' | 'messages' | 'migrations' | 'pilot' | 'realtime' | 'search' | 'workspaces', test: string) => ({ file: `tests/integration/${file}.test.ts`, test });
+const planning = (test: string) => ({ file: 'tests/e2e/app/planning.spec.ts', test });
+const calls = (test: string) => ({ file: 'tests/e2e/app/calls.spec.ts', test });
+const server = (file: 'accounts' | 'activity' | 'calls' | 'hosted' | 'imports' | 'messages' | 'migrations' | 'pilot' | 'planning' | 'realtime' | 'search' | 'workspaces', test: string) => ({ file: `tests/integration/${file}.test.ts`, test });
 
 export const TODAY: readonly FeatureGroup[] = [
   {
@@ -36,7 +38,9 @@ export const TODAY: readonly FeatureGroup[] = [
     title: 'Talk',
     items: [
       { icon: Hash, title: 'Public and private channels', text: 'Open to the whole team, or only to the people you add.', proof: [server('messages', 'shows public channels to the team and private ones only to the people in them')] },
-      { icon: MessagesSquare, title: 'Direct messages', text: 'One conversation with each colleague, always in the same place.', proof: [server('messages', 'opens one direct conversation per pair, however many tabs ask at once')] },
+      { icon: MessagesSquare, title: 'Direct messages', text: 'One conversation with each colleague, or with a small group, always in the same place.', proof: [planning('three people talk in a group, plan a message and share one'), server('messages', 'opens one direct conversation per pair, however many tabs ask at once')] },
+      { icon: Phone, title: 'Calls', text: 'Up to four people talk from the browser, show their camera and share a screen. Nothing is recorded, and each workspace decides whether to turn it on.', proof: [calls('three people call each other, show a camera and a screen, and lose nobody'), server('calls', 'are off until the workspace turns them on, and end when it turns them off'), server('calls', 'hold a few people, count a vanished browser out, and move with somebody who joins again')] },
+      { icon: Mic, title: 'Voice messages', text: 'Say it when typing takes too long. Up to five minutes, played right in the conversation.', proof: [calls('somebody without a microphone still takes part, and records a voice message where there is one'), server('calls', 'are kept like pictures, and only if they are sound')] },
       { icon: MessageSquareText, title: 'Threads', text: 'Answers stay under the message they belong to.', proof: [server('messages', 'threads replies one level deep, inside one room')] },
       { icon: FileImage, title: 'Pictures', text: 'Attach, drop or paste them. Where and how a photo was taken stays with you.', proof: [pictures('pictures arrive with their message, open in full and are found again'), pictures('pictures can be dropped on a conversation, pasted, and sent in a thread without a word'), { file: 'apps/server/test/pictures.test.ts', test: 'keeps the pixels and drops everything else' }] },
       { icon: AtSign, title: 'Mentions and emoji', text: 'Type @ to reach a colleague, or everyone in the channel.', proof: [ui('completes a mention with the keyboard'), { file: 'apps/web/test/richtext.test.ts', test: 'highlights only people the server says were mentioned, longest name first' }] },
@@ -56,8 +60,10 @@ export const TODAY: readonly FeatureGroup[] = [
       { icon: BellOff, title: 'Quiet where you want it', text: 'Choose per channel: every message, only mentions, or nothing.', proof: [server('messages', 'keep each person’s star, mute and notification choice to themselves')] },
       { icon: Zap, title: 'Quick switcher', text: 'Press Ctrl K or ⌘ K and jump to a channel or person.', proof: [everyday('jumps to a channel or a person from the keyboard')] },
       { icon: UserRound, title: 'Who is here, who is typing', text: 'See who is around before you ask, with their status and local time.', proof: [profile('shows a status, a time zone and a picture to colleagues'), server('realtime', 'shows typing only to people looking at a room they may read'), server('realtime', 'follows the most active tab, and survives a page reload')] },
+      { icon: AlarmClock, title: 'Send later, remind me', text: 'Write now and let it arrive tomorrow at nine. Or ask to be reminded of a message.', proof: [server('planning', 'go out once, as their author, whatever happens to the workers'), server('planning', 'remind the person who asked, and nobody who has left')] },
+      { icon: Folder, title: 'Folders', text: 'Sort channels and conversations into folders of your own.', proof: [planning('folders, kept searches and drafts follow a person to another device')] },
       { icon: Images, title: 'Every picture in one place', text: 'Browse what was shared with you, by channel or all at once.', proof: [pictures('pictures arrive with their message, open in full and are found again')] },
-      { icon: Type, title: 'Drafts that wait', text: 'An unfinished message is still there when you come back.', proof: [everyday('keeps an unfinished message in its own conversation')] },
+      { icon: Type, title: 'Drafts that wait', text: 'An unfinished message is still there when you come back, also on your other devices.', proof: [planning('folders, kept searches and drafts follow a person to another device'), everyday('keeps an unfinished message in its own conversation')] },
     ],
   },
   {
@@ -90,7 +96,7 @@ export const TODAY: readonly FeatureGroup[] = [
 /** Work that is planned and not finished. Shown as such, without a date. */
 export const NEXT = [
   { title: 'Reviews with real clients', demo: true },
-  { title: 'Calls' },
+  { title: 'Shared notes and tasks' },
 ] as const;
 
 /** What a team can rely on when its work is confidential. The same rule: no statement without its test. */

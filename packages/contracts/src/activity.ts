@@ -13,7 +13,7 @@ export const ActivityCount = z.object({
 });
 export type ActivityCount = z.infer<typeof ActivityCount>;
 
-export const InboxType = z.enum(['mention', 'reply', 'reaction', 'decision']);
+export const InboxType = z.enum(['mention', 'reply', 'reaction', 'decision', 'reminder']);
 export type InboxType = z.infer<typeof InboxType>;
 
 /** One mention, one decision, all replies of a thread or all reactions to a message. */
@@ -81,5 +81,5 @@ export const MessageList = z.object({ messages: z.array(Message) });
 export type MessageList = z.infer<typeof MessageList>;
 
 /** Messages worth a notification, oldest first, after what this browser already knows. `cursor` is where to go on. */
-export const AlertList = z.object({ messages: z.array(Message), cursor: Id });
+export const AlertList = z.object({ messages: z.array(Message), /** Those somebody wanted to be reminded of. */ reminders: z.array(Id).optional(), cursor: Id });
 export type AlertList = z.infer<typeof AlertList>;

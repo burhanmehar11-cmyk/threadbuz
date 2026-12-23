@@ -1,7 +1,8 @@
 import type { Room } from '@threadbuz/contracts';
 import { messageOf } from '../../data/api.ts';
+import { usePersonal } from '../../data/planning.ts';
 import { useWorkspaceView } from '../../lib/view.ts';
-import { Archive, AtSign, Bell, BellOff, CircleAlert, Link2, LogOut, MailOpen, Star, UserPlus, Users } from '../../ui/Icon.tsx';
+import { Archive, Folder, FolderPlus, AtSign, Bell, BellOff, CircleAlert, Link2, LogOut, MailOpen, Star, UserPlus, Users } from '../../ui/Icon.tsx';
 import { Menu, type Anchor, type MenuItem } from '../../ui/Menu.tsx';
 import { useToast } from '../../ui/Toast.tsx';
 import { isManager, useShell } from './context.ts';
@@ -37,6 +38,9 @@ export function RoomMenu({ room, anchor, onClose }: { room: Room; anchor: Anchor
   const { open, store } = useShell();
   const toast = useToast();
   const { manages, prefer, leave, archive } = useRoomActions(room);
+  const { folders, save } = usePersonal(store);
+  const put = (folderId: string | null) =>
+    void save({ folders: folders.map((folder) => ({ ...folder, roomIds: [...folder.roomIds.filter((id) => id !== room.id), ...(folder.id === folderId ? [room.id] : [])] })) }).catch((error: unknown) => toast(messageOf(error), { tone: 'error' }));
   const items: MenuItem[] = [{ label: 'View details', icon: CircleAlert, onSelect: () => open({ kind: 'details', roomId: room.id, tab: 'about' }) }];
   if (room.kind !== 'dm') {
     items.push({ label: 'Members', icon: Users, onSelect: () => open({ kind: 'details', roomId: room.id, tab: 'members' }) });
@@ -50,6 +54,10 @@ export function RoomMenu({ room, anchor, onClose }: { room: Room; anchor: Anchor
   if (room.joined) {
     items.push('separator', { label: room.starred ? 'Remove star' : 'Star conversation', icon: Star, onSelect: () => void prefer({ starred: !room.starred }) });
     if (room.unread || room.mentions) items.push({ label: 'Mark as read', icon: MailOpen, onSelect: () => { store.clearUnread(room.id); store.markRead(room.id, room.headSeq); } });
+    items.push('separator', { heading: 'Folder' }, ...folders.map((folder): MenuItem => {
+      const inside = folder.roomIds.includes(room.id);
+      return { label: folder.name, icon: Folder, checked: inside, onSelect: () => put(inside ? null : folder.id) };
+    }), { label: 'New folder…', icon: FolderPlus, onSelect: () => open({ kind: 'folder', folder: null, withRoom: room.id }) });
     items.push('separator');
     // A direct message always concerns both people, so there it is all or nothing.
     if (room.kind !== 'dm') items.push(

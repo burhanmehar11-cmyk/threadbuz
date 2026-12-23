@@ -3,13 +3,14 @@ import { LIMITS, PICTURE_TYPES, type FileRef, type Member } from '@threadbuz/con
 import type { Attachment, Attachments } from '../data/attachments.ts';
 import { IconButton } from '../ui/Button.tsx';
 import { EmojiPicker } from '../ui/Emoji.tsx';
-import { AtSign, Icon, Plus, RefreshCw, SendHorizontal, Smile, Type, X } from '../ui/Icon.tsx';
+import { AtSign, Clock, Icon, Mic, Plus, RefreshCw, SendHorizontal, Smile, Type, X } from '../ui/Icon.tsx';
 import type { Anchor } from '../ui/Menu.tsx';
 import { named } from '../lib/compose.ts';
 import { useDraft } from '../lib/drafts.ts';
 import { fileSize } from '../lib/files.ts';
 import { setPrefs, usePrefs } from '../lib/prefs.ts';
 import { useStore } from '../lib/store.ts';
+import { canRecord, isSound, Recorder } from './Sound.tsx';
 import { FORMATS, useEditor } from './editor.tsx';
 
 export interface Outgoing {
@@ -35,6 +36,8 @@ interface ComposerProps {
   /** Replaces the editor when posting is not possible, with the reason and a way forward. */
   locked?: ReactNode;
   onSend: (message: Outgoing) => void;
+  /** Asks when to send it. `done` empties the box. */
+  onLater?: (message: Outgoing, done: () => void) => void;
   attachments: Attachments;
   onTyping?: () => void;
   onEditLast?: () => void;
@@ -59,6 +62,7 @@ export function Composer({ ref, ...props }: ComposerProps) {
   const [emoji, setEmoji] = useState<Anchor | null>(null);
   /** Why some of the last files weren't taken. */
   const [problems, setProblems] = useState<string[]>([]);
+  const [recording, setRecording] = useState(false);
   const { items: files } = useStore(attachments);
   const limitId = useId();
   const showBar = prefs.formatBar && !props.compactBar;
@@ -138,7 +142,7 @@ export function Composer({ ref, ...props }: ComposerProps) {
           <ul className="attachments" aria-label="Attached pictures">
             {files.map((file) => (
               <li key={file.key} className={`attachment ${file.state}`}>
-                <img src={file.url} alt="" />
+                {isSound({ mime: file.file.type }) ? <Icon as={Mic} size={20} /> : <img src={file.url} alt="" />}
                 <span className="facts">
                   <span className="truncate">{file.file.name}</span>
                   <small role={file.state === 'failed' ? 'alert' : undefined}>{stateOf(file)}</small>
@@ -172,6 +176,7 @@ export function Composer({ ref, ...props }: ComposerProps) {
             />
           </div>
         ) : null}
+        {recording ? <Recorder onDone={(file) => addFiles([file])} onProblem={(text) => setProblems([text])} onClose={() => setRecording(false)} /> : null}
         <div className="bar">
           <IconButton icon={Plus} className="attach" label="Attach pictures" onClick={() => picker.current?.click()} />
           <input
@@ -188,6 +193,8 @@ export function Composer({ ref, ...props }: ComposerProps) {
           {props.compactBar ? null : <IconButton icon={Type} label={showBar ? 'Hide formatting' : 'Show formatting'} active={showBar} aria-pressed={showBar} onClick={() => setPrefs({ formatBar: !prefs.formatBar })} />}
           <IconButton icon={Smile} label="Emoji" aria-haspopup="dialog" onClick={(event) => setEmoji({ element: event.currentTarget })} />
           <IconButton icon={AtSign} label="Mention someone" onPointerDown={(event) => event.preventDefault()} onClick={mention} />
+          {canRecord() ? <IconButton icon={Mic} label="Record a voice message" disabled={recording} onClick={() => setRecording(true)} /> : null}
+          {props.onLater ? <IconButton icon={Clock} className="later" label={files.length ? 'Pictures can’t be sent later yet' : 'Send later'} disabled={!canSend || files.length > 0} onClick={() => props.onLater!({ body, files: [], ...named(body, members) }, () => setText(''))} /> : null}
           <button type="button" className="send" aria-label="Send" title="Send" disabled={!canSend} onClick={send}>
             <Icon as={SendHorizontal} />
           </button>

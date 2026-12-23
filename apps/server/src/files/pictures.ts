@@ -1,6 +1,7 @@
 import { LIMITS } from '@threadbuz/contracts';
 import type Sharp from 'sharp';
 import { AppError } from '../lib/errors.ts';
+import type { SoundMime } from './sounds.ts';
 
 export type PictureMime = 'image/jpeg' | 'image/png' | 'image/webp';
 export interface CleanPicture {
@@ -12,7 +13,7 @@ export interface CleanPicture {
   preview: Buffer | null;
 }
 
-export const EXTENSION: Record<PictureMime, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+export const EXTENSION: Record<PictureMime | SoundMime, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'audio/webm': 'webm', 'audio/mp4': 'm4a' };
 const FORMAT: Record<PictureMime, string> = { 'image/jpeg': 'jpeg', 'image/png': 'png', 'image/webp': 'webp' };
 const MAX_PIXELS = LIMITS.picturePixels;
 /** The most a WebP file can describe, and more than any screen shows. */

@@ -12,9 +12,11 @@ export interface Prefs {
   alerts: boolean;
   sound: boolean;
   quiet: { from: string; to: string } | null;
+  /** Days without any, from 0 for Sunday. */
+  quietDays: number[];
 }
 const KEY = 'threadbuz.appearance.v1';
-const DEFAULTS: Prefs = { theme: 'light', density: 'comfortable', sidebar: true, formatBar: true, timeZone: null, alerts: false, sound: false, quiet: null };
+const DEFAULTS: Prefs = { theme: 'light', density: 'comfortable', sidebar: true, formatBar: true, timeZone: null, alerts: false, sound: false, quiet: null, quietDays: [] };
 
 function read(): Prefs {
   try {

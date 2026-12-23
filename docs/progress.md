@@ -13,7 +13,7 @@ payments, mail to real people, domains or legal details.
 **Waiting for the owner.** The live site has no mail service, so the app there says that client reviews need one. [Hosting](hosting.md#email) describes
 the two settings. It has no nightly backup either: a computer has to run `pnpm backup`, see [recovery](recovery.md). Both come before real clients. No pilot team was contacted.
 
-**Next task** — M9: advanced messaging. Start at the first open box of [M9](milestones/M9.md). What M8 leaves to people is in the [release record](release.md). M6 stays open for evidence that only real teams can give, see [pilot](pilot.md).
+**Next task** — M11: shared notes, lists and tasks. Start at the first open box of [M11](milestones/M11.md). What M8 leaves to people is in the [release record](release.md). M6 stays open for evidence that only real teams can give, see [pilot](pilot.md).
 
 | Stage | State | Evidence required |
 |---|---|---|
@@ -26,12 +26,42 @@ the two settings. It has no nightly backup either: a computer has to run `pnpm b
 | M6 | Product side verified locally. Open: interviews, a pilot, buying evidence | [Pilot](pilot.md) |
 | M7 | Verified locally with a stand-in provider. No payment is possible | See below |
 | M8 | Released. Open: checks that need people, a mail service and a backup computer | [Release record](release.md) |
-| M9–M15 | Roadmap | Prioritize based on use and costs after M8 |
+| M9 | Verified locally | See below |
+| M10 | Verified locally with made-up cameras. Open: a relay, real networks and devices | See below |
+| M11–M15 | Roadmap | Prioritize based on use and costs |
 
 ## Update after every change
 
 Record date, stage, files changed, commands run, observed outcomes, failing tests, decisions and the exact next task. Never
 replace unresolved problems with an assumed pass.
+
+## 23 December 2026 · M9 and M10 · Planning, groups and calls
+
+**Built.** `0012_planning.sql`: group conversations of up to nine people, folders, kept searches, drafts on the server, messages and reminders for later.
+`0013_calls.sql`: calls, who is in them, what browsers tell each other to connect, the traffic of a relay, and sound files. Server: `routes/planning.ts`, `routes/calls.ts`,
+`files/sounds.ts`, the job `scheduled.due`. App: `planning.tsx`, `Unread.tsx`, `Calls.tsx`, `data/call.ts`, `room/Sound.tsx`. Channels could already be archived, and notifications are set on each device.
+
+| Check | Command | Result |
+|---|---|---|
+| Lint, types, unit tests | `pnpm check` | Pass |
+| Integration | `pnpm test:integration` | 374 passed |
+| Browser, with wide letters | `pnpm test:e2e` | 105 passed |
+| Website in Chromium | `pnpm test:e2e:marketing` | 99 passed |
+| The previous version on the new schema | its own integration suite | 359 passed, 1 skipped |
+
+| Required evidence | Test |
+|---|---|
+| Sent once across restarts of the worker, and at the right hour when clocks change | `planning.test.ts` "go out once", "follow the clock on the wall" |
+| No reminder and no old link for somebody who was removed | `planning.test.ts` "remind the person who asked" |
+| Three participants, camera, screen, stopping it, a moment without network | `calls.spec.ts`, three real browsers, [picture](evidence/M10/call.webp) |
+| Refused microphone, removal during a call, a vanished browser, a full call | `calls.spec.ts`, `calls.test.ts` |
+| Traffic of the relay is counted and capped by month | `calls.test.ts` "offer a relay" |
+| Nothing is recorded | There is no code that could. Sound and pictures never reach the server |
+
+Found by the tests: a message that couldn't be sent and was moved to the same minute again never went out.
+
+**Not checked.** A real relay (`CALL_TURN_URLS`, costs traffic), so some company networks will not connect. Real cameras, phones, a change from Wi-Fi to mobile. Safari and Firefox.
+A media server for larger calls is not built. It would cost money each month, and four people don't need one.
 
 ## 23 December 2026 · M8 · Web launch
 

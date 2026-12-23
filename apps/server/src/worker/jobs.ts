@@ -1,5 +1,5 @@
 import type { LinkState, Outcome } from '@threadbuz/contracts';
-import { sql, withoutTenant, withWorkspaceJob } from '@threadbuz/db';
+import { sql, uuidv7, withoutTenant, withWorkspaceJob } from '@threadbuz/db';
 import type pg from 'pg';
 import type { Config } from '../config.ts';
 import { purgeDiscarded } from '../files/purge.ts';
@@ -90,6 +90,12 @@ export const HANDLERS: Record<string, Handler> = {
     return deliver(job, context, invite.email, inviteLetter(context.config.APP_ORIGIN, job.secret!, invite.inviter ?? 'A colleague', invite.workspace));
   },
 
+  'scheduled.due': async (job, { pool }) => {
+    const { result } = await withWorkspaceJob(pool, job.workspaceId!, (db) => db.one<{ result: string }>(sql`SELECT authz.deliver_scheduled(${String(job.data.id)}, ${uuidv7()}) AS result`));
+    // Moved to a later time or taken back: that has a job of its own, or none.
+    return result === 'done' ? { done: true } : { skipped: result };
+  },
+
   'review.invite': async (job, context) => {
     const review = await reviewBehind(job, context);
     if (review?.state !== 'pending') return { skipped: 'review_closed' };
@@ -128,7 +134,7 @@ export const HANDLERS: Record<string, Handler> = {
 
   'maintenance.hourly': async (_job, { pool, config, files }) => {
     await withoutTenant(pool, async (db) => {
-      await db.exec(sql`SELECT authz.expire_counters(), authz.expire_auth(), authz.expire_events(${config.EVENT_RETENTION_DAYS}), authz.expire_files(), authz.expire_inbox(${INBOX_DAYS}), authz.expire_records(${config.AUDIT_RETENTION_DAYS}), authz.advance_plans(${config.OWNER_EMAIL ?? ''})`);
+      await db.exec(sql`SELECT authz.expire_counters(), authz.expire_auth(), authz.expire_events(${config.EVENT_RETENTION_DAYS}), authz.expire_files(), authz.tidy_calls(), authz.expire_inbox(${INBOX_DAYS}), authz.expire_records(${config.AUDIT_RETENTION_DAYS}), authz.advance_plans(${config.OWNER_EMAIL ?? ''})`);
       // Finished work is kept for a week for support questions. It holds no links.
       await db.exec(sql`DELETE FROM outbox_jobs WHERE state IN ('done', 'cancelled') AND finished_at < now() - interval '7 days'`);
       await db.exec(sql`DELETE FROM outbox_jobs WHERE state = 'failed' AND finished_at < now() - interval '30 days'`);

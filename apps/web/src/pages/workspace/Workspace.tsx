@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Link, Navigate, useLocation, useNavigate, useNavigationType, useParams } from 'react-router';
 import { useStore } from '../../lib/store.ts';
 import { WorkspaceStore, type WorkspaceState } from '../../data/workspace.ts';
+import { usePersonal, useScheduled } from '../../data/planning.ts';
 import { reviewsKey } from '../../data/reviews.ts';
 import { queryClient } from '../../data/session.ts';
 import { activityOf, excerptOf, pathTo } from '../../lib/activity.ts';
@@ -12,7 +13,8 @@ import { FileUrlContext, type FileUrl } from '../../lib/files.ts';
 import { keepNext, rememberWorkspace } from '../../lib/pending.ts';
 import { reviewStatus } from '../../lib/reviews.ts';
 import { useTitle } from '../../lib/title.ts';
-import { personOf, roomLabel, WorkspaceViewContext, type WorkspaceView } from '../../lib/view.ts';
+import { isGroup, personOf, roomLabel, WorkspaceViewContext, type WorkspaceView } from '../../lib/view.ts';
+import { SharedContext, type SharedMessages } from '../../room/shared.ts';
 import { Lightbox } from '../../room/Lightbox.tsx';
 import { HelpDialog } from '../../shell/HelpDialog.tsx';
 import { Rail } from '../../shell/Rail.tsx';
@@ -22,10 +24,11 @@ import { TopBar } from '../../shell/TopBar.tsx';
 import { Button } from '../../ui/Button.tsx';
 import { Dialog } from '../../ui/Dialog.tsx';
 import { Empty } from '../../ui/Empty.tsx';
-import { CircleHelp, ClipboardCheck, Hash, LogOut, MessageSquare, Plus, Settings2, Shield, Smile, SquarePen, UserPlus, UserRound, Users } from '../../ui/Icon.tsx';
+import { CircleHelp, ClipboardCheck, FolderPlus, Hash, LogOut, MailOpen, MessageSquare, Plus, Settings2, Shield, Smile, SquarePen, UserPlus, UserRound, Users } from '../../ui/Icon.tsx';
 import { Menu, type Anchor, type MenuItem } from '../../ui/Menu.tsx';
 import { Frame, Problem, Splash } from '../account/Frame.tsx';
-import { isManager, parsePlace, ShellContext, type DialogState, type Place, type ShellTools } from './context.ts';
+import { CallDock, JoinCall, useCalls, useRinging } from './Calls.tsx';
+import { isManager, parsePlace, ShellContext, useShell, type DialogState, type Place, type ShellTools } from './context.ts';
 import { Conversation, Thread, type Target } from './Conversation.tsx';
 import { Files } from './Files.tsx';
 import { BrowseChannels, CreateChannel, InvitePeople, NewDirect, Preferences, ProfileCard, RoomDetails, SignOutDialog, StatusDialog, Switcher } from './dialogs.tsx';
@@ -36,6 +39,8 @@ import { Later } from './lists/Later.tsx';
 import { PageHead } from './lists/parts.tsx';
 import { SearchPage } from './lists/Search.tsx';
 import { Threads } from './lists/Threads.tsx';
+import { Unread } from './lists/Unread.tsx';
+import { FolderDialog, SharedMessage, ShareMessage, WhenDialog } from './planning.tsx';
 import { RequestReview } from './reviews/RequestReview.tsx';
 import { ReviewDetail } from './reviews/ReviewDetail.tsx';
 import { OneReview, Reviews } from './reviews/Reviews.tsx';
@@ -113,6 +118,10 @@ function Inside({ me, store, state, boot }: { me: Me; store: WorkspaceStore; sta
   const place = useMemo(() => parsePlace(location.pathname, store.id), [location.pathname, store.id]);
   const drafts = useDrafts(useMemo(() => ({ userId: me.user.id, workspaceId: store.id }), [me.user.id, store.id]));
 
+  const { folders } = usePersonal(store);
+  const planned = useScheduled(store).filter((item) => item.kind === 'message').length;
+  const shared = useMemo<SharedMessages>(() => ({ workspaceId: store.id, show: (id) => <SharedMessage id={id} /> }), [store.id]);
+
   const { online, away, connection, reviewsAt } = state;
   const { workspace, members } = boot;
   const { aside } = state;
@@ -170,7 +179,7 @@ function Inside({ me, store, state, boot }: { me: Me; store: WorkspaceStore; sta
     return () => clearTimeout(soon);
   }, [reviewsAt, store]);
 
-  useEffect(() => store.showAlerts((messages) => show(alertsFor(view, messages, go))), [store, view, go]);
+  useEffect(() => store.showAlerts((messages, reminders) => show(alertsFor(view, messages, reminders, go))), [store, view, go]);
 
   const latest = useRef({ openRoom, waiting, roomId, blocked: false });
   useEffect(() => {
@@ -237,7 +246,9 @@ function Inside({ me, store, state, boot }: { me: Me; store: WorkspaceStore; sta
       items: [
         { label: 'Browse channels', icon: Hash, onSelect: () => setDialog({ kind: 'browse' }) },
         { label: 'All reviews', icon: ClipboardCheck, onSelect: () => go('reviews') },
+        { label: 'Unread', icon: MailOpen, onSelect: () => go('unread') },
         { label: 'Drafts', icon: SquarePen, onSelect: () => go('drafts') },
+        { label: 'New folder', icon: FolderPlus, onSelect: () => setDialog({ kind: 'folder', folder: null }) },
         ...(manager ? [{ label: 'Members', icon: Users, onSelect: () => go('settings/members') }] : []),
         { label: 'Help and shortcuts', icon: CircleHelp, onSelect: () => setDialog({ kind: 'help' }) },
       ],
@@ -288,11 +299,21 @@ function Inside({ me, store, state, boot }: { me: Me; store: WorkspaceStore; sta
 
   const railSection = place.kind === 'section' && (place.id === 'dms' || place.id === 'activity' || place.id === 'files' || place.id === 'later') ? place.id : place.kind === 'settings' ? null : 'home';
   const close = () => setDialog(null);
+  // Somebody opened a link to a call.
+  const invited = new URLSearchParams(location.search).get('call') === '1' ? roomId : undefined;
+  const calledId = dialog?.kind === 'join-call' ? dialog.roomId : invited;
+  const callRoom = calledId ? rooms.find((item) => item.id === calledId) : undefined;
+  const closeCall = () => {
+    close();
+    if (invited) void navigate(`/w/${store.id}/c/${invited}`, { replace: true });
+  };
   const detailsRoom = dialog?.kind === 'details' ? rooms.find((item) => item.id === dialog.roomId) : undefined;
   const requestRoom = dialog?.kind === 'request-review' ? rooms.find((item) => item.id === dialog.message.roomId) : undefined;
   return (
     <WorkspaceViewContext.Provider value={view}>
       <ShellContext.Provider value={tools}>
+        <Calling />
+        <SharedContext value={shared}>
         <Shell
           drawerOpen={drawer}
           onCloseDrawer={() => setDrawer(false)}
@@ -314,9 +335,12 @@ function Inside({ me, store, state, boot }: { me: Me; store: WorkspaceStore; sta
           sidebar={
             <Sidebar
               selectedRoomId={roomId ?? null}
-              page={place.kind === 'section' && (place.id === 'threads' || place.id === 'drafts') ? place.id : place.kind === 'reviews' || place.kind === 'review' ? 'reviews' : null}
+              page={place.kind === 'section' && (place.id === 'threads' || place.id === 'drafts' || place.id === 'unread') ? place.id : place.kind === 'reviews' || place.kind === 'review' ? 'reviews' : null}
               threadCount={activity.threads}
-              draftCount={drafts.length + unsent}
+              draftCount={drafts.length + unsent + planned}
+              unreadCount={waiting.length}
+              folders={folders}
+              onFolder={(folder) => setDialog({ kind: 'folder', folder })}
               reviewCount={reviewStatus(boot).action}
               onRoom={(next) => openRoom(next.id)}
               onPage={go}
@@ -335,6 +359,7 @@ function Inside({ me, store, state, boot }: { me: Me; store: WorkspaceStore; sta
           <PlanBanner />
           {main}
         </Shell>
+        </SharedContext>
         {menu ? <Menu anchor={menu.anchor} label={menu.label} items={menu.items} onClose={() => setMenu(null)} /> : null}
         {roomMenu ? <RoomMenu room={roomMenu.room} anchor={roomMenu.anchor} onClose={() => setRoomMenu(null)} /> : null}
         {dialog?.kind === 'help' ? <HelpDialog onClose={close} /> : null}
@@ -344,6 +369,10 @@ function Inside({ me, store, state, boot }: { me: Me; store: WorkspaceStore; sta
         {dialog?.kind === 'new-dm' ? <NewDirect onClose={close} /> : null}
         {dialog?.kind === 'invite' ? <InvitePeople onClose={close} /> : null}
         {dialog?.kind === 'preferences' ? <Preferences onClose={close} /> : null}
+        {callRoom ? <JoinCall room={callRoom} onClose={closeCall} /> : null}
+        {dialog?.kind === 'when' ? <WhenDialog plan={dialog.plan} onClose={close} /> : null}
+        {dialog?.kind === 'share' ? <ShareMessage message={dialog.message} onClose={close} /> : null}
+        {dialog?.kind === 'folder' ? <FolderDialog folder={dialog.folder} withRoom={dialog.withRoom} onClose={close} /> : null}
         {dialog?.kind === 'status' ? <StatusDialog onClose={close} /> : null}
         {dialog?.kind === 'profile' ? <ProfileCard userId={dialog.userId} onClose={close} /> : null}
         {dialog?.kind === 'sign-out' ? <SignOutDialog onClose={close} /> : null}
@@ -356,22 +385,33 @@ function Inside({ me, store, state, boot }: { me: Me; store: WorkspaceStore; sta
   );
 }
 
+/** What goes on in calls, wherever somebody is in the workspace. */
+function Calling() {
+  const { store } = useShell();
+  const { call } = useStore(store);
+  const calls = useCalls();
+  useRinging(calls);
+  return call ? <CallDock key={call.roomId} session={call} call={calls.find((item) => item.id === call.state.callId)} /> : null;
+}
+
 /** One notification for each conversation, whatever happened in it meanwhile. */
-function alertsFor(view: WorkspaceView, messages: readonly Message[], go: (path: string) => void): Alert[] {
+function alertsFor(view: WorkspaceView, messages: readonly Message[], reminders: readonly string[], go: (path: string) => void): Alert[] {
   const byRoom = new Map<string, Message[]>();
   for (const message of messages) byRoom.set(message.roomId, [...(byRoom.get(message.roomId) ?? []), message]);
   return [...byRoom].flatMap(([roomId, list]) => {
     const room = view.rooms.find((item) => item.id === roomId);
     if (!room) return [];
     const last = list.at(-1)!;
+    const onOpen = () => go(pathTo(last));
+    if (reminders.includes(last.id)) return [{ tag: `${view.workspace.id}:reminder:${last.id}`, title: 'Reminder', body: `${personOf(view, last.senderId).displayName}: ${excerptOf(last, 160)}`, onOpen }];
     const who = last.kind === 'system' ? 'Client review' : personOf(view, last.senderId).displayName;
-    const where = room.kind === 'dm' ? '' : ` in ${roomLabel(view, room)}`;
-    return [{ tag: `${view.workspace.id}:${roomId}`, title: list.length > 1 ? `${list.length} new messages${where || ` from ${who}`}` : `${who}${where}`, body: `${list.length > 1 && where ? `${who}: ` : ''}${excerptOf(last, 160)}`, onOpen: () => go(pathTo(last)) }];
+    const where = room.kind === 'dm' && !isGroup(room) ? '' : ` in ${roomLabel(view, room)}`;
+    return [{ tag: `${view.workspace.id}:${roomId}`, title: list.length > 1 ? `${list.length} new messages${where || ` from ${who}`}` : `${who}${where}`, body: `${list.length > 1 && where ? `${who}: ` : ''}${excerptOf(last, 160)}`, onOpen }];
   });
 }
 
 type SectionId = Extract<Place, { kind: 'section' }>['id'];
-const TITLES: Record<SectionId, string> = { search: 'Search', dms: 'Direct messages', activity: 'Activity', files: 'Files', later: 'Later', threads: 'Threads', drafts: 'Drafts' };
+const TITLES: Record<SectionId, string> = { search: 'Search', dms: 'Direct messages', activity: 'Activity', files: 'Files', later: 'Later', threads: 'Threads', drafts: 'Drafts', unread: 'Unread' };
 function Section({ id }: { id: SectionId }) {
   switch (id) {
     case 'search': return <SearchPage />;
@@ -380,6 +420,7 @@ function Section({ id }: { id: SectionId }) {
     case 'later': return <Later />;
     case 'threads': return <Threads />;
     case 'drafts': return <Drafts />;
+    case 'unread': return <Unread />;
     case 'files': return <><PageHead title={TITLES.files} /><Files /></>;
   }
 }

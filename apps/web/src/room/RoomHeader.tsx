@@ -1,6 +1,6 @@
 import type { Room } from '@threadbuz/contracts';
 import type { LucideIcon } from 'lucide-react';
-import { useRef, type KeyboardEvent } from 'react';
+import { useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { Avatar } from '../ui/Avatar.tsx';
 import { IconButton } from '../ui/Button.tsx';
 import { ChevronDown, ClipboardCheck, Ellipsis, File, Icon, MessageCircle, Pin, Search, Star } from '../ui/Icon.tsx';
@@ -25,9 +25,11 @@ interface RoomHeaderProps {
   onMembers: () => void;
   onSearch: () => void;
   onMenu: (anchor: HTMLElement) => void;
+  /** Starts or joins a call. */
+  call?: ReactNode;
 }
 
-export function RoomHeader({ room, memberIds, onStar, onDetails, onMembers, onSearch, onMenu }: RoomHeaderProps) {
+export function RoomHeader({ room, memberIds, onStar, onDetails, onMembers, onSearch, onMenu, call }: RoomHeaderProps) {
   const view = useWorkspaceView();
   return (
     <header className="room-head">
@@ -41,6 +43,7 @@ export function RoomHeader({ room, memberIds, onStar, onDetails, onMembers, onSe
       {room.archivedAt ? <span className="tag warn">Archived</span> : null}
       {room.topic ? <p className="topic truncate" title={room.topic}>{room.topic}</p> : null}
       <span className="push" />
+      {call}
       <button type="button" className="members-btn" aria-label={`${room.memberCount} members`} title="Members" onClick={onMembers}>
         {memberIds.slice(0, 3).map((id) => {
           const person = personOf(view, id);

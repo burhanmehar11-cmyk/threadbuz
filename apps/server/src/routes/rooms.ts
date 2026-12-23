@@ -29,7 +29,7 @@ import type { Router } from '../http/route.ts';
 import type { Limiter } from '../lib/limits.ts';
 import { activityCount } from '../services/inbox.ts';
 import { reviewStatus } from '../services/reviews.ts';
-import { deleteMessage, editMessage, readEvents, readPage, readThread, sendMessage } from '../services/messages.ts';
+import { deleteMessage, editMessage, readEvents, readMessage, readPage, readThread, sendMessage } from '../services/messages.ts';
 import { addMember, createRoom, listRooms, markRead, openDm, removeMember, roomMemberIds, setPreferences, updateRoom } from '../services/rooms.ts';
 
 export function roomRoutes(route: Router, { config, limiter }: { config: Config; limiter: Limiter }): void {
@@ -45,7 +45,7 @@ export function roomRoutes(route: Router, { config, limiter }: { config: Config;
     activity: await activityCount(db, actor),
   }));
   route.workspace('POST', '/rooms', { body: CreateRoomInput, response: RoomResult, status: 201, before: manage }, async ({ db, actor, body }) => ({ roomId: await createRoom(db, actor, body) }));
-  route.workspace('POST', '/dms', { body: OpenDmInput, response: RoomResult, before: manage }, async ({ db, actor, body }) => ({ roomId: await openDm(db, actor, body.userId) }));
+  route.workspace('POST', '/dms', { body: OpenDmInput, response: RoomResult, before: manage }, async ({ db, actor, body }) => ({ roomId: await openDm(db, actor, 'userId' in body ? [body.userId] : body.userIds) }));
   route.workspace('PATCH', '/rooms/:id', { params: byId, body: UpdateRoomInput, response: Ok, before: manage }, async ({ db, actor, params, body }) => {
     await updateRoom(db, actor, params.id, body);
     return OK;
@@ -69,6 +69,7 @@ export function roomRoutes(route: Router, { config, limiter }: { config: Config;
   route.workspace('POST', '/rooms/:id/messages', { params: byId, body: SendMessageInput, response: SendMessageResult, before: write }, ({ db, actor, params, body }) => sendMessage(db, actor, params.id, body));
   route.workspace('GET', '/rooms/:id/events', { params: byId, query: z.object({ after: Seq }), response: EventPage, tx: 'snapshot' }, ({ db, actor, params, query }) => readEvents(db, actor, params.id, query.after));
 
+  route.workspace('GET', '/messages/:id', { params: byId, response: Message }, ({ db, actor, params }) => readMessage(db, actor, params.id));
   route.workspace('GET', '/messages/:id/thread', { params: byId, query: threadQuery, response: ThreadPage, tx: 'snapshot' }, ({ db, actor, params, query }) => readThread(db, actor, params.id, query));
   route.workspace('PATCH', '/messages/:id', { params: byId, body: EditMessageInput, response: Message, before: write }, ({ db, actor, params, body }) => editMessage(db, actor, params.id, body));
   route.workspace('DELETE', '/messages/:id', { params: byId, response: Message, before: write }, ({ db, actor, params }) => deleteMessage(db, actor, params.id));

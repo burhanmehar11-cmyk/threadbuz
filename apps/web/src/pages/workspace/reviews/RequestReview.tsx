@@ -14,6 +14,7 @@ import { Sheet } from '../../../review/Sheet.tsx';
 import { Button } from '../../../ui/Button.tsx';
 import { Dialog } from '../../../ui/Dialog.tsx';
 import { Field, FormError } from '../../../ui/Field.tsx';
+import { isSound } from '../../../room/Sound.tsx';
 import { CircleAlert, Icon, Images, LockKeyhole, Mail, SendHorizontal, X } from '../../../ui/Icon.tsx';
 import { useToast } from '../../../ui/Toast.tsx';
 import { isManager, useShell } from '../context.ts';
@@ -120,14 +121,14 @@ function Write({ room, message, saved, onSaved, onStale, onClose }: WriteProps) 
   const [dueOn, setDueOn] = useState(saved?.dueOn ?? '');
   const [typedClient, setClient] = useState(saved?.project.label ?? null);
   const [typedEmail, setEmail] = useState(version?.reviewerEmail ?? null);
-  const own = message?.deletedAt ? [] : (message?.files ?? []);
+  const own = message?.deletedAt ? [] : (message?.files ?? []).filter((file) => !isSound(file));
   // The next picture is often in the channel already.
   const recent = useQuery({
     queryKey: ['files', store.userId, store.id, room.id, 'recent'],
     queryFn: ({ signal }) => store.api.get<FilePage>(`/files?${new URLSearchParams({ room: room.id, limit: '4' })}`, { signal }),
     enabled: !own.length,
   }).data;
-  const pictures: FileRef[] = own.length ? own : (recent?.files ?? []);
+  const pictures: FileRef[] = own.length ? own : (recent?.files ?? []).filter((file) => !isSound(file));
   const [picture, setPicture] = useState<Choice>(version ? (version.image ? 'keep' : 'none') : (own[0]?.id ?? 'none'));
   const [uploads] = useState(() => store.uploads(room.id));
   const added = useStore(uploads).items;
