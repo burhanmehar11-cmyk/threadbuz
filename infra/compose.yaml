@@ -1,6 +1,6 @@
 # Local development services. Nothing here is reachable from other machines:
-# every port binds to 127.0.0.1. Images come from the publishers' own registries
-# (Docker Official Images on ECR Public, Mailpit on GHCR) to avoid Docker Hub pull limits.
+# every port binds to 127.0.0.1. `pnpm infra:up` names the images. It takes them from another
+# registry when the first one refuses, because each has a limit shared by everybody behind one address.
 name: threadbuz
 
 services:

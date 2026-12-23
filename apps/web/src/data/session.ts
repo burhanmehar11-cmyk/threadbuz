@@ -47,6 +47,8 @@ export const meQuery = queryOptions({
   }),
   staleTime: 60_000,
   refetchOnWindowFocus: 'always',
+  // Asking extends the session, so a page that stays open for weeks keeps it.
+  refetchInterval: 12 * 3600_000,
 });
 export const useMe = () => useQuery(meQuery);
 export const refreshMe = () => queryClient.invalidateQueries({ queryKey: ['me'] });

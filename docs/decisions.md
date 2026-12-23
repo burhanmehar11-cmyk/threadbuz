@@ -30,8 +30,8 @@ it. The seed requires a development or test marker, a local address and a matchi
 and messages through the same services the application uses, and those belong to the server. Keeping it next to them avoids
 a dependency cycle and a second copy of the write path.
 
-**Images come from ECR Public and GHCR.** They are the publishers' own images. Docker Hub limits anonymous pulls, which
-breaks fresh installs on shared networks.
+**Images come from the first registry that hands them out.** ECR Public and GHCR are asked first, then a mirror and Docker Hub. All of them limit
+anonymous pulls for everybody behind one address together, so any single one breaks fresh installs on shared networks now and then.
 
 **Accessibility is tested in a browser.** The usual lint plugin does not support the current ESLint. axe runs against the
 rendered interface instead, in both themes and at phone and desktop sizes.
@@ -133,7 +133,9 @@ inserted on every pass, so an idle worker woke itself forever.
 account. The question "who is signed in?" doesn't count, or its own answer would trigger it again.
 
 **The tabs of a browser wait while its session is replaced.** A new password ends the old session before the next cookie arrives. For that moment
-the tabs share a lock, so none of them asks with the old one and signs its owner out.
+the tabs share a lock, so none of them asks with the old one and signs its owner out. Other requests may still be under way, so the server never
+passes on the library's order to delete a cookie it doesn't know: that answer could arrive after the new cookie and take it away. For the same reason
+only the answer to "who is signed in?" extends a session.
 
 **Away is not wrong.** If PostgreSQL can't be reached, the server answers 503 and names the time to come back. The app says that the server is in trouble, keeps
 what was written and goes on by itself. Only an answer about the request itself is shown as a mistake.

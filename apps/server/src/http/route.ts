@@ -27,6 +27,10 @@ interface Call<P extends Schema, Q extends Schema, B extends Schema> {
   query: Out<Q>;
   body: Out<B>;
 }
+interface UserSpec<P extends Schema, Q extends Schema, B extends Schema, R extends z.ZodType> extends Spec<P, Q, B, R> {
+  /** Extends the session of whoever is here. For the one question that never overlaps with a change of the session. */
+  renews?: boolean;
+}
 interface UserCall<P extends Schema, Q extends Schema, B extends Schema> extends Call<P, Q, B> {
   me: Identity;
 }
@@ -94,12 +98,11 @@ export function createRouter(app: FastifyInstance, { config, pool, sessions }: {
   function user<P extends Schema, Q extends Schema, B extends Schema, R extends z.ZodType>(
     method: Method,
     url: string,
-    spec: Spec<P, Q, B, R>,
+    spec: UserSpec<P, Q, B, R>,
     run: (call: UserCall<P, Q, B>) => Promise<z.input<R>>,
   ): void {
     open(method, url, spec, async (call) => {
-      const renew = (cookie: string) => void call.reply.header('set-cookie', cookie);
-      const me = await sessions.require(call.request.headers, renew);
+      const me = await sessions.require(call.request.headers, spec.renews ? (cookie) => void call.reply.header('set-cookie', cookie) : undefined);
       // Tabs share cookies. One left open from another account must not act as the person who signed in since.
       const page = call.request.headers[PAGE_USER];
       if (page !== undefined && page !== me.userId) throw new AppError('unauthenticated');

@@ -171,7 +171,8 @@ export async function google(context: BrowserContext, ...accounts: GoogleAccount
 export async function fits(page: Page, where: string): Promise<void> {
   const problems = await page.evaluate(() => {
     const width = document.documentElement.clientWidth;
-    const wide = [...document.querySelectorAll('body *')].filter((node) => node.getBoundingClientRect().right > width + 1 && !node.closest('.sr-only')).map((node) => `${node.tagName}.${node.className} is too wide`);
+    // Tabs move sideways in their own row when a system's letters are too wide for all of them.
+    const wide = [...document.querySelectorAll('body *')].filter((node) => node.getBoundingClientRect().right > width + 1 && !node.closest('.sr-only, [role="tablist"]')).map((node) => `${node.tagName}.${node.className} is too wide`);
     return document.documentElement.scrollWidth > width ? [...wide, 'the page scrolls sideways'] : wide;
   });
   const { violations } = await new AxeBuilder({ page }).analyze();

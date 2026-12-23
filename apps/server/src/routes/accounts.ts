@@ -53,7 +53,8 @@ export function accountRoutes(app: FastifyInstance, route: Router, { config, poo
     return { signedIn: true, workspace: workspaces.length > 0 };
   });
 
-  route.user('GET', '/api/v1/me', { response: Me }, async ({ me }) => ({
+  // Asked when a page opens and whenever somebody returns to it, so this is where a session in use is extended.
+  route.user('GET', '/api/v1/me', { response: Me, renews: true }, async ({ me }) => ({
     user: { id: me.userId, email: me.email, name: me.name, emailVerified: me.emailVerified, mfaEnabled: me.mfaEnabled },
     workspaces: await withUser(pool, me.userId, (db) => listWorkspaces(db, me.userId), { readOnly: true }),
     canCreateWorkspace: config.mayCreateWorkspace(me.email),

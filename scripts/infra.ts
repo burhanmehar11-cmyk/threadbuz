@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import path from 'node:path';
 import { bootstrap, bootstrapOptionsFromEnv } from '../packages/db/src/bootstrap.ts';
+import { haveImage, mailpitImages, postgresImages } from '../packages/testkit/src/images.ts';
 import { loadEnv, ROOT } from './env.ts';
 
 loadEnv();
@@ -18,6 +19,13 @@ const compose = (...args: string[]) => {
 };
 
 if (action === 'up') {
+  try {
+    process.env.POSTGRES_IMAGE ||= await haveImage(postgresImages('18.7'));
+    process.env.MAILPIT_IMAGE ||= await haveImage(mailpitImages('v1.35.1'));
+  } catch (error) {
+    console.error(`${(error as Error).message}\nIf Docker could not be reached, start it first (docs/setup.md).`);
+    process.exit(1);
+  }
   compose('up', '-d', '--wait');
   await bootstrap(bootstrapOptionsFromEnv(process.env));
   console.log('PostgreSQL and Mailpit are ready. Database roles are in place.');

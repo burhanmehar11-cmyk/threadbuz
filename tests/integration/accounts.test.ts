@@ -129,6 +129,32 @@ describe('sign-in', () => {
     expect((await laptop.get('/api/v1/me')).status).toBe(200);
     await server.browser().signIn('ana@example.com', 'a brand new one');
   });
+
+  it('never takes the new cookie away with a late answer to an old request', async () => {
+    const laptop = await server.person('Lou');
+    const before = laptop.cookie;
+    expect((await laptop.post('/api/v1/auth/password', { current: PASSWORD, password: 'a brand new one' })).status).toBe(200);
+    expect(laptop.cookie).not.toBe(before);
+    for (const path of ['/me', '/session', '/auth/sessions', '/notifications']) {
+      const late = await laptop.request('GET', `/api/v1${path}`, undefined, { cookie: before });
+      expect([path, late.headers['set-cookie']]).toEqual([path, undefined]);
+    }
+    expect((await laptop.get('/api/v1/me')).status).toBe(200);
+  });
+
+  it('extends a session in use where a browser asks who is signed in, and nowhere else', async () => {
+    const laptop = await server.person('Mio');
+    const days = async () => {
+      const { rows } = await server.db.pool('migrator', 1).query<{ days: number }>(`SELECT round(extract(epoch FROM "expiresAt" - now()) / 86400)::int AS days FROM auth.session WHERE "userId" = $1`, [laptop.userId]);
+      return rows[0]!.days;
+    };
+    await server.db.pool('migrator', 1).query(`UPDATE auth.session SET "expiresAt" = now() + interval '12 days' WHERE "userId" = $1`, [laptop.userId]);
+    expect((await laptop.get('/api/v1/auth/sessions')).headers['set-cookie']).toBeUndefined();
+    expect(await days()).toBe(12);
+    expect(String((await laptop.get('/api/v1/me')).headers['set-cookie'])).toMatch(/session_token=[^;]+.*Max-Age=2592000/);
+    expect(await days()).toBe(30);
+    expect((await laptop.get('/api/v1/me')).headers['set-cookie']).toBeUndefined();
+  });
 });
 
 describe('recovery', () => {

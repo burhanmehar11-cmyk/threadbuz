@@ -14,23 +14,24 @@ export interface Identity {
 }
 
 export interface Sessions {
-  /** Null when there is no valid session. `onCookie` receives renewed cookies for a sliding session. */
-  find: (headers: IncomingHttpHeaders, onCookie?: (cookie: string) => void) => Promise<Identity | null>;
+  /** Null when there is no valid session. Only with `onRenewed`, which receives the cookie, a session in use is extended. */
+  find: (headers: IncomingHttpHeaders, onRenewed?: (cookie: string) => void) => Promise<Identity | null>;
   /** A valid session with a confirmed address, otherwise an error the client can act on. */
-  require: (headers: IncomingHttpHeaders, onCookie?: (cookie: string) => void) => Promise<Identity>;
+  require: (headers: IncomingHttpHeaders, onRenewed?: (cookie: string) => void) => Promise<Identity>;
 }
 
 export function createSessions(auth: StaffAuth): Sessions {
-  const find: Sessions['find'] = async (incoming, onCookie) => {
+  const find: Sessions['find'] = async (incoming, onRenewed) => {
     if (!incoming.cookie) return null;
     const { headers, response } = await auth.api.getSession({
       headers: new Headers({ cookie: incoming.cookie }),
-      // A socket cannot store a new cookie, so it must not cause one to be issued.
-      query: onCookie ? {} : { disableRefresh: true },
+      query: onRenewed ? {} : { disableRefresh: true },
       returnHeaders: true,
     });
-    if (onCookie) for (const cookie of headers?.getSetCookie() ?? []) onCookie(cookie);
+    // The library also answers with an order to delete the cookie of a session it doesn't know. That stays here: the answer
+    // to an old request can arrive after the browser received the cookie of its next session, and would delete that one.
     if (!response) return null;
+    if (onRenewed) for (const cookie of headers?.getSetCookie() ?? []) onRenewed(cookie);
     const { user, session } = response;
     return {
       userId: user.id,
@@ -44,8 +45,8 @@ export function createSessions(auth: StaffAuth): Sessions {
   };
   return {
     find,
-    async require(headers, onCookie) {
-      const identity = await find(headers, onCookie);
+    async require(headers, onRenewed) {
+      const identity = await find(headers, onRenewed);
       if (!identity) throw new AppError('unauthenticated');
       if (!identity.emailVerified) throw new AppError('unverified');
       return identity;

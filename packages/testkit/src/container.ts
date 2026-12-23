@@ -2,6 +2,7 @@ import { execFile, spawnSync } from 'node:child_process';
 import { createServer, type AddressInfo } from 'node:net';
 import { promisify } from 'node:util';
 import pg from 'pg';
+import { haveImage, postgresImages } from './images.ts';
 
 /** Exact versions, so a failure means that this code changed and not the image. */
 const IMAGES = { 16: '16.16-alpine', 17: '17.12-alpine', 18: '18.7' } as const;
@@ -47,9 +48,10 @@ export interface OwnPostgres {
 /** A PostgreSQL server that belongs to one test, so it can be stopped or have another version. */
 export async function startPostgres(version: PostgresVersion): Promise<OwnPostgres> {
   await removeOld();
+  const image = await haveImage(postgresImages(IMAGES[version]));
   // Chosen here, because Docker would choose another one after a restart.
   const port = await freePort();
-  const id = await docker('run', '--detach', '--label', `${LABEL}=${Date.now()}`, '--publish', `127.0.0.1:${port}:5432`, '--env', 'POSTGRES_PASSWORD=superuser-only', `public.ecr.aws/docker/library/postgres:${IMAGES[version]}`);
+  const id = await docker('run', '--detach', '--label', `${LABEL}=${Date.now()}`, '--publish', `127.0.0.1:${port}:5432`, '--env', 'POSTGRES_PASSWORD=superuser-only', image);
   const url: OwnPostgres['url'] = (user, password, database) => `postgres://${user}:${encodeURIComponent(password)}@127.0.0.1:${port}/${database}?sslmode=disable`;
   const root: OwnPostgres['root'] = async <T extends pg.QueryResultRow>(statement: string, database = 'postgres') => {
     const client = new pg.Client({ connectionString: url('postgres', 'superuser-only', database), connectionTimeoutMillis: 5000 });
