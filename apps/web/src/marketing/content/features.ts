@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import {
-  AlarmClock, AtSign, Bell, BellOff, Bookmark, Building2, Download, FileImage, Folder, Hash, Images, KeyRound, Laptop, LogOut, MailOpen, MessageSquareText, MessagesSquare, Mic, Moon, PenLine, Phone, Search,
+  AlarmClock, AtSign, Bell, BellOff, Bookmark, Building2, CircleCheck, Download, FileImage, FileText, Folder, Hash, Images, KeyRound, Laptop, LogOut, MailOpen, MessageSquareText, MessagesSquare, Mic, Moon, PenLine, Phone, Search,
   Settings2, Shield, Smartphone, Smile, Type, UserPlus, UserRound, Users, WifiOff, Zap,
 } from '../../ui/Icon.tsx';
 
@@ -29,8 +29,9 @@ const profile = (test: string) => ({ file: 'tests/e2e/app/profile.spec.ts', test
 const data = (test: string) => ({ file: 'tests/e2e/app/data.spec.ts', test });
 const moving = (test: string) => ({ file: 'tests/e2e/app/moving.spec.ts', test });
 const planning = (test: string) => ({ file: 'tests/e2e/app/planning.spec.ts', test });
+const content = (test: string) => ({ file: 'tests/e2e/app/content.spec.ts', test });
 const calls = (test: string) => ({ file: 'tests/e2e/app/calls.spec.ts', test });
-const server = (file: 'accounts' | 'activity' | 'calls' | 'hosted' | 'imports' | 'messages' | 'migrations' | 'pilot' | 'planning' | 'realtime' | 'search' | 'workspaces', test: string) => ({ file: `tests/integration/${file}.test.ts`, test });
+const server = (file: 'accounts' | 'activity' | 'calls' | 'content' | 'hosted' | 'imports' | 'messages' | 'migrations' | 'pilot' | 'planning' | 'realtime' | 'search' | 'workspaces', test: string) => ({ file: `tests/integration/${file}.test.ts`, test });
 
 export const TODAY: readonly FeatureGroup[] = [
   {
@@ -62,6 +63,8 @@ export const TODAY: readonly FeatureGroup[] = [
       { icon: UserRound, title: 'Who is here, who is typing', text: 'See who is around before you ask, with their status and local time.', proof: [profile('shows a status, a time zone and a picture to colleagues'), server('realtime', 'shows typing only to people looking at a room they may read'), server('realtime', 'follows the most active tab, and survives a page reload')] },
       { icon: AlarmClock, title: 'Send later, remind me', text: 'Write now and let it arrive tomorrow at nine. Or ask to be reminded of a message.', proof: [server('planning', 'go out once, as their author, whatever happens to the workers'), server('planning', 'remind the person who asked, and nobody who has left')] },
       { icon: Folder, title: 'Folders', text: 'Sort channels and conversations into folders of your own.', proof: [planning('folders, kept searches and drafts follow a person to another device')] },
+      { icon: FileText, title: 'Shared notes', text: 'Write one page together. If two people change it at once, both changes are kept. If it is the same line, you choose.', proof: [content('two people write one note, and nothing gets lost'), server('content', 'refuse a change made on an old version, and keep what was before')] },
+      { icon: CircleCheck, title: 'Tasks', text: 'Turn a message into a task with a person and a day. Yours gather in one list.', proof: [content('a message becomes a task that somebody finishes'), server('content', 'come from a message, and outlive it without its words')] },
       { icon: Images, title: 'Every picture in one place', text: 'Browse what was shared with you, by channel or all at once.', proof: [pictures('pictures arrive with their message, open in full and are found again')] },
       { icon: Type, title: 'Drafts that wait', text: 'An unfinished message is still there when you come back, also on your other devices.', proof: [planning('folders, kept searches and drafts follow a person to another device'), everyday('keeps an unfinished message in its own conversation')] },
     ],
@@ -96,7 +99,7 @@ export const TODAY: readonly FeatureGroup[] = [
 /** Work that is planned and not finished. Shown as such, without a date. */
 export const NEXT = [
   { title: 'Reviews with real clients', demo: true },
-  { title: 'Shared notes and tasks' },
+  { title: 'Guests from other companies' },
 ] as const;
 
 /** What a team can rely on when its work is confidential. The same rule: no statement without its test. */

@@ -62,6 +62,7 @@ export interface MessageActions {
   markUnread?: (message: TimelineMessage) => void;
   remind?: (message: TimelineMessage) => void;
   share?: (message: TimelineMessage) => void;
+  makeTask?: (message: TimelineMessage) => void;
   requestReview?: (message: TimelineMessage) => void;
   openReview?: (deliverableId: string) => void;
 }

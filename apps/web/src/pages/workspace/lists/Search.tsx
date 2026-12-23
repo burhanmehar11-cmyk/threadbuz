@@ -14,12 +14,13 @@ import { Button, IconButton } from '../../../ui/Button.tsx';
 import { Empty } from '../../../ui/Empty.tsx';
 import { Bookmark, Icon, Search, X } from '../../../ui/Icon.tsx';
 import { useToast } from '../../../ui/Toast.tsx';
+import { FoundNotes } from '../Content.tsx';
 import { useShell } from '../context.ts';
 import { Files } from '../Files.tsx';
 import { ReviewRow } from '../reviews/Reviews.tsx';
 import { Choices, Failed, Loading, MessageEntry, PageHead } from './parts.tsx';
 
-const KINDS = [{ id: 'messages', label: 'Messages' }, { id: 'files', label: 'Files' }, { id: 'reviews', label: 'Reviews' }] as const;
+const KINDS = [{ id: 'messages', label: 'Messages' }, { id: 'notes', label: 'Notes and tasks' }, { id: 'files', label: 'Files' }, { id: 'reviews', label: 'Reviews' }] as const;
 type Kind = (typeof KINDS)[number]['id'];
 /** Long enough to finish a word. */
 const PAUSE_MS = 300;
@@ -94,7 +95,7 @@ export function SearchPage() {
               <option value="">All conversations</option>
               {rooms.map((item) => <option key={item.id} value={item.id}>{roomLabel(view, item)}</option>)}
             </select>
-            {kind === 'reviews' ? null : (
+            {kind === 'reviews' || kind === 'notes' ? null : (
               <select className="select" aria-label="Person" value={from} onChange={(event) => change({ from: event.target.value })}>
                 <option value="">Everyone</option>
                 {people.map((item) => <option key={item.userId} value={item.userId}>{item.displayName}</option>)}
@@ -123,6 +124,8 @@ export function SearchPage() {
         ) : null}
         {!ready ? (
           <Empty icon={Search} title="What are you looking for?">Every word has to be there, in any order. The beginning of a word is enough. Put a phrase in quotes to find it as it is.</Empty>
+        ) : kind === 'notes' ? (
+          <FoundNotes q={q} room={room} />
         ) : kind === 'files' ? (
           <Files {...(room ? { roomId: room } : {})} find={{ q, ...(from ? { from } : {}) }} />
         ) : kind === 'reviews' ? (

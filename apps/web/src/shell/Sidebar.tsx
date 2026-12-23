@@ -3,10 +3,10 @@ import type { Folder, Room } from '@threadbuz/contracts';
 import type { LucideIcon } from 'lucide-react';
 import { Avatar } from '../ui/Avatar.tsx';
 import { IconButton } from '../ui/Button.tsx';
-import { BellOff, ChevronDown, ChevronRight, ClipboardCheck, Hash, Icon, LockKeyhole, MessageSquareText, PanelLeft, Plus, MailOpen, PenLine, Settings2, SquarePen, Users } from '../ui/Icon.tsx';
+import { BellOff, ChevronDown, ChevronRight, CircleCheck, ClipboardCheck, Hash, Icon, LockKeyhole, MessageSquareText, PanelLeft, Plus, MailOpen, PenLine, Settings2, SquarePen, Users } from '../ui/Icon.tsx';
 import { isGroup, personOf, roomTitle, useWorkspaceView } from '../lib/view.ts';
 
-export type SidebarPage = 'unread' | 'threads' | 'drafts' | 'reviews';
+export type SidebarPage = 'unread' | 'tasks' | 'threads' | 'drafts' | 'reviews';
 
 interface SidebarProps {
   selectedRoomId: string | null;
@@ -16,6 +16,7 @@ interface SidebarProps {
   draftCount: number;
   /** Conversations with something new. */
   unreadCount: number;
+  taskCount: number;
   folders: readonly Folder[];
   onFolder: (folder: Folder) => void;
   reviewCount: number;
@@ -152,6 +153,7 @@ export function Sidebar(props: SidebarProps) {
       </div>
       <nav className="channels" aria-label="Channels and direct messages">
         {page('unread', 'Unread', MailOpen, props.unreadCount, 'with new messages', true)}
+        {page('tasks', 'My tasks', CircleCheck, props.taskCount, 'due', true)}
         {page('threads', 'Threads', MessageSquareText, props.threadCount, 'with new replies', true)}
         {page('drafts', 'Drafts', SquarePen, props.draftCount, 'open')}
         {page('reviews', 'All reviews', ClipboardCheck, props.reviewCount, 'open')}

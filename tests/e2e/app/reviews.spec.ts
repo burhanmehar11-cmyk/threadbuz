@@ -232,6 +232,8 @@ test('a link opens for its mailbox alone and stops when the team says so', async
     const stranger = await Guest.arrive(browser);
     await stranger.page.goto(forwarded.link);
     await stranger.button('Send me a code').click();
+    // The owner of the mailbox got this one. It is older than the one they ask for below.
+    await first.code();
     await stranger.page.getByLabel('Code from the message').fill('000 000');
     await stranger.button('Open the review').click();
     await expect(stranger.page.getByText('That code isn’t right, or its time is over.')).toBeVisible();

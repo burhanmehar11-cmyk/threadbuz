@@ -245,6 +245,13 @@ offering a request that can't arrive. Mail counts as set up only with a key and 
 - **The app can be installed but works without a service worker.** With one, the browser lost the last read position when a tab was closed, and there is nothing private it should keep.
 - **15,000 requests a minute per address.** An office of a hundred shares one.
 
+## Notes and tasks
+
+- **Notes are joined line by line, not letter by letter.** Different lines fit together by themselves. For the same line the writer sees both versions and chooses. That needs no server that holds open documents, so it works on every host.
+- **Notes, tasks and links belong to a conversation** and have no rights of their own. Whoever may read there reads them, whoever may write there changes them.
+- **A task sends only what was changed**, so two people never undo each other.
+- **A task keeps its own words** when the message it came from is deleted. Deleting the message removes the message.
+
 ## Planning and calls
 
 - **A message for later is kept as a time on the wall and a time zone.** Nine o'clock stays nine o'clock when clocks change. An hour that doesn't exist becomes the next one.

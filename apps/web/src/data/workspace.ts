@@ -37,6 +37,8 @@ export interface WorkspaceState {
   ownAt: number;
   /** Raised when somebody joins or leaves a call. */
   callsAt: number;
+  /** Raised when notes, tasks or links of a conversation changed, by its id. `every` stands for all of them. */
+  contentAt: Readonly<Record<string, number>>;
   /** The call this browser is in. */
   call: CallSession | null;
   /** Conversations somebody marked unread here: the position after which they want to read again. Known to this browser alone. */
@@ -112,7 +114,7 @@ export class WorkspaceStore extends Store<WorkspaceState> {
   readonly refreshRooms = fresh(() => this.#rooms().catch(() => undefined));
 
   constructor(userId: string, id: string) {
-    super({ status: 'loading', error: null, boot: null, connection: 'online', online: NOBODY, away: NOBODY, typing: [], reviewsAt: 0, listsAt: 0, ownAt: 0, callsAt: 0, call: null, aside: {} });
+    super({ status: 'loading', error: null, boot: null, connection: 'online', online: NOBODY, away: NOBODY, typing: [], reviewsAt: 0, listsAt: 0, ownAt: 0, callsAt: 0, contentAt: { every: 0 }, call: null, aside: {} });
     this.userId = userId;
     this.id = id;
     this.#asideKey = `threadbuz.unread.v1:${userId}:${id}`;
@@ -152,7 +154,7 @@ export class WorkspaceStore extends Store<WorkspaceState> {
         const known = new Map(this.state.boot?.rooms.map((room) => [room.id, room.headSeq]));
         // Names, members and settings may have changed while the socket was away.
         if (again) {
-          this.set({ reviewsAt: this.state.reviewsAt + 1, listsAt: this.state.listsAt + 1, ownAt: this.state.ownAt + 1, callsAt: this.state.callsAt + 1 });
+          this.set({ reviewsAt: this.state.reviewsAt + 1, listsAt: this.state.listsAt + 1, ownAt: this.state.ownAt + 1, callsAt: this.state.callsAt + 1, contentAt: { ...this.state.contentAt, every: this.state.contentAt.every! + 1 } });
           void this.#drafts.pull();
           void this.refresh();
         } else if (this.state.boot && rooms.some((room) => known.get(room.roomId) !== room.headSeq)) this.#roomsSoon();
@@ -168,7 +170,8 @@ export class WorkspaceStore extends Store<WorkspaceState> {
         const [word, id = ''] = what.split(':');
         if (word === 'signal') {
           if (id === this.state.call?.state.peerId) void this.state.call.signals();
-        } else if (what === 'calls') this.set({ callsAt: this.state.callsAt + 1 });
+        } else if (word === 'content') this.set({ contentAt: { ...this.state.contentAt, [id]: (this.state.contentAt[id] ?? 0) + 1 } });
+        else if (what === 'calls') this.set({ callsAt: this.state.callsAt + 1 });
         else if (word === 'saved' || word === 'unsaved') {
           for (const feed of this.#feeds.values()) feed.setSaved(id, word === 'saved');
           this.listsChanged();

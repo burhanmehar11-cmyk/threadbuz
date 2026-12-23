@@ -13,7 +13,7 @@ payments, mail to real people, domains or legal details.
 **Waiting for the owner.** The live site has no mail service, so the app there says that client reviews need one. [Hosting](hosting.md#email) describes
 the two settings. It has no nightly backup either: a computer has to run `pnpm backup`, see [recovery](recovery.md). Both come before real clients. No pilot team was contacted.
 
-**Next task** — M11: shared notes, lists and tasks. Start at the first open box of [M11](milestones/M11.md). What M8 leaves to people is in the [release record](release.md). M6 stays open for evidence that only real teams can give, see [pilot](pilot.md).
+**Next task** — M12: guests and partner companies. Start at the first open box of [M12](milestones/M12.md). What M8 leaves to people is in the [release record](release.md). M6 stays open for evidence that only real teams can give, see [pilot](pilot.md).
 
 | Stage | State | Evidence required |
 |---|---|---|
@@ -26,14 +26,34 @@ the two settings. It has no nightly backup either: a computer has to run `pnpm b
 | M6 | Product side verified locally. Open: interviews, a pilot, buying evidence | [Pilot](pilot.md) |
 | M7 | Verified locally with a stand-in provider. No payment is possible | See below |
 | M8 | Released. Open: checks that need people, a mail service and a backup computer | [Release record](release.md) |
-| M9 | Verified locally | See below |
-| M10 | Verified locally with made-up cameras. Open: a relay, real networks and devices | See below |
-| M11–M15 | Roadmap | Prioritize based on use and costs |
+| M9 | Verified locally, live | See below |
+| M10 | Live, verified locally with made-up cameras. Open: a relay, real networks and devices | See below |
+| M11 | Verified locally | See below |
+| M12–M15 | Roadmap | Prioritize based on use and costs |
 
 ## Update after every change
 
 Record date, stage, files changed, commands run, observed outcomes, failing tests, decisions and the exact next task. Never
 replace unresolved problems with an assumed pass.
+
+## 23 December 2026 · M11 · Notes, tasks and links
+
+**Built.** `0014_notes_and_tasks.sql`: notes with a hundred earlier versions, tasks with a list, a person, a day and the message they came from, links at the top of a conversation.
+Server: `routes/content.ts`, also in the export. Shared: `mergeText` in `contracts/src/content.ts`. App: `Content.tsx`, `data/content.ts`, search for notes and tasks.
+
+| Check | Command | Result |
+|---|---|---|
+| Lint, types, unit tests | `pnpm check` | Pass |
+| Integration | `pnpm test:integration` | 379 passed |
+| Browser, with wide letters | `pnpm test:e2e` | 106 of 107 in the full run. The other one read an older code from the test mailbox. Corrected, and passed on its own |
+| Website in Chromium | `pnpm test:e2e:marketing` | 99 passed |
+| The previous version on the new schema | its own integration suite | 373 passed, 1 skipped |
+
+| Required evidence | Test |
+|---|---|
+| Two editors end with the same text, or are asked | `content.spec.ts` in two real browsers, `content.test.ts` (unit) with 400 random pairs, [picture](evidence/M11/conflict.webp) |
+| Deleted and private content stays out of search | `content.test.ts` "stay with the people of their conversation, also in search" |
+| Source deleted, person removed, channel archived | `content.test.ts` "come from a message", "can be read but not changed" |
 
 ## 23 December 2026 · M9 and M10 · Planning, groups and calls
 

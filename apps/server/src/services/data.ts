@@ -86,6 +86,8 @@ const README = `This is a copy of the conversations you can read in this ThreadB
 
 people.json          Everyone in the workspace.
 conversations/       One file for each channel and direct conversation, with its members and messages in order.
+notes.json           Shared notes as they stand now.
+tasks.json           Tasks, open and done.
 reviews.json         Client reviews with every version and decision.
 pictures/            The pictures, if you asked for them. Messages and reviews name them by their path.
 
@@ -149,6 +151,11 @@ export async function* contents(within: Within, files: FileStore, pictures: bool
     // Names of channels may contain letters that some systems can't write down, so each file also has the number of its channel.
     yield { name: `conversations/${room.kind === 'dm' ? 'direct' : room.name}-${room.id.slice(-12)}.json`, content: messages() };
   }
+
+  yield { name: 'notes.json', content: text(await read((db, { workspaceId }) => db.rows(sql`
+    SELECT id, room_id AS "roomId", title, body AS text, created_by AS "createdBy", updated_by AS "updatedBy", created_at AS "createdAt", updated_at AS "updatedAt" FROM notes WHERE workspace_id = ${workspaceId} ORDER BY id`))) };
+  yield { name: 'tasks.json', content: text(await read((db, { workspaceId }) => db.rows(sql`
+    SELECT id, room_id AS "roomId", list, title, owner_id AS "ownerId", due_on::text AS "dueOn", message_id AS "messageId", done_at AS "doneAt", done_by AS "doneBy", created_by AS "createdBy", created_at AS "createdAt" FROM tasks WHERE workspace_id = ${workspaceId} ORDER BY id`))) };
 
   const reviews = await read<{ versions: { assetId: string | null; mime: PictureMime | null; key?: string }[] }>((db, { workspaceId }) => db.rows(sql`
     SELECT d.id, p.label AS client, d.room_id AS "roomId", d.message_id AS "messageId", d.owner_id AS "ownerId", d.due_on AS "dueOn", d.created_at AS "createdAt", d.closed_at AS "closedAt",

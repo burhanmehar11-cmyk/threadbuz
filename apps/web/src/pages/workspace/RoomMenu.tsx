@@ -51,6 +51,7 @@ export function RoomMenu({ room, anchor, onClose }: { room: Room; anchor: Anchor
     icon: Link2,
     onSelect: () => void navigator.clipboard.writeText(`${location.origin}/w/${store.id}/c/${room.id}`).then(() => toast('Link copied. It works for people who can see this conversation.')),
   });
+  if (room.joined && !room.archivedAt) items.push({ label: 'Links at the top…', icon: Link2, onSelect: () => open({ kind: 'links', roomId: room.id }) });
   if (room.joined) {
     items.push('separator', { label: room.starred ? 'Remove star' : 'Star conversation', icon: Star, onSelect: () => void prefer({ starred: !room.starred }) });
     if (room.unread || room.mentions) items.push({ label: 'Mark as read', icon: MailOpen, onSelect: () => { store.clearUnread(room.id); store.markRead(room.id, room.headSeq); } });

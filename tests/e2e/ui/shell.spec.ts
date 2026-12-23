@@ -251,8 +251,8 @@ test.describe('keyboard', () => {
     await open(page);
     await page.getByRole('tab', { name: 'Messages' }).focus();
     await page.keyboard.press('ArrowRight');
-    await expect(page.getByRole('tab', { name: 'Files' })).toBeFocused();
-    await expect(page.getByRole('tab', { name: 'Files' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('tab', { name: 'Notes' })).toBeFocused();
+    await expect(page.getByRole('tab', { name: 'Notes' })).toHaveAttribute('aria-selected', 'true');
   });
 });
 

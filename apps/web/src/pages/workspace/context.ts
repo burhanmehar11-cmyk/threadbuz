@@ -1,4 +1,4 @@
-import type { Folder, Me, Message, Scheduled } from '@threadbuz/contracts';
+import type { Folder, Me, Message, Scheduled, Task } from '@threadbuz/contracts';
 import { createContext, useContext } from 'react';
 import type { WorkspaceStore } from '../../data/workspace.ts';
 import type { Outgoing } from '../../room/Composer.tsx';
@@ -12,6 +12,8 @@ export type Planned =
   | { kind: 'move'; item: Scheduled };
 export type DialogState =
   | { kind: 'join-call'; roomId: string }
+  | { kind: 'task'; roomId: string; task?: Task; title?: string; messageId?: string }
+  | { kind: 'links'; roomId: string }
   | { kind: 'when'; plan: Planned }
   | { kind: 'share'; message: Message }
   | { kind: 'folder'; folder: Folder | null; withRoom?: string }
@@ -56,7 +58,7 @@ export type Place =
   | { kind: 'review'; id: string }
   | { kind: 'settings'; tab: string }
   | { kind: 'missing' };
-const SECTIONS = ['search', 'dms', 'activity', 'files', 'later', 'threads', 'drafts', 'unread'] as const;
+const SECTIONS = ['search', 'dms', 'activity', 'files', 'later', 'threads', 'drafts', 'unread', 'tasks'] as const;
 
 export function parsePlace(pathname: string, workspaceId: string): Place {
   const [first, second, third, fourth, ...rest] = pathname.slice(`/w/${workspaceId}`.length).split('/').filter(Boolean);

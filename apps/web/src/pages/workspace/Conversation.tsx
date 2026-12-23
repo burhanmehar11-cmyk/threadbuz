@@ -1,6 +1,7 @@
 import type { Message, Room } from '@threadbuz/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { Explained, isCode, messageOf } from '../../data/api.ts';
 import type { Feed } from '../../data/feed.ts';
 import { roomMembersKey, roomMembersQuery } from '../../data/lists.ts';
@@ -9,12 +10,13 @@ import { listed } from '../../lib/activity.ts';
 import { mentionsIn } from '../../lib/compose.ts';
 import { draftKey } from '../../lib/drafts.ts';
 import { mayShare, reviewsOf } from '../../lib/reviews.ts';
+import { plainPreview } from '../../lib/richtext.ts';
 import { useStore } from '../../lib/store.ts';
 import { isGroup, peersOf, personOf, roomLabel, roomTitle, useWorkspaceView, type MessageActions, type TimelineMessage, type WorkspaceView } from '../../lib/view.ts';
 import { Composer, type ComposerHandle, type Outgoing } from '../../room/Composer.tsx';
 import { DropArea } from '../../room/DropArea.tsx';
 import { MessageEditor } from '../../room/MessageEditor.tsx';
-import { RoomHeader, RoomTabs, type RoomTab } from '../../room/RoomHeader.tsx';
+import { RoomHeader, RoomTabs, tabsFor, type RoomTab } from '../../room/RoomHeader.tsx';
 import { isSound } from '../../room/Sound.tsx';
 import { ThreadPane } from '../../room/ThreadPane.tsx';
 import { Timeline } from '../../room/Timeline.tsx';
@@ -25,6 +27,7 @@ import { MessageSquare } from '../../ui/Icon.tsx';
 import type { Anchor } from '../../ui/Menu.tsx';
 import { useToast } from '../../ui/Toast.tsx';
 import { CallButton } from './Calls.tsx';
+import { Bookmarks, Notes, Tasks } from './Content.tsx';
 import { useShell } from './context.ts';
 import { Files } from './Files.tsx';
 import { Pins } from './lists/Pins.tsx';
@@ -129,6 +132,7 @@ function useMessages(room: Room, feed: Feed, rootId: string | null, onUnread?: (
       discard: (message) => store.outbox.discard(message.id),
       openImage: ({ files, senderId, createdAt }, fileId) => open({ kind: 'pictures', shots: files.filter((file) => !isSound(file)).map((file) => ({ file, senderId, at: createdAt })), start: files.filter((file) => !isSound(file)).findIndex((file) => file.id === fileId) }),
       remind: (message) => open({ kind: 'when', plan: { kind: 'remind', message } }),
+      makeTask: (message) => open({ kind: 'task', roomId: room.id, messageId: message.id, title: plainPreview(message.body, 200) }),
       share: (message) => open({ kind: 'share', message }),
       openReview: (id) => open({ kind: 'review', id }),
       ...(shares ? { requestReview: (message) => open({ kind: 'request-review', message }) } : {}),
@@ -239,6 +243,20 @@ export function Conversation({ room, target, inThread }: { room: Room; target: T
   const feed = store.feed(room.id);
   const state = useStore(feed);
   const [tab, setTab] = useState<RoomTab>('messages');
+  // Notes and tasks have addresses of their own.
+  const [params] = useSearchParams();
+  const noteId = params.get('note');
+  const asked = noteId ?? params.get('tab');
+  const [opened, setOpened] = useState<string | null>(null);
+  if (asked !== opened) {
+    setOpened(asked);
+    const next = noteId ? 'notes' : tabsFor(room).find((id) => id === asked);
+    if (next) setTab(next);
+  }
+  const showTab = (next: RoomTab) => {
+    setTab(next);
+    if (asked) go(`c/${room.id}`, { replace: true });
+  };
   // A link to a message also works from another tab of the same conversation.
   const [followed, setFollowed] = useState(target?.nonce);
   if (target && target.nonce !== followed) {
@@ -283,7 +301,8 @@ export function Conversation({ room, target, inThread }: { room: Room; target: T
         onMenu={(element) => setMenu({ element })}
         call={<CallButton room={room} />}
       />
-      <RoomTabs room={room} tab={tab} onTab={setTab} />
+      <RoomTabs room={room} tab={tab} onTab={showTab} />
+      <Bookmarks room={room} />
       {tab === 'messages' ? (
         <DropArea label={label} disabled={locked !== null} onFiles={(files) => composer.current?.addFiles(files)}>
           <Timeline
@@ -328,6 +347,10 @@ export function Conversation({ room, target, inThread }: { room: Room; target: T
             footer={<Typing roomId={room.id} rootId={null} />}
           />
         </DropArea>
+      ) : tab === 'notes' ? (
+        <Notes room={room} noteId={noteId} canWrite={locked === null} />
+      ) : tab === 'tasks' ? (
+        <Tasks room={room} canWrite={locked === null} />
       ) : tab === 'files' ? (
         <Files roomId={room.id} />
       ) : tab === 'reviews' ? (

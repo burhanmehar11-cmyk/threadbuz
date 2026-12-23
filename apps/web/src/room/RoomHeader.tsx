@@ -3,18 +3,20 @@ import type { LucideIcon } from 'lucide-react';
 import { useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { Avatar } from '../ui/Avatar.tsx';
 import { IconButton } from '../ui/Button.tsx';
-import { ChevronDown, ClipboardCheck, Ellipsis, File, Icon, MessageCircle, Pin, Search, Star } from '../ui/Icon.tsx';
+import { CircleCheck, FileText, ChevronDown, ClipboardCheck, Ellipsis, File, Icon, MessageCircle, Pin, Search, Star } from '../ui/Icon.tsx';
 import { RoomIcon } from '../shell/Sidebar.tsx';
 import { personOf, roomTitle, useWorkspaceView } from '../lib/view.ts';
 
-export type RoomTab = 'messages' | 'files' | 'pins' | 'reviews';
+export type RoomTab = 'messages' | 'notes' | 'tasks' | 'files' | 'pins' | 'reviews';
 const TABS: readonly { id: RoomTab; label: string; icon: LucideIcon }[] = [
   { id: 'messages', label: 'Messages', icon: MessageCircle },
+  { id: 'notes', label: 'Notes', icon: FileText },
+  { id: 'tasks', label: 'Tasks', icon: CircleCheck },
   { id: 'files', label: 'Files', icon: File },
   { id: 'pins', label: 'Pins', icon: Pin },
   { id: 'reviews', label: 'Reviews', icon: ClipboardCheck },
 ];
-export const tabsFor = (room: Room): RoomTab[] => (room.kind === 'dm' ? ['messages', 'files', 'pins'] : ['messages', 'files', 'pins', 'reviews']);
+export const tabsFor = (room: Room): RoomTab[] => (room.kind === 'dm' ? ['messages', 'notes', 'tasks', 'files', 'pins'] : ['messages', 'notes', 'tasks', 'files', 'pins', 'reviews']);
 
 interface RoomHeaderProps {
   room: Room;

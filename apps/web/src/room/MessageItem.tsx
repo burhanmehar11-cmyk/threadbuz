@@ -5,7 +5,7 @@ import { Avatar } from '../ui/Avatar.tsx';
 import { IconButton } from '../ui/Button.tsx';
 import { EmojiPicker } from '../ui/Emoji.tsx';
 import { Menu, type Anchor, type MenuItem } from '../ui/Menu.tsx';
-import { AlarmClock, Bookmark, BookmarkCheck, Check, ChevronDown, ChevronRight, ClipboardCheck, Copy, Ellipsis, Forward, Icon, Link2, MailOpen, MessageSquare, PenLine, Pin, PinOff, Smile, Trash2 } from '../ui/Icon.tsx';
+import { AlarmClock, Bookmark, BookmarkCheck, Check, ChevronDown, ChevronRight, CircleCheck, ClipboardCheck, Copy, Ellipsis, Forward, Icon, Link2, MailOpen, MessageSquare, PenLine, Pin, PinOff, Smile, Trash2 } from '../ui/Icon.tsx';
 import { listed } from '../lib/activity.ts';
 import { useFileUrl } from '../lib/files.ts';
 import { isEmojiOnly, plainPreview } from '../lib/richtext.ts';
@@ -44,7 +44,7 @@ export const MessageItem = memo(function MessageItem(props: MessageItemProps) {
   const interactive = settled && !deleted && !editor;
   const reviews = reviewsOf(message);
   const linked = useShared(deleted ? '' : message.body);
-  const { react, toggleSaved, togglePinned, markUnread, requestReview, openReview, openImage, remind, share } = actions;
+  const { react, toggleSaved, togglePinned, markUnread, requestReview, openReview, openImage, remind, share, makeTask } = actions;
   const domId = `${inThread ? 'reply' : 'message'}-${message.id}`;
   const reacted = ({ mine: own, userIds }: Message['reactions'][number]) => [...(own ? ['You'] : []), ...userIds.filter((id) => id !== meId).map(nameOf)];
 
@@ -68,6 +68,7 @@ export const MessageItem = memo(function MessageItem(props: MessageItemProps) {
   if (interactive) {
     if (toggleSaved) items.push({ label: message.saved ? 'Remove from Later' : 'Save for later', icon: message.saved ? BookmarkCheck : Bookmark, onSelect: () => toggleSaved(message) });
     if (remind) items.push({ label: 'Remind me…', icon: AlarmClock, onSelect: () => remind(message) });
+    if (makeTask && canPost) items.push({ label: 'Make a task…', icon: CircleCheck, onSelect: () => makeTask(message) });
     if (share) items.push({ label: 'Share message…', icon: Forward, onSelect: () => share(message) });
     items.push({ label: 'Copy link', icon: Link2, onSelect: () => actions.copyLink(message) }, { label: 'Copy text', icon: Copy, disabled: !message.body, onSelect: () => void navigator.clipboard?.writeText(message.body) });
     if (!inThread && markUnread) items.push({ label: 'Mark unread from here', icon: MailOpen, onSelect: () => markUnread(message) });

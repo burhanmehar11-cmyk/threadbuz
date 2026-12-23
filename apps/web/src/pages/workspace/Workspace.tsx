@@ -28,6 +28,7 @@ import { CircleHelp, ClipboardCheck, FolderPlus, Hash, LogOut, MailOpen, Message
 import { Menu, type Anchor, type MenuItem } from '../../ui/Menu.tsx';
 import { Frame, Problem, Splash } from '../account/Frame.tsx';
 import { CallDock, JoinCall, useCalls, useRinging } from './Calls.tsx';
+import { LinksDialog, MyTasks, TaskDialog, useDueTasks } from './Content.tsx';
 import { isManager, parsePlace, ShellContext, useShell, type DialogState, type Place, type ShellTools } from './context.ts';
 import { Conversation, Thread, type Target } from './Conversation.tsx';
 import { Files } from './Files.tsx';
@@ -120,6 +121,7 @@ function Inside({ me, store, state, boot }: { me: Me; store: WorkspaceStore; sta
 
   const { folders } = usePersonal(store);
   const planned = useScheduled(store).filter((item) => item.kind === 'message').length;
+  const dueTasks = useDueTasks(store);
   const shared = useMemo<SharedMessages>(() => ({ workspaceId: store.id, show: (id) => <SharedMessage id={id} /> }), [store.id]);
 
   const { online, away, connection, reviewsAt } = state;
@@ -307,6 +309,7 @@ function Inside({ me, store, state, boot }: { me: Me; store: WorkspaceStore; sta
     close();
     if (invited) void navigate(`/w/${store.id}/c/${invited}`, { replace: true });
   };
+  const contentRoom = dialog?.kind === 'task' || dialog?.kind === 'links' ? rooms.find((item) => item.id === dialog.roomId) : undefined;
   const detailsRoom = dialog?.kind === 'details' ? rooms.find((item) => item.id === dialog.roomId) : undefined;
   const requestRoom = dialog?.kind === 'request-review' ? rooms.find((item) => item.id === dialog.message.roomId) : undefined;
   return (
@@ -335,10 +338,11 @@ function Inside({ me, store, state, boot }: { me: Me; store: WorkspaceStore; sta
           sidebar={
             <Sidebar
               selectedRoomId={roomId ?? null}
-              page={place.kind === 'section' && (place.id === 'threads' || place.id === 'drafts' || place.id === 'unread') ? place.id : place.kind === 'reviews' || place.kind === 'review' ? 'reviews' : null}
+              page={place.kind === 'section' && (place.id === 'threads' || place.id === 'drafts' || place.id === 'unread' || place.id === 'tasks') ? place.id : place.kind === 'reviews' || place.kind === 'review' ? 'reviews' : null}
               threadCount={activity.threads}
               draftCount={drafts.length + unsent + planned}
               unreadCount={waiting.length}
+              taskCount={dueTasks}
               folders={folders}
               onFolder={(folder) => setDialog({ kind: 'folder', folder })}
               reviewCount={reviewStatus(boot).action}
@@ -370,6 +374,8 @@ function Inside({ me, store, state, boot }: { me: Me; store: WorkspaceStore; sta
         {dialog?.kind === 'invite' ? <InvitePeople onClose={close} /> : null}
         {dialog?.kind === 'preferences' ? <Preferences onClose={close} /> : null}
         {callRoom ? <JoinCall room={callRoom} onClose={closeCall} /> : null}
+        {dialog?.kind === 'task' && contentRoom ? <TaskDialog room={contentRoom} {...(dialog.task ? { task: dialog.task } : {})} {...(dialog.title ? { title: dialog.title } : {})} {...(dialog.messageId ? { messageId: dialog.messageId } : {})} onClose={close} /> : null}
+        {dialog?.kind === 'links' && contentRoom ? <LinksDialog room={contentRoom} onClose={close} /> : null}
         {dialog?.kind === 'when' ? <WhenDialog plan={dialog.plan} onClose={close} /> : null}
         {dialog?.kind === 'share' ? <ShareMessage message={dialog.message} onClose={close} /> : null}
         {dialog?.kind === 'folder' ? <FolderDialog folder={dialog.folder} withRoom={dialog.withRoom} onClose={close} /> : null}
@@ -411,7 +417,7 @@ function alertsFor(view: WorkspaceView, messages: readonly Message[], reminders:
 }
 
 type SectionId = Extract<Place, { kind: 'section' }>['id'];
-const TITLES: Record<SectionId, string> = { search: 'Search', dms: 'Direct messages', activity: 'Activity', files: 'Files', later: 'Later', threads: 'Threads', drafts: 'Drafts', unread: 'Unread' };
+const TITLES: Record<SectionId, string> = { search: 'Search', dms: 'Direct messages', activity: 'Activity', files: 'Files', later: 'Later', threads: 'Threads', drafts: 'Drafts', unread: 'Unread', tasks: 'My tasks' };
 function Section({ id }: { id: SectionId }) {
   switch (id) {
     case 'search': return <SearchPage />;
@@ -420,6 +426,7 @@ function Section({ id }: { id: SectionId }) {
     case 'later': return <Later />;
     case 'threads': return <Threads />;
     case 'drafts': return <Drafts />;
+    case 'tasks': return <MyTasks />;
     case 'unread': return <Unread />;
     case 'files': return <><PageHead title={TITLES.files} /><Files /></>;
   }

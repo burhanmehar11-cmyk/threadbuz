@@ -1,0 +1,44 @@
+/* Notes, tasks and links of a conversation. */
+.bookmarks { display: flex; gap: 6px; flex-shrink: 0; overflow-x: auto; padding: 7px 18px; border-bottom: 1px solid var(--line); scrollbar-width: none; }
+.bookmarks a { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; max-width: 220px; padding: 5px 9px; border-radius: 7px; color: var(--sub); font-size: 13.5px; text-decoration: none; }
+.bookmarks a:hover { background: var(--hover); color: var(--fg); }
+.content-list { gap: 0; }
+.content-bar { display: flex; gap: 8px; max-width: 860px; padding: 4px 0 14px; }
+.content-bar .input { flex: 1; min-width: 0; }
+.entry-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; background: var(--chip); color: var(--sub); }
+.note { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow-y: auto; }
+.note-bar { display: flex; align-items: center; gap: 6px; flex-shrink: 0; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+.note-text { width: 100%; max-width: 760px; padding: 24px 28px 60px; }
+.note-text h2 { margin: 0 0 4px; font-size: 25px; overflow-wrap: anywhere; }
+.note-text .text { margin-top: 20px; }
+.note .text, .version-text .text { font-size: 15.5px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+.note-writer { display: flex; flex: 1; flex-direction: column; gap: 12px; min-height: 0; max-width: 820px; padding: 18px 20px; }
+.note-title { flex-shrink: 0; font-size: 19px; font-weight: 700; }
+.note-writer textarea { flex: 1; min-height: 220px; padding: 14px; line-height: 1.6; resize: none; }
+.note-foot { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.note-conflict { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-left: 4px solid var(--danger); border-radius: 10px; }
+.note-conflict p, .note-conflict h2 { margin: 0; }
+.note-conflict h2 { font-size: 13.5px; }
+.note-conflict pre { max-height: 180px; margin: 6px 0 0; padding: 10px; overflow: auto; border-radius: 8px; background: var(--chip); font: inherit; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.versions { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.version { display: flex; justify-content: space-between; gap: 12px; width: 100%; padding: 10px; border-radius: 8px; text-align: left; }
+.version:hover { background: var(--hover); }
+.version-text { padding: 6px 12px 14px; }
+.link-row { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 4px 0; }
+.task-list { max-width: 860px; margin-bottom: 18px; }
+.task-list h2 { margin: 6px 0; font-size: 14px; }
+.task-list ul { margin: 0; padding: 0; list-style: none; }
+.task { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 5px 4px; border-bottom: 1px solid var(--line); }
+.task input { width: 19px; height: 19px; flex-shrink: 0; accent-color: var(--accent); }
+.task-title { flex: 1; justify-content: flex-start; min-width: 0; padding: 6px 4px; border-radius: 6px; color: var(--fg); text-align: left; overflow-wrap: anywhere; }
+.task-title:hover:enabled { background: var(--hover); }
+.task.done .task-title { color: var(--sub); text-decoration: line-through; }
+.task-facts { display: inline-flex; align-items: center; justify-content: flex-end; gap: 9px; flex-shrink: 0; max-width: 50%; font-size: 13.5px; }
+@media (max-width: 620px) {
+  .task { flex-wrap: wrap; }
+  .task-title { flex-basis: calc(100% - 45px); }
+  .task-facts { max-width: 100%; padding-left: 35px; }
+  .content-bar { flex-wrap: wrap; }
+  .content-bar .input { flex-basis: 100%; }
+  .note-text { padding: 18px 16px 50px; }
+}
