@@ -38,13 +38,14 @@ export function RoomMenu({ room, anchor, onClose }: { room: Room; anchor: Anchor
   const { open, store } = useShell();
   const toast = useToast();
   const { manages, prefer, leave, archive } = useRoomActions(room);
+  const guest = Boolean(useWorkspaceView().me.company);
   const { folders, save } = usePersonal(store);
   const put = (folderId: string | null) =>
     void save({ folders: folders.map((folder) => ({ ...folder, roomIds: [...folder.roomIds.filter((id) => id !== room.id), ...(folder.id === folderId ? [room.id] : [])] })) }).catch((error: unknown) => toast(messageOf(error), { tone: 'error' }));
   const items: MenuItem[] = [{ label: 'View details', icon: CircleAlert, onSelect: () => open({ kind: 'details', roomId: room.id, tab: 'about' }) }];
   if (room.kind !== 'dm') {
     items.push({ label: 'Members', icon: Users, onSelect: () => open({ kind: 'details', roomId: room.id, tab: 'members' }) });
-    if (room.joined && !room.archivedAt) items.push({ label: 'Add people', icon: UserPlus, onSelect: () => open({ kind: 'details', roomId: room.id, tab: 'members' }) });
+    if (room.joined && !room.archivedAt && !guest) items.push({ label: 'Add people', icon: UserPlus, onSelect: () => open({ kind: 'details', roomId: room.id, tab: 'members' }) });
   }
   items.push({
     label: 'Copy link',

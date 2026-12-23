@@ -18,7 +18,7 @@ import { useShared } from './shared.ts';
 
 interface MessageItemProps {
   message: TimelineMessage;
-  author: Pick<Member, 'displayName' | 'avatar' | 'statusEmoji' | 'statusText'>;
+  author: Pick<Member, 'displayName' | 'avatar' | 'statusEmoji' | 'statusText' | 'company'>;
   /** Members who replied, most recent first. */
   repliers: Member[];
   meId: string;
@@ -132,6 +132,7 @@ export const MessageItem = memo(function MessageItem(props: MessageItemProps) {
             {message.importedFrom
               ? <><b className="name">{author.displayName}</b> <span className="tag" title={`${nameOf(message.senderId)} imported this message. The name comes from the file.`}>Imported</span></>
               : <button type="button" className="name" onClick={() => actions.openProfile(message.senderId)}>{author.displayName}</button>}
+            {author.company ? <span className="tag" title={`Guest from ${author.company}`}>{author.company}</span> : null}
             {author.statusEmoji ? <span className="status" title={author.statusText || undefined}>{author.statusEmoji}</span> : null}
             {time}
             <span className="marks">

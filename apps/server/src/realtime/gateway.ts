@@ -104,6 +104,16 @@ export function createGateway({ server, config, pool, sessions, log, restMs }: G
     const { rows } = await pool.query<{ id: string }>('SELECT authz.active_members($1) AS id', [workspaceId]);
     return new Set(rows.map((row) => row.id));
   };
+  /** Guests hear only of the people they share a conversation with. */
+  const guests = async (workspaceId: string) => {
+    const { rows } = await pool.query<{ guest_id: string; user_id: string | null }>('SELECT guest_id, user_id FROM authz.guest_sight($1)', [workspaceId]);
+    const near = new Map<string, Set<string>>();
+    for (const row of rows) near.set(row.guest_id, (near.get(row.guest_id) ?? new Set([row.guest_id])).add(row.user_id ?? row.guest_id));
+    return (userId: string, snapshot: PresenceSnapshot): PresenceSnapshot => {
+      const known = near.get(userId);
+      return known ? { ...snapshot, online: snapshot.online.filter((id) => known.has(id)), away: snapshot.away.filter((id) => known.has(id)) } : snapshot;
+    };
+  };
   const presence = async (workspaceId: string): Promise<PresenceSnapshot> => {
     const { rows } = await pool.query<{ user_id: string; active: boolean }>('SELECT user_id, active FROM authz.presence_of($1)', [workspaceId]);
     return { workspaceId, online: rows.filter((row) => row.active).map((row) => row.user_id), away: rows.filter((row) => !row.active).map((row) => row.user_id) };
@@ -123,8 +133,8 @@ export function createGateway({ server, config, pool, sessions, log, restMs }: G
   });
   const presenceChanged = coalesce(150, async (workspaceId) => {
     if (!byWorkspace.has(workspaceId)) return;
-    const [snapshot, allowed] = await Promise.all([presence(workspaceId), members(workspaceId)]);
-    for (const socket of byWorkspace.get(workspaceId) ?? []) if (allowed.has(socket.data.userId)) socket.emit('presence', snapshot);
+    const [snapshot, allowed, seenBy] = await Promise.all([presence(workspaceId), members(workspaceId), guests(workspaceId)]);
+    for (const socket of byWorkspace.get(workspaceId) ?? []) if (allowed.has(socket.data.userId)) socket.emit('presence', seenBy(socket.data.userId, snapshot));
   });
 
   const end = (socket: Client) => {
@@ -294,7 +304,8 @@ export function createGateway({ server, config, pool, sessions, log, restMs }: G
         if (!rooms) return reply({ ok: false, code: 'not_found' });
         if (!socket.connected) return unwatch(socket);
         publish(workspaceId, userId);
-        reply({ ok: true, rooms, presence: await presence(workspaceId), restMs: restMs ?? null });
+        const [snapshot, seenBy] = await Promise.all([presence(workspaceId), guests(workspaceId)]);
+        reply({ ok: true, rooms, presence: seenBy(userId, snapshot), restMs: restMs ?? null });
       })().catch(() => {
         unwatch(socket);
         reply({ ok: false, code: 'unavailable' });

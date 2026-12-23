@@ -31,7 +31,8 @@ export function useForm<T>(schema: Schema<T>, submit: (value: T) => Promise<unkn
     setChanged(new Set());
     if (!result.success) {
       const wrong: Record<string, string> = {};
-      for (const issue of result.error.issues) wrong[String(issue.path[0] ?? 'form')] ??= issue.message;
+      // A field of a group is `group.field`. An entry of a list belongs to the list.
+      for (const { path, message } of result.error.issues) wrong[path.filter((part) => typeof part === 'string').join('.') || 'form'] ??= message;
       mutation.reset();
       setLocal(wrong);
       goTo(wrong, form);

@@ -156,7 +156,7 @@ export function Sidebar(props: SidebarProps) {
         {page('tasks', 'My tasks', CircleCheck, props.taskCount, 'due', true)}
         {page('threads', 'Threads', MessageSquareText, props.threadCount, 'with new replies', true)}
         {page('drafts', 'Drafts', SquarePen, props.draftCount, 'open')}
-        {page('reviews', 'All reviews', ClipboardCheck, props.reviewCount, 'open')}
+        {view.me.company ? null : page('reviews', 'All reviews', ClipboardCheck, props.reviewCount, 'open')}
         <hr />
         {starred.length ? group('starred', 'Starred', starred) : null}
         {props.folders.map((folder) => (
@@ -164,7 +164,7 @@ export function Sidebar(props: SidebarProps) {
             {group(folder.id, folder.name, folder.roomIds.flatMap((id) => joined.find((room) => room.id === id && !room.starred) ?? []).sort((a, b) => Number(a.kind === 'dm') - Number(b.kind === 'dm') || roomTitle(view, a).localeCompare(roomTitle(view, b))), { label: `Change the folder ${folder.name}`, run: () => props.onFolder(folder), icon: PenLine })}
           </Fragment>
         ))}
-        {group('channels', 'Channels', channels, { label: 'New channel', run: props.onCreateChannel }, (
+        {group('channels', 'Channels', channels, view.me.company ? undefined : { label: 'New channel', run: props.onCreateChannel }, view.me.company ? null : (
           <button type="button" className="channel" onClick={props.onAddChannels}>
             <span className="plus"><Icon as={Plus} size={14} /></span>
             Add channels

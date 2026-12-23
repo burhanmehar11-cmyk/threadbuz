@@ -215,6 +215,7 @@ function Inside({ me, store, state, boot }: { me: Me; store: WorkspaceStore; sta
   }, []);
 
   const manager = isManager(boot.me.role);
+  const guest = Boolean(boot.me.company);
   const workspaceMenu = (element: HTMLElement) =>
     setMenu({
       anchor: { element },
@@ -237,7 +238,7 @@ function Inside({ me, store, state, boot }: { me: Me; store: WorkspaceStore; sta
       label: 'Create',
       items: [
         { label: 'New message', icon: SquarePen, onSelect: () => setDialog({ kind: 'new-dm' }) },
-        { label: 'New channel', icon: Hash, onSelect: () => setDialog({ kind: 'create-channel' }) },
+        ...(guest ? [] : [{ label: 'New channel', icon: Hash, onSelect: () => setDialog({ kind: 'create-channel' }) }]),
         ...(manager ? [{ label: 'Invite people', icon: UserPlus, onSelect: () => setDialog({ kind: 'invite' }) }] : []),
       ],
     });
@@ -246,8 +247,7 @@ function Inside({ me, store, state, boot }: { me: Me; store: WorkspaceStore; sta
       anchor: { element },
       label: 'More',
       items: [
-        { label: 'Browse channels', icon: Hash, onSelect: () => setDialog({ kind: 'browse' }) },
-        { label: 'All reviews', icon: ClipboardCheck, onSelect: () => go('reviews') },
+        ...(guest ? [] : [{ label: 'Browse channels', icon: Hash, onSelect: () => setDialog({ kind: 'browse' }) }, { label: 'All reviews', icon: ClipboardCheck, onSelect: () => go('reviews') }]),
         { label: 'Unread', icon: MailOpen, onSelect: () => go('unread') },
         { label: 'Drafts', icon: SquarePen, onSelect: () => go('drafts') },
         { label: 'New folder', icon: FolderPlus, onSelect: () => setDialog({ kind: 'folder', folder: null }) },

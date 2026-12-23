@@ -245,6 +245,14 @@ offering a request that can't arrive. Mail counts as set up only with a key and 
 - **The app can be installed but works without a service worker.** With one, the browser lost the last read position when a tab was closed, and there is nothing private it should keep.
 - **15,000 requests a minute per address.** An office of a hundred shares one.
 
+## Guests
+
+- **A guest is a member with less**, never a fourth role. A server from before this change therefore treats them as an ordinary member at most, and the database still refuses the rest.
+- **What guests may request is a list of what is open.** New requests are closed to them until somebody adds them.
+- **Owners and admins decide where a guest takes part.** Members cannot bring them into further channels.
+- **Guests take no seat.** Five for each seat of the plan are possible. That number is an assumption, like the other limits.
+- **Reviews stay closed to guests.** Reviewers are other people with other rights.
+
 ## Notes and tasks
 
 - **Notes are joined line by line, not letter by letter.** Different lines fit together by themselves. For the same line the writer sees both versions and chooses. That needs no server that holds open documents, so it works on every host.

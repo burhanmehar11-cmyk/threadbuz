@@ -6,7 +6,7 @@ import { queryClient, replaceSession, signOut } from '../../data/session.ts';
 import { useForm } from '../../lib/form.ts';
 import { useInstall } from '../../lib/install.ts';
 import { useStore } from '../../lib/store.ts';
-import { fullDate, when } from '../../lib/time.ts';
+import { dateOf, fullDate, when } from '../../lib/time.ts';
 import { useWorkspaceView } from '../../lib/view.ts';
 import { Avatar } from '../../ui/Avatar.tsx';
 import { Button, IconButton } from '../../ui/Button.tsx';
@@ -17,6 +17,7 @@ import { Menu, type Anchor, type MenuItem } from '../../ui/Menu.tsx';
 import { useToast } from '../../ui/Toast.tsx';
 import { InviteLinks } from '../account/Start.tsx';
 import { CallSettings } from './Calls.tsx';
+import { wallClock, zoneHere } from '../../data/planning.ts';
 import { isManager, useShell } from './context.ts';
 import { DataSettings } from './Data.tsx';
 import { ROLE } from './dialogs.tsx';
@@ -127,6 +128,8 @@ function Members() {
   const toast = useToast();
   const [menu, setMenu] = useState<{ anchor: Anchor; member: ManagedMember } | null>(null);
   const [removing, setRemoving] = useState<ManagedMember | null>(null);
+  const [ending, setEnding] = useState<ManagedMember | null>(null);
+  const [leaving, setLeaving] = useState<string | null>(null);
   const [links, setLinks] = useState<InviteResult['results'] | null>(null);
   const active = view.members.filter((member) => member.status !== 'removed').length;
   const members = useQuery({ queryKey: ['members', store.id, active], queryFn: ({ signal }) => store.api.get<{ members: ManagedMember[] }>('/members', { signal }), placeholderData: (previous) => previous });
@@ -143,6 +146,11 @@ function Members() {
   const actionsFor = (member: ManagedMember): MenuItem[] => {
     if (member.userId === view.me.userId || (!owner && member.role !== 'member')) return [];
     const patch = (change: object, done: string) => act.mutate({ work: () => store.api.patch(`/members/${member.userId}`, change), done });
+    if (member.company) return [
+      { label: 'Change the last day…', onSelect: () => setEnding(member) },
+      ...(member.status === 'suspended' ? [{ label: 'Restore access', onSelect: () => patch({ status: 'active' }, `${member.displayName} has access again.`) }] : [{ label: 'Suspend', onSelect: () => patch({ status: 'suspended' }, `${member.displayName} is suspended and signed out of this workspace.`) }]),
+      { label: 'Remove from workspace', danger: true, onSelect: () => setRemoving(member) },
+    ];
     return [
       ...(owner
         ? ([
@@ -160,35 +168,49 @@ function Members() {
       { label: 'Remove from workspace', danger: true, onSelect: () => setRemoving(member) },
     ];
   };
+  const companies = [...new Set(members.data?.members.flatMap((member) => member.company ?? []))].sort();
+  const line = (member: ManagedMember) => {
+    const items = actionsFor(member);
+    return (
+      <li key={member.userId} className="person">
+        <Avatar id={member.userId} name={member.displayName} src={member.avatar} size={36} presence={view.presenceOf(member.userId)} />
+        <span className="stack"><b className="truncate">{member.displayName}{member.userId === view.me.userId ? ' (you)' : ''}</b><small className="truncate">{member.email}</small></span>
+        <span className="push" />
+        {member.status === 'suspended' ? <span className="tag warn">Suspended</span> : null}
+        {member.canShare ? <span className="tag accent">Can share</span> : null}
+        {member.company ? (member.guestUntil ? <span className="tag">Until {dateOf(member.guestUntil)}</span> : null) : <span className="tag">{ROLE[member.role]}</span>}
+        {items.length ? <IconButton icon={Ellipsis} label={`Actions for ${member.displayName}`} aria-haspopup="menu" onClick={(event) => setMenu({ anchor: { element: event.currentTarget }, member })} /> : null}
+      </li>
+    );
+  };
   return (
     <>
       <section className="panel wide" aria-labelledby="members">
         <div className="panel-head"><h2 id="members">Members</h2><Button variant="primary" onClick={() => open({ kind: 'invite' })}>Invite people</Button></div>
         {members.isError ? <FormError>{messageOf(members.error)}</FormError> : null}
         <ul className="rows">
-          {members.data?.members.map((member) => {
-            const items = actionsFor(member);
-            return (
-              <li key={member.userId} className="person">
-                <Avatar id={member.userId} name={member.displayName} src={member.avatar} size={36} presence={view.presenceOf(member.userId)} />
-                <span className="stack"><b className="truncate">{member.displayName}{member.userId === view.me.userId ? ' (you)' : ''}</b><small className="truncate">{member.email}</small></span>
-                <span className="push" />
-                {member.status === 'suspended' ? <span className="tag warn">Suspended</span> : null}
-                {member.canShare ? <span className="tag accent">Can share</span> : null}
-                <span className="tag">{ROLE[member.role]}</span>
-                {items.length ? <IconButton icon={Ellipsis} label={`Actions for ${member.displayName}`} aria-haspopup="menu" onClick={(event) => setMenu({ anchor: { element: event.currentTarget }, member })} /> : null}
-              </li>
-            );
-          })}
+          {members.data?.members.filter((member) => !member.company).map(line)}
         </ul>
       </section>
+      {companies.length ? (
+        <section className="panel wide" aria-labelledby="guests">
+          <h2 id="guests">Guests</h2>
+          <p className="sub">They see the channels they were invited to, and the people in them. Guests don’t take a seat.</p>
+          {companies.map((company) => (
+            <section key={company} aria-label={company}>
+              <div className="panel-head"><h3>{company}</h3><Button onClick={() => setLeaving(company)}>Disconnect {company}</Button></div>
+              <ul className="rows">{members.data!.members.filter((member) => member.company === company).map(line)}</ul>
+            </section>
+          ))}
+        </section>
+      ) : null}
       {invites.data?.invites.length ? (
         <section className="panel wide" aria-labelledby="invitations">
           <h2 id="invitations">Open invitations</h2>
           <ul className="rows">
             {invites.data.invites.map((invite) => (
               <li key={invite.id} className="person">
-                <span className="stack"><b className="truncate">{invite.email}</b><small>{ROLE[invite.role]} · {invite.state === 'expired' ? 'Expired' : `Works until ${fullDate(invite.expiresAt)}`}</small></span>
+                <span className="stack"><b className="truncate">{invite.email}</b><small>{invite.company ? `Guest from ${invite.company}` : ROLE[invite.role]} · {invite.state === 'expired' ? 'Expired' : `Works until ${fullDate(invite.expiresAt)}`}</small></span>
                 <span className="push" />
                 <Button
                   onClick={() =>
@@ -210,6 +232,29 @@ function Members() {
         </section>
       ) : null}
       {menu ? <Menu anchor={menu.anchor} label={`Actions for ${menu.member.displayName}`} items={actionsFor(menu.member)} onClose={() => setMenu(null)} /> : null}
+      {leaving ? (
+        <Dialog title={`Disconnect ${leaving}?`} onClose={() => setLeaving(null)}>
+          <p>Everyone from {leaving} loses access at once, on every device, and their open invitations stop working. What they wrote stays.</p>
+          <div className="modal-actions">
+            <Button onClick={() => setLeaving(null)}>Cancel</Button>
+            <Button variant="danger" data-autofocus onClick={() => { act.mutate({ work: () => store.api.post('/companies/disconnect', { company: leaving }), done: `${leaving} is disconnected.` }); setLeaving(null); }}>Disconnect</Button>
+          </div>
+        </Dialog>
+      ) : null}
+      {ending ? (
+        <Dialog title={`Access of ${ending.displayName}`} onClose={() => setEnding(null)}>
+          <form className="form" onSubmit={(event) => {
+            event.preventDefault();
+            const day = String(new FormData(event.currentTarget).get('day'));
+            const until = day ? new Date(`${day}T23:59:59`).toISOString() : null;
+            act.mutate({ work: () => store.api.patch(`/members/${ending.userId}`, { guestUntil: until }), done: until ? `Access ends after ${dateOf(until)}.` : 'Access has no end now.' });
+            setEnding(null);
+          }}>
+            <Field label="Last day" name="day" type="date" defaultValue={ending.guestUntil ? wallClock(new Date(ending.guestUntil), zoneHere()).slice(0, 10) : ''} hint="Leave it empty for no end." data-autofocus />
+            <div className="modal-actions"><Button onClick={() => setEnding(null)}>Cancel</Button><Button type="submit" variant="primary">Save</Button></div>
+          </form>
+        </Dialog>
+      ) : null}
       {removing ? (
         <Dialog title={`Remove ${removing.displayName}?`} onClose={() => setRemoving(null)}>
           <p>They lose access to this workspace at once, on every device. Their messages stay. You can invite them again later.</p>

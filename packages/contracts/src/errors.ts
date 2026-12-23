@@ -20,6 +20,7 @@ export const ERROR_CODES = [
   'name_taken',
   'last_owner',
   'seat_limit',
+  'guest_limit',
   'project_limit',
   'project_archived',
   'storage_limit',

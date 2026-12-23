@@ -47,7 +47,7 @@ export const COMPARISONS: Record<ComparisonKey, Comparison> = {
           source: SLACK_GUESTS, plan: 'Paid plans', market: 'United States, English', checked: CHECKED, state: 'supported',
           evidence: '“Guests are only available on Slack’s paid plans.” “Multi-Channel Guests have access to only the channels you specify.” Single-channel guests are free and limited to one channel.',
         },
-        ours: 'A reviewer sees a particular draft in the walkthrough.',
+        ours: 'Guests see the channels you choose, and nothing else. A reviewer sees a particular draft in the walkthrough.',
       },
       {
         task: 'Find older work',
@@ -59,7 +59,7 @@ export const COMPARISONS: Record<ComparisonKey, Comparison> = {
         ours: 'Search messages by word, channel, person and date. How long messages are kept is not promised yet.',
       },
     ],
-    verdict: 'Keep Slack if regular conversation with guests is central to the project. Try ThreadBuz if clients usually need to check a deliverable, and your team needs a record of the specific revision.',
+    verdict: 'Keep Slack if your projects depend on its connected apps. Try ThreadBuz if clients usually need to check a deliverable, and your team needs a record of the specific revision.',
     next: { label: 'See how client approvals work', to: 'client_approvals' },
   },
   pumble: {

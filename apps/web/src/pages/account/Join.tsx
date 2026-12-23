@@ -1,3 +1,5 @@
+import { listed } from '../../lib/activity.ts';
+import { dateOf } from '../../lib/time.ts';
 import { AcceptInviteInput, OPEN_PATH, type AcceptInviteResult, type InvitePeek } from '@threadbuz/contracts';
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -79,7 +81,7 @@ function Accept({ token, userId, name, peek }: { token: string; userId: string; 
     await navigate(`/w/${workspaceId}`, { replace: true });
   });
   return (
-    <Frame title={`Join ${peek.workspaceName}`} lead={<>You’ll join as {peek.role === 'admin' ? 'an admin' : 'a member'}.</>}>
+    <Frame title={`Join ${peek.workspaceName}`} lead={peek.guest ? <>You’ll join as a guest from <b>{peek.guest.company}</b>. You take part in {listed(peek.guest.rooms.map((name) => `#${name}`)) || 'the channels chosen for you'} and see nothing else{peek.guest.until ? `, until ${dateOf(peek.guest.until)}` : ''}.</> : <>You’ll join as {peek.role === 'admin' ? 'an admin' : 'a member'}.</>}>
       <form onSubmit={form.onSubmit({ token })} noValidate>
         <Field label="Your name in this workspace" name="displayName" autoComplete="name" required maxLength={80} defaultValue={name} error={form.fields.displayName} hint="Your teammates see this next to your messages." autoFocus />
         <FormError>{form.error}</FormError>

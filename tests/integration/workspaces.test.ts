@@ -60,7 +60,7 @@ describe('invitations', () => {
     expect(mail.subject).toBe('Owner invited you to Invite Studio on ThreadBuz');
 
     const peek = await server.browser().post<InvitePeek>('/api/v1/invites/peek', { token });
-    expect(peek.body).toEqual({ kind: 'member', state: 'open', workspaceName: 'Invite Studio', role: 'member', email: 'maya.i@example.com', hasAccount: true });
+    expect(peek.body).toEqual({ kind: 'member', state: 'open', workspaceName: 'Invite Studio', role: 'member', email: 'maya.i@example.com', hasAccount: true, guest: null });
     expect((await zoe.post('/api/v1/invites/accept', { token, displayName: 'Zoe' })).code).toBe('invite_wrong_account');
     expect((await server.browser().post('/api/v1/invites/accept', { token, displayName: 'Nobody' })).code).toBe('unauthenticated');
     const accepted = await maya.post('/api/v1/invites/accept', { token, displayName: 'Maya Chen' });

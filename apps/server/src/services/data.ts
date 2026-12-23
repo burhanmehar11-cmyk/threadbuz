@@ -13,7 +13,7 @@ export async function readUsage(db: Db, actor: Actor): Promise<Usage> {
   requireManager(actor);
   return db.one<Usage>(sql`
     SELECT e.tier, e.state, e.period_end AS "periodEnd",
-      json_build_object('used', (SELECT count(*) FROM memberships m WHERE m.workspace_id = e.workspace_id AND m.status = 'active'), 'limit', e.seat_limit) AS seats,
+      json_build_object('used', (SELECT count(*) FROM memberships m WHERE m.workspace_id = e.workspace_id AND m.status = 'active' AND m.guest_of IS NULL), 'limit', e.seat_limit) AS seats,
       json_build_object('used', (SELECT count(*) FROM projects p WHERE p.workspace_id = e.workspace_id AND p.archived_at IS NULL), 'limit', e.project_limit) AS projects,
       json_build_object('used', authz.my_reviews_used(), 'limit', e.review_limit) AS reviews,
       json_build_object('used', u.storage_bytes + u.reserved_bytes, 'limit', e.storage_limit) AS storage,

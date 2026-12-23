@@ -8,7 +8,7 @@ import { canAlert, chime, permission } from '../../lib/alerts.ts';
 import { useForm } from '../../lib/form.ts';
 import { setPrefs, usePrefs, type Prefs } from '../../lib/prefs.ts';
 import { useStore } from '../../lib/store.ts';
-import { fullDate, localTime, when } from '../../lib/time.ts';
+import { dateOf, fullDate, localTime, when } from '../../lib/time.ts';
 import { listed } from '../../lib/activity.ts';
 import { isGroup, peersOf, personOf, roomTitle, useWorkspaceView } from '../../lib/view.ts';
 import { RoomIcon } from '../../shell/Sidebar.tsx';
@@ -220,7 +220,7 @@ function Members({ room }: { room: Room }) {
   if (list.isError) return <FormError>{messageOf(list.error)}</FormError>;
   const inside = new Set(list.data.userIds);
   if (adding) {
-    const people = view.members.filter((member) => member.status === 'active' && !inside.has(member.userId));
+    const people = view.members.filter((member) => member.status === 'active' && !inside.has(member.userId) && (manages || !member.company));
     return (
       <>
         <PeoplePicker label={`Add to #${room.name}`} people={people} autoFocus onPick={(member) => change.mutate({ userId: member.userId, join: true })} empty={people.length ? 'Nobody matches.' : 'Everyone in the workspace is here.'} />
@@ -239,14 +239,14 @@ function Members({ room }: { room: Room }) {
             <li key={id} className="person">
               <button type="button" className="option" onClick={() => open({ kind: 'profile', userId: id })}>
                 <Avatar id={id} name={member.displayName} src={member.avatar} size={32} presence={view.presenceOf(id)} />
-                <span className="stack"><b className="truncate">{member.displayName}{id === view.me.userId ? ' (you)' : ''}</b><small className="truncate">{member.title || ROLE[member.role]}</small></span>
+                <span className="stack"><b className="truncate">{member.displayName}{id === view.me.userId ? ' (you)' : ''}</b><small className="truncate">{member.company ? `Guest from ${member.company}` : member.title || ROLE[member.role]}</small></span>
               </button>
               {manages && !room.isDefault && id !== view.me.userId && !room.archivedAt ? <IconButton icon={X} label={`Remove ${member.displayName}`} disabled={change.isPending} onClick={() => change.mutate({ userId: id, join: false })} /> : null}
             </li>
           );
         })}
       </ul>
-      {room.joined && !room.archivedAt ? <div className="modal-actions"><Button variant="primary" onClick={() => setAdding(true)}>Add people</Button></div> : null}
+      {room.joined && !room.archivedAt && !view.me.company ? <div className="modal-actions"><Button variant="primary" onClick={() => setAdding(true)}>Add people</Button></div> : null}
     </>
   );
 }
@@ -272,7 +272,8 @@ export function ProfileCard({ userId, onClose }: { userId: string; onClose: () =
         <Avatar id={userId} name={member?.displayName ?? 'Former member'} src={member?.avatar} size={84} />
         <div className="stack">
           {member?.title ? <b>{member.title}</b> : null}
-          <span className="sub">{member && member.status !== 'active' ? 'No longer in this workspace' : `${member ? ROLE[member.role] : ''} · ${presence === 'online' ? 'Active now' : presence === 'away' ? 'Away' : 'Offline'}`}</span>
+          <span className="sub">{member && member.status !== 'active' ? 'No longer in this workspace' : `${member?.company ? `Guest from ${member.company}` : member ? ROLE[member.role] : ''} · ${presence === 'online' ? 'Active now' : presence === 'away' ? 'Away' : 'Offline'}`}</span>
+          {member?.company && member.guestUntil && member.status === 'active' ? <span className="sub">Has access until {dateOf(member.guestUntil)}</span> : null}
           {member?.statusEmoji ? <span>{member.statusEmoji} {member.statusText}{member.statusUntil ? <small className="sub"> until {when(member.statusUntil)}</small> : null}</span> : null}
           {member?.timeZone && member.status === 'active' ? <span className="sub">{localTime(member.timeZone)} local time</span> : null}
         </div>
@@ -291,6 +292,13 @@ export function InvitePeople({ onClose }: { onClose: () => void }) {
   const [text, setText] = useState('');
   const [role, setRole] = useState<'member' | 'admin'>('member');
   const [results, setResults] = useState<InviteResult['results'] | null>(null);
+  const [outside, setOutside] = useState(false);
+  const [company, setCompany] = useState('');
+  const [until, setUntil] = useState('');
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
+  const channels = view.rooms.filter((room) => room.kind !== 'dm' && !room.archivedAt && (room.joined || room.kind === 'public')).sort((a, b) => a.name!.localeCompare(b.name!));
+  const companies = [...new Set(view.members.flatMap((member) => (member.company && member.status === 'active' ? [member.company] : [])))].sort();
+  const guest = { company, roomIds: [...chosen], until: until ? new Date(`${until}T23:59:59`).toISOString() : null };
   const emails = useMemo(() => splitEmails(text), [text]);
   const form = useForm(InviteInput, async (value) => {
     const answer = await store.api.post<InviteResult>('/invites', value);
@@ -309,13 +317,34 @@ export function InvitePeople({ onClose }: { onClose: () => void }) {
   }
   return (
     <Dialog title={`Invite people to ${view.workspace.name}`} onClose={onClose}>
-      <form onSubmit={(event) => { event.preventDefault(); form.run({ emails, role }); }} noValidate>
+      <form onSubmit={(event) => { event.preventDefault(); form.run(outside ? { emails, guest } : { emails, role }); }} noValidate>
+        <fieldset className="field choices">
+          <legend className="label">Who are they?</legend>
+          <label className="check"><input type="radio" name="who" checked={!outside} onChange={() => setOutside(false)} /><span>Our own people<br /><small>They find every public channel.</small></span></label>
+          <label className="check"><input type="radio" name="who" checked={outside} onChange={() => setOutside(true)} /><span>Guests from another company<br /><small>They see the channels you choose, and nothing else.</small></span></label>
+        </fieldset>
         <div className="field">
           <label htmlFor="invite-people">Email addresses</label>
           <textarea id="invite-people" className="textarea" value={text} onChange={(event) => setText(event.target.value)} placeholder="maya@studio.com, zoe@studio.com" autoCapitalize="none" spellCheck={false} data-autofocus />
           <p className={form.fields.emails ? 'error' : 'hint'}>{form.fields.emails ?? 'Separate addresses with commas or new lines. Up to 20 at a time.'}</p>
         </div>
-        {view.me.role === 'owner' ? (
+        {outside ? (
+          <>
+            <Field label="Their company" list="companies" maxLength={80} value={company} error={form.fields['guest.company']} onChange={(event) => { setCompany(event.target.value); form.change('guest.company'); }} hint="Everyone sees it next to their name." />
+            <datalist id="companies">{companies.map((name) => <option key={name} value={name} />)}</datalist>
+            <fieldset className="field">
+              <legend className="label">Channels they can see</legend>
+              <div className="choose-rooms">
+                {channels.map((room) => (
+                  <label key={room.id} className="check"><input type="checkbox" checked={chosen.has(room.id)} onChange={(event) => { const next = new Set(chosen); if (event.target.checked) next.add(room.id); else next.delete(room.id); setChosen(next); form.change('guest.roomIds'); }} /><span>#{room.name}{room.kind === 'private' ? <small> private</small> : null}</span></label>
+                ))}
+              </div>
+              <p className={form.fields['guest.roomIds'] ? 'error' : 'hint'}>{form.fields['guest.roomIds'] ?? 'Including everything written there so far.'}</p>
+            </fieldset>
+            <Field label="Last day (optional)" type="date" value={until} error={form.fields['guest.until']} onChange={(event) => { setUntil(event.target.value); form.change('guest.until'); }} hint="After that day their access ends by itself." />
+          </>
+        ) : null}
+        {!outside && view.me.role === 'owner' ? (
           <div className="field">
             <label htmlFor="invite-role">Role</label>
             <select id="invite-role" className="select" value={role} onChange={(event) => setRole(event.target.value as typeof role)}>

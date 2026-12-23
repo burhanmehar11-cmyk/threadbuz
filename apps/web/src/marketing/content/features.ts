@@ -31,7 +31,7 @@ const moving = (test: string) => ({ file: 'tests/e2e/app/moving.spec.ts', test }
 const planning = (test: string) => ({ file: 'tests/e2e/app/planning.spec.ts', test });
 const content = (test: string) => ({ file: 'tests/e2e/app/content.spec.ts', test });
 const calls = (test: string) => ({ file: 'tests/e2e/app/calls.spec.ts', test });
-const server = (file: 'accounts' | 'activity' | 'calls' | 'content' | 'hosted' | 'imports' | 'messages' | 'migrations' | 'pilot' | 'planning' | 'realtime' | 'search' | 'workspaces', test: string) => ({ file: `tests/integration/${file}.test.ts`, test });
+const server = (file: 'accounts' | 'activity' | 'calls' | 'content' | 'guests' | 'hosted' | 'imports' | 'messages' | 'migrations' | 'pilot' | 'planning' | 'realtime' | 'search' | 'workspaces', test: string) => ({ file: `tests/integration/${file}.test.ts`, test });
 
 export const TODAY: readonly FeatureGroup[] = [
   {
@@ -85,6 +85,7 @@ export const TODAY: readonly FeatureGroup[] = [
     title: 'Stay in control',
     items: [
       { icon: UserPlus, title: 'Invitations for one person', text: 'Each link works once, for the address it was made for.', proof: [server('workspaces', 'lets exactly the invited person in, once')] },
+      { icon: Building2, title: 'Guests from other companies', text: 'Invite a partner to the channels you choose. End one person’s access, or a whole company’s, with one click.', proof: [server('guests', 'know the chosen conversations and the people in them, and nothing else'), server('guests', 'lose everything the moment their company is disconnected, and the other company loses nothing')] },
       { icon: Shield, title: 'Clear roles', text: 'Owners and admins look after people and settings.', proof: [server('workspaces', 'follows the permission table')] },
       { icon: KeyRound, title: 'Sign in with Google', text: 'No extra password to remember.', proof: [accounts('somebody new gets an account without a password')] },
       { icon: Users, title: 'Your devices at a glance', text: 'See where you are signed in and end any session.', proof: [accounts('people see where they are signed in, and end it from anywhere')] },
@@ -99,7 +100,7 @@ export const TODAY: readonly FeatureGroup[] = [
 /** Work that is planned and not finished. Shown as such, without a date. */
 export const NEXT = [
   { title: 'Reviews with real clients', demo: true },
-  { title: 'Guests from other companies' },
+  { title: 'Apps and automations' },
 ] as const;
 
 /** What a team can rely on when its work is confidential. The same rule: no statement without its test. */

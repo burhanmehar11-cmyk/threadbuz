@@ -54,7 +54,7 @@ export async function createWorkspace(pool: pg.Pool, userId: string, input: z.ou
 }
 
 const MEMBER = sql`
-  m.user_id AS "userId", m.display_name AS "displayName", m.title, m.role, m.status, m.joined_at AS "joinedAt", m.time_zone AS "timeZone",
+  m.user_id AS "userId", m.display_name AS "displayName", m.title, m.role, m.status, m.joined_at AS "joinedAt", m.time_zone AS "timeZone", m.guest_of AS company, m.guest_until AS "guestUntil",
   (SELECT '/api/v1/workspaces/' || a.workspace_id || '/members/' || a.user_id || '/avatar?v=' || a.version FROM avatars a WHERE a.workspace_id = m.workspace_id AND a.user_id = m.user_id) AS avatar,
   CASE WHEN m.status_until IS NULL OR m.status_until > now() THEN m.status_emoji END AS "statusEmoji",
   CASE WHEN m.status_until IS NULL OR m.status_until > now() THEN m.status_text END AS "statusText",
@@ -72,7 +72,8 @@ export async function bootstrap(db: Db, actor: Actor, config: Config): Promise<B
     SELECT ${MEMBER}, ${MAY_SHARE} AS "canShare" FROM memberships m WHERE m.workspace_id = ${actor.workspaceId} ORDER BY lower(m.display_name), m.user_id`);
   const me = members.find((member) => member.userId === actor.userId);
   if (!me) throw new AppError('not_found');
-  const plan = await db.one<Bootstrap['plan']>(sql`
+  // Guests do not learn anything about the plan. Nothing in the app shows them this.
+  const plan = me.company ? { tier: 'trial' as const, state: 'active' as const, until: null, graceUntil: null, ending: false } : await db.one<Bootstrap['plan']>(sql`
     SELECT tier, state, period_end AS until, grace_until AS "graceUntil", ends_at_period_end AS ending FROM entitlements WHERE workspace_id = ${actor.workspaceId}`);
   return { workspace, plan, me, members, rooms: await listRooms(db, actor), limits: { uploadBytes: config.MAX_UPLOAD_BYTES, callPeople: config.ENABLE_MEDIA_CALLS ? config.CALL_PEOPLE : 0 }, reviews: await reviewStatus(db, actor, config), activity: await activityCount(db, actor) };
 }
@@ -126,6 +127,11 @@ export async function readAvatar(db: Db, actor: Actor, userId: string): Promise<
 
 export async function changeMember(db: Db, actor: Actor, target: string, input: UpdateMemberInput | { status: 'removed' }): Promise<void> {
   const role = 'role' in input ? (input.role ?? null) : null;
+  if ('guestUntil' in input && input.guestUntil !== undefined) await db.exec(sql`SELECT authz.set_guest_end(${target}, ${input.guestUntil})`);
+  if ('guestUntil' in input && role === null && !input.status && input.canShare === undefined) {
+    await audit(db, actor, 'member.changed', 'member', target, { guestUntil: input.guestUntil ?? 'none' });
+    return;
+  }
   const canShare = 'canShare' in input ? (input.canShare ?? null) : null;
   await db.exec(sql`SELECT authz.change_member(${target}, ${role}, ${input.status ?? null}, ${canShare})`);
   // Someone who just removed themselves can no longer write to this workspace, not even its audit log.
@@ -142,4 +148,12 @@ export async function changeMember(db: Db, actor: Actor, target: string, input: 
     ...(input.status && input.status !== 'removed' ? { status: input.status } : {}),
     ...(canShare === null ? {} : { canShare }),
   });
+}
+
+/** Everybody of one other company, at once and everywhere. */
+export async function disconnectCompany(db: Db, actor: Actor, company: string): Promise<number> {
+  requireManager(actor);
+  const { count } = await db.one<{ count: number }>(sql`SELECT authz.disconnect_company(${company}) AS count`);
+  await audit(db, actor, 'company.disconnected', 'workspace', actor.workspaceId, { company, people: count });
+  return count;
 }

@@ -299,7 +299,7 @@ describe('registration by invitation only', () => {
     const token = /\/join#([A-Za-z0-9_-]{43})/.exec(good.stdout)?.[1];
     expect(token).toBeTruthy();
     const peek = await closed.browser().post('/api/v1/invites/peek', { token });
-    expect(peek.body).toEqual({ kind: 'owner', state: 'open', workspaceName: null, role: 'owner', email: 'founder@example.com', hasAccount: false });
+    expect(peek.body).toEqual({ kind: 'owner', state: 'open', workspaceName: null, role: 'owner', email: 'founder@example.com', hasAccount: false, guest: null });
     const { rows } = await closed.db.pool('migrator', 1).query(`SELECT to_jsonb(o)::text AS row FROM operator_invites o WHERE email = 'founder@example.com'`);
     expect(rows[0].row).not.toContain(token);
     expect(run('invite-owner', 'not-an-address').status).toBe(1);

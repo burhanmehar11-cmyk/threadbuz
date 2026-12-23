@@ -21,6 +21,8 @@ const clockFormat = () => format('clock', { hour: 'numeric', minute: '2-digit' }
 export const clock = (iso: string) => clockFormat().format(new Date(iso));
 /** Without AM or PM, for the narrow column in front of a message. */
 export const clockFace = (iso: string) => clockFormat().formatToParts(new Date(iso)).map((part) => (part.type === 'dayPeriod' ? '' : part.value)).join('').trim();
+/** The day alone, for something that lasts until its end. */
+export const dateOf = (iso: string) => format('date', { dateStyle: 'medium' }).format(new Date(iso));
 export const fullDate = (iso: string) => format('full', { dateStyle: 'full', timeStyle: 'short' }).format(new Date(iso));
 export const shortDate = (iso: string) => format('short', { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(iso));
 /** A day in a calendar, such as a deadline: the same everywhere. */

@@ -39,7 +39,7 @@ function suggest(trigger: Trigger, members: readonly Member[], allowEveryone: bo
     .filter((member) => member.status === 'active' && [...member.displayName.toLowerCase().split(/\s+/), member.displayName.toLowerCase()].some((part) => part.startsWith(query)))
     .sort((a, b) => a.displayName.localeCompare(b.displayName))
     .slice(0, 7)
-    .map((member) => ({ id: member.userId, insert: `@${member.displayName} `, label: member.displayName, lead: <Avatar id={member.userId} name={member.displayName} src={member.avatar} size={26} />, detail: member.title }));
+    .map((member) => ({ id: member.userId, insert: `@${member.displayName} `, label: member.displayName, lead: <Avatar id={member.userId} name={member.displayName} src={member.avatar} size={26} />, detail: member.company ? `Guest from ${member.company}` : member.title }));
   return allowEveryone && 'channel'.startsWith(query)
     ? [...people, { id: 'channel', insert: '@channel ', label: '@channel', lead: <Icon as={AtSign} />, detail: 'Notify everyone here' }]
     : people;

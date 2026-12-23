@@ -42,3 +42,8 @@
   .content-bar .input { flex-basis: 100%; }
   .note-text { padding: 18px 16px 50px; }
 }
+
+/* Guests from another company. */
+.panel .panel-head h3 { margin: 0; font-size: 16px; }
+.choose-rooms { display: grid; max-height: 190px; overflow-y: auto; }
+.outside { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

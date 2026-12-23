@@ -21,7 +21,8 @@ const roomQuery = (actor: Actor, filter: Sql) => sql`
     CASE WHEN rm.user_id IS NULL THEN 0 ELSE (SELECT count(*)::int FROM inbox i
       WHERE i.user_id = ${actor.userId} AND i.room_id = r.id AND i.type = 'mention' AND i.root_id IS NULL AND i.read_at IS NULL AND i.cleared_at IS NULL) END AS mentions,
     coalesce(rm.muted, false) AS muted, coalesce(rm.notify, 'all') AS notify, coalesce(rm.starred, false) AS starred,
-    (SELECT m.created_at FROM messages m WHERE m.workspace_id = r.workspace_id AND m.room_id = r.id AND m.root_id IS NULL ORDER BY m.created_seq DESC LIMIT 1) AS "lastMessageAt"
+    (SELECT m.created_at FROM messages m WHERE m.workspace_id = r.workspace_id AND m.room_id = r.id AND m.root_id IS NULL ORDER BY m.created_seq DESC LIMIT 1) AS "lastMessageAt",
+    ARRAY(SELECT DISTINCT g.guest_of FROM room_members x JOIN memberships g ON g.workspace_id = x.workspace_id AND g.user_id = x.user_id WHERE x.room_id = r.id AND g.guest_of IS NOT NULL AND g.status = 'active' ORDER BY g.guest_of) AS companies
   FROM rooms r LEFT JOIN room_members rm ON rm.room_id = r.id AND rm.user_id = ${actor.userId}
   WHERE r.workspace_id = ${actor.workspaceId} AND ${filter} ORDER BY r.name NULLS LAST, r.id`;
 
@@ -125,6 +126,7 @@ export async function addMember(db: Db, actor: Actor, roomId: string, userId: st
     const room = await lockRoom(db, actor, roomId);
     requireWritable(room);
     if (room.kind === 'dm') throw new AppError('forbidden');
+    if (!isManager(actor) && (await db.maybe(sql`SELECT 1 FROM memberships WHERE workspace_id = ${actor.workspaceId} AND user_id = ${userId} AND guest_of IS NOT NULL`))) throw new AppError('forbidden', { message: 'An owner or an admin decides where guests take part.' });
     const added = await db.exec(sql`
       INSERT INTO room_members (workspace_id, room_id, user_id, last_read_seq)
       SELECT m.workspace_id, ${roomId}, m.user_id, ${room.headSeq}::bigint FROM memberships m

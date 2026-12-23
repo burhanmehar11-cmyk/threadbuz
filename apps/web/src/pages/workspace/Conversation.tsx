@@ -250,7 +250,7 @@ export function Conversation({ room, target, inThread }: { room: Room; target: T
   const [opened, setOpened] = useState<string | null>(null);
   if (asked !== opened) {
     setOpened(asked);
-    const next = noteId ? 'notes' : tabsFor(room).find((id) => id === asked);
+    const next = noteId ? 'notes' : tabsFor(room, Boolean(view.me.company)).find((id) => id === asked);
     if (next) setTab(next);
   }
   const showTab = (next: RoomTab) => {

@@ -66,6 +66,10 @@ export const Member = z.object({
   /** When the status ends by itself. */
   statusUntil: Timestamp.nullable(),
   timeZone: z.string().nullable(),
+  /** The company of a guest. Missing or null for the workspace's own people. */
+  company: z.string().nullable().optional(),
+  /** When the access of a guest ends by itself. */
+  guestUntil: Timestamp.nullable().optional(),
 });
 export type Member = z.infer<typeof Member>;
 
@@ -78,6 +82,8 @@ export const UpdateMemberInput = z
     role: Role.optional(),
     status: z.enum(['active', 'suspended']).optional(),
     canShare: z.boolean().optional(),
+    /** Guests only. Null for no end. */
+    guestUntil: Timestamp.nullable().optional(),
   })
   .refine((value) => Object.values(value).some((item) => item !== undefined), 'Nothing to change.');
 export type UpdateMemberInput = z.infer<typeof UpdateMemberInput>;
@@ -103,7 +109,16 @@ export const UpdateWorkspaceInput = z.object({
 export const InviteInput = z.object({
   emails: z.array(Email).min(1).max(20),
   role: z.enum(['admin', 'member']).default('member'),
-});
+  /** Makes them guests: people of another company who see the chosen channels and nothing else. */
+  guest: z
+    .object({
+      company: z.string().trim().min(1, 'Enter the name of their company.').max(80),
+      roomIds: z.array(Id).min(1, 'Choose at least one channel.').max(20),
+      until: Timestamp.nullable().default(null),
+    })
+    .optional(),
+}).refine((value) => !value.guest || value.role === 'member', 'A guest can’t be an admin.');
+export const CompanyInput = z.object({ company: z.string().trim().min(1).max(80) });
 export type InviteInput = z.input<typeof InviteInput>;
 export const Invite = z.object({
   id: Id,
@@ -113,6 +128,7 @@ export const Invite = z.object({
   expiresAt: Timestamp,
   createdAt: Timestamp,
   inviterName: z.string(),
+  company: z.string().nullable().optional(),
 });
 export type Invite = z.infer<typeof Invite>;
 export const InviteResult = z.object({
@@ -134,6 +150,8 @@ export const InvitePeek = z.object({
   role: Role,
   email: z.string(),
   hasAccount: z.boolean(),
+  /** What a guest is about to get. */
+  guest: z.object({ company: z.string(), rooms: z.array(z.string()), until: Timestamp.nullable() }).nullable().optional(),
 });
 export type InvitePeek = z.infer<typeof InvitePeek>;
 export const AcceptInviteInput = z.object({ token: InviteToken, displayName: DisplayName });

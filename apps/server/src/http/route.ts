@@ -132,8 +132,9 @@ export function createRouter(app: FastifyInstance, { config, pool, sessions }: {
           pool,
           context,
           async (db) => {
-            const { role } = await db.one<{ role: Role | null }>(sql`SELECT authz.my_role() AS role`);
+            const { role, guest } = await db.one<{ role: Role | null; guest: boolean }>(sql`SELECT authz.my_role() AS role, authz.am_guest() AS guest`);
             if (!role) throw new AppError('not_found');
+            if (guest && !openToGuests(method, path)) throw new AppError('forbidden');
             const strict = config.REQUIRE_PRIVILEGED_MFA && role !== 'member' && !call.me.mfaEnabled;
             const needsTwoStep = strict && (await db.one<{ own: boolean }>(sql`SELECT authz.has_password() AS own`)).own;
             return work(db, { ...context, role, requestId: call.request.id, ...(needsTwoStep ? { needsTwoStep } : {}) });
@@ -156,6 +157,19 @@ export function createRouter(app: FastifyInstance, { config, pool, sessions }: {
   return { open, user, transfer, workspace };
 }
 export type Router = ReturnType<typeof createRouter>;
+
+/**
+ * What guests from another company may call. Everything that is not named here is closed to them, so a new page is
+ * private until somebody decides otherwise. Which rows they get is decided by the database.
+ */
+const GUEST_PATHS: Record<string, RegExp> = {
+  GET: /^\/(bootstrap|me\/lists|members\/:\w+\/avatar|rooms.*|messages.*|calls.*|drafts|scheduled|unread|files.*|saved|threads|inbox|search|alerts|dms|found|tasks|notes.*)$/,
+  POST: /^\/(dms|rooms\/:\w+\/(messages|files|call|notes|tasks|bookmarks)|scheduled|calls\/people.*)$/,
+  PUT: /^\/(me\/.*|drafts|messages.*|rooms\/:\w+\/read|inbox.*|calls.*|notes\/:id)$/,
+  PATCH: /^\/(me|scheduled.*|messages.*|inbox.*|tasks.*|rooms\/:\w+\/preferences)$/,
+  DELETE: /^\/(me\/avatar|members\/:id|rooms\/:\w+\/members\/:uid|messages.*|scheduled.*|files.*|calls.*|notes\/:id|tasks\/:id|bookmarks\/:id)$/,
+};
+export const openToGuests = (method: string, path: string): boolean => GUEST_PATHS[method]?.test(path) ?? false;
 
 export const isManager = (actor: Actor) => actor.role === 'owner' || actor.role === 'admin';
 export function requireManager(actor: Actor): void {

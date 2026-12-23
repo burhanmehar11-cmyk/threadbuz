@@ -1,7 +1,7 @@
 import {
   AcceptInviteInput,
   AcceptInviteResult,
-  AvatarInput,
+  AvatarInput, CompanyInput,
   Bootstrap,
   CreateWorkspaceInput,
   CreateWorkspaceResult,
@@ -28,7 +28,7 @@ import type { Sealer } from '../lib/crypto.ts';
 import { takeShared, type Limiter } from '../lib/limits.ts';
 import { reportOutcome } from '../lib/outcomes.ts';
 import { acceptInvite, createInvites, listInvites, peekInvite, resendInvite, revokeInvite } from '../services/invites.ts';
-import { bootstrap, changeMember, createWorkspace, managedMembers, readAvatar, setAvatar, updateProfile, updateWorkspace } from '../services/workspaces.ts';
+import { bootstrap, changeMember, disconnectCompany, createWorkspace, managedMembers, readAvatar, setAvatar, updateProfile, updateWorkspace } from '../services/workspaces.ts';
 
 export function workspaceRoutes(route: Router, { config, pool, sealer, limiter }: { config: Config; pool: pg.Pool; sealer: Sealer; limiter: Limiter }): void {
   const byId = z.object({ id: Id });
@@ -85,6 +85,8 @@ export function workspaceRoutes(route: Router, { config, pool, sealer, limiter }
     await changeMember(db, actor, params.id, { status: 'removed' });
     return OK;
   });
+
+  route.workspace('POST', '/companies/disconnect', { body: CompanyInput, response: z.object({ count: z.number().int() }) }, async ({ db, actor, body }) => ({ count: await disconnectCompany(db, actor, body.company) }));
 
   // Invitations are mail sent in someone's name, so a workspace gets a daily allowance.
   const inviteLimit = (_me: unknown, workspaceId: string) => takeShared(pool, `invites:${workspaceId}`, 60, 86_400);

@@ -1,5 +1,6 @@
 import type { Room } from '@threadbuz/contracts';
 import type { LucideIcon } from 'lucide-react';
+import { listed } from '../lib/activity.ts';
 import { useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { Avatar } from '../ui/Avatar.tsx';
 import { IconButton } from '../ui/Button.tsx';
@@ -16,7 +17,7 @@ const TABS: readonly { id: RoomTab; label: string; icon: LucideIcon }[] = [
   { id: 'pins', label: 'Pins', icon: Pin },
   { id: 'reviews', label: 'Reviews', icon: ClipboardCheck },
 ];
-export const tabsFor = (room: Room): RoomTab[] => (room.kind === 'dm' ? ['messages', 'notes', 'tasks', 'files', 'pins'] : ['messages', 'notes', 'tasks', 'files', 'pins', 'reviews']);
+export const tabsFor = (room: Room, guest = false): RoomTab[] => (room.kind === 'dm' || guest ? ['messages', 'notes', 'tasks', 'files', 'pins'] : ['messages', 'notes', 'tasks', 'files', 'pins', 'reviews']);
 
 interface RoomHeaderProps {
   room: Room;
@@ -43,6 +44,7 @@ export function RoomHeader({ room, memberIds, onStar, onDetails, onMembers, onSe
         <Icon as={ChevronDown} size={16} />
       </button>
       {room.archivedAt ? <span className="tag warn">Archived</span> : null}
+      {room.companies?.length ? <span className="tag accent outside" title="People from other companies read here">With {listed(room.companies)}</span> : null}
       {room.topic ? <p className="topic truncate" title={room.topic}>{room.topic}</p> : null}
       <span className="push" />
       {call}
@@ -61,7 +63,8 @@ export function RoomHeader({ room, memberIds, onStar, onDetails, onMembers, onSe
 
 export function RoomTabs({ room, tab, onTab }: { room: Room; tab: RoomTab; onTab: (tab: RoomTab) => void }) {
   const list = useRef<HTMLDivElement>(null);
-  const visible = tabsFor(room);
+  const { me } = useWorkspaceView();
+  const visible = tabsFor(room, Boolean(me.company));
   const onKeyDown = (event: KeyboardEvent) => {
     const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
     if (!step) return;

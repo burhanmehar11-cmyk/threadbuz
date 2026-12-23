@@ -35,6 +35,8 @@ export const Room = z.object({
   starred: z.boolean(),
   /** Time of the newest message, used to order direct messages. */
   lastMessageAt: Timestamp.nullable(),
+  /** The other companies whose people read here. */
+  companies: z.array(z.string()).optional(),
 });
 export type Room = z.infer<typeof Room>;
 

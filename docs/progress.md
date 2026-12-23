@@ -13,7 +13,7 @@ payments, mail to real people, domains or legal details.
 **Waiting for the owner.** The live site has no mail service, so the app there says that client reviews need one. [Hosting](hosting.md#email) describes
 the two settings. It has no nightly backup either: a computer has to run `pnpm backup`, see [recovery](recovery.md). Both come before real clients. No pilot team was contacted.
 
-**Next task** — M12: guests and partner companies. Start at the first open box of [M12](milestones/M12.md). What M8 leaves to people is in the [release record](release.md). M6 stays open for evidence that only real teams can give, see [pilot](pilot.md).
+**Next task** — M13: apps, webhooks and workflows. Start at the first open box of [M13](milestones/M13.md). What M8 leaves to people is in the [release record](release.md). M6 stays open for evidence that only real teams can give, see [pilot](pilot.md).
 
 | Stage | State | Evidence required |
 |---|---|---|
@@ -28,13 +28,35 @@ the two settings. It has no nightly backup either: a computer has to run `pnpm b
 | M8 | Released. Open: checks that need people, a mail service and a backup computer | [Release record](release.md) |
 | M9 | Verified locally, live | See below |
 | M10 | Live, verified locally with made-up cameras. Open: a relay, real networks and devices | See below |
-| M11 | Verified locally | See below |
-| M12–M15 | Roadmap | Prioritize based on use and costs |
+| M11 | Verified locally, live | See below |
+| M12 | Verified locally | See below |
+| M13–M15 | Roadmap | Prioritize based on use and costs |
 
 ## Update after every change
 
 Record date, stage, files changed, commands run, observed outcomes, failing tests, decisions and the exact next task. Never
 replace unresolved problems with an assumed pass.
+
+## 23 December 2026 · M12 · Guests from other companies
+
+**Built.** `0015_guests.sql`: company, last day and chosen channels on invitations and memberships, and the rules for what a guest may see.
+Server: a list of the requests that guests may make (`openToGuests` in `http/route.ts`), everything else is closed. Presence is filtered for them. App: invitation, Settings → Members → Guests, company beside every name, "With Acme" at the top of a channel.
+
+| Check | Command | Result |
+|---|---|---|
+| Lint, types, unit tests | `pnpm check` | Pass |
+| Integration | `pnpm test:integration` | 382 of 384 in the full run. Two expected the answer without its new field. Corrected, and passed |
+| Browser, with wide letters | `pnpm test:e2e` | 108 passed |
+| Website in Chromium | `pnpm test:e2e:marketing` | 99 passed |
+| The previous version on the new schema | its own integration suite | 378 passed, 1 skipped |
+
+| Required evidence | Test in `guests.test.ts` |
+|---|---|
+| Two companies see only selected rooms | "know the chosen conversations and the people in them, and nothing else" |
+| Disconnection ends file, socket, index and notification access | "lose everything the moment their company is disconnected" |
+| The end by date | "lose access when their last day is over, before anything tidies up" |
+
+The channel belongs to one workspace. The partner's people join with their own account and switch between workspaces. Joining two workspaces through one channel is not part of this.
 
 ## 23 December 2026 · M11 · Notes, tasks and links
 
