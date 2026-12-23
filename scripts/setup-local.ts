@@ -7,7 +7,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'n
 import path from 'node:path';
 import { ENV_FILE, ROOT } from './env.ts';
 
-const SECRETS = new Set(['BETTER_AUTH_SECRET', 'REVIEW_AUTH_SECRET', 'OUTBOX_SECRET']);
+const SECRETS = new Set(['BETTER_AUTH_SECRET', 'REVIEW_AUTH_SECRET', 'OUTBOX_SECRET', 'BACKUP_KEY']);
 const example = readFileSync(path.join(ROOT, '.env.example'), 'utf8');
 const existing = existsSync(ENV_FILE) ? readFileSync(ENV_FILE, 'utf8') : '';
 const keyOf = (line: string) => /^([A-Z][A-Z0-9_]*)=/.exec(line)?.[1];

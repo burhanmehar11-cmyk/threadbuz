@@ -89,6 +89,16 @@ daily timer at 4:23 UTC.
 it down. Vercel’s own request log shows the paths of requests to members of the Vercel project. A link alone opens nothing: it
 takes a code from the client’s mailbox.
 
+## Storage for pictures
+
+Pictures live in the database until all four of `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` are set (`S3_REGION` is `auto` unless given). From
+then on new ones go to that private bucket, and older ones are still read from the database. Any S3-compatible service works. It was tested against a stand-in
+that checks every signature, not against a real provider.
+
+## Backups
+
+The live site needs a computer that runs `pnpm backup` every night. [Recovery](recovery.md) describes it.
+
 ## Going back
 
 In Vercel, open **Deployments**, choose the last good production deployment, then **Instant Rollback**. The free plan can go

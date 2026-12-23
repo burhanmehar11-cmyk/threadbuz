@@ -214,6 +214,17 @@ offering a request that can't arrive. Mail counts as set up only with a key and 
 - **A profile picture is cut in the browser and written anew by the server.** It is a 192 pixel WebP in the database, readable only inside its workspace.
 - **Single keys work only while a message has the focus**, so they never get in the way of writing.
 
+## Safety for real clients (M5)
+
+- **Mail has a daily budget.** Signing in, recovery and clients' codes always find their reserved share. Everything else waits for the next day instead of failing.
+- **Two-step sign-in belongs to passwords.** Whoever continues with Google has Google's second step, and ours doesn't ask again. `REQUIRE_PRIVILEGED_MFA=true` makes managing a workspace wait until a password account has it. It is off by default.
+- **An export is never stored.** It is written while it is downloaded, and every page checks again who asks. It holds what this person can read, so an owner can't use it to read private channels.
+- **Before exporting or deleting, the password is asked again.** Accounts without one need a sign-in from the last 15 minutes.
+- **Deleting ends access at once and the data a week later.** Only the operator can undo it. The numbers of deleted workspaces are kept, so a restored copy forgets them again.
+- **The history names actions, not contents.** It shows no channel names, client addresses or words. It is kept for a year.
+- **Backups use standard tools.** `pg_dump`, ZIP and GnuPG can be opened without ThreadBuz.
+- **An address gets 3,000 requests a minute.** An office behind one address stays far below it. Expensive actions have their own, lower limits.
+
 ## Hosting
 
 **Being ready has reasons.** The database can be away, refuse the login, be older than the code, or give the app too many rights. Only the first

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import type pg from 'pg';
 import type { Config } from '../config.ts';
+import { createBucketStore, withOlder } from './s3.ts';
 
 /** Keeps bytes under names that say nothing. It knows neither people nor permissions: whoever asks has checked them. */
 export interface FileStore {
@@ -116,4 +117,9 @@ export function createDatabaseStore(pool: pg.Pool): FileStore {
 }
 
 /** `pool` logs in as the role that uses the store: the API adds and reads, the worker removes. */
-export const createStore = (config: Pick<Config, 'FILE_DRIVER' | 'FILE_ROOT'>, pool: pg.Pool): FileStore => (config.FILE_DRIVER === 'database' ? createDatabaseStore(pool) : createLocalStore(config.FILE_ROOT));
+export function createStore(config: Pick<Config, 'FILE_DRIVER' | 'FILE_ROOT'> & Partial<Config>, pool: pg.Pool): FileStore {
+  if (config.FILE_DRIVER === 'local') return createLocalStore(config.FILE_ROOT);
+  if (config.FILE_DRIVER === 'database') return createDatabaseStore(pool);
+  const bucket = { endpoint: config.S3_ENDPOINT!, region: config.S3_REGION!, bucket: config.S3_BUCKET!, accessKeyId: config.S3_ACCESS_KEY_ID!, secretAccessKey: config.S3_SECRET_ACCESS_KEY! };
+  return withOlder(createBucketStore(bucket), createDatabaseStore(pool));
+}

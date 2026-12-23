@@ -18,7 +18,8 @@
     "react": "catalog:",
     "react-dom": "catalog:",
     "react-router": "catalog:",
-    "socket.io-client": "catalog:"
+    "socket.io-client": "catalog:",
+    "uqr": "catalog:"
   },
   "devDependencies": {
     "@types/react": "catalog:",

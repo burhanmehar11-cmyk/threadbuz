@@ -164,7 +164,7 @@ export const PAGES: Record<PageKey, PageDef> = {
     path: '/resources/export',
     label: 'Export help',
     title: `Keep a copy of your work${suffix}`,
-    description: 'Choose the export that matches the information you need.',
+    description: 'Download a ThreadBuz workspace as a ZIP file: who can do it, what it contains, how long the download works and what it leaves out.',
     family: 'resources',
     parent: 'resources',
     related: [],

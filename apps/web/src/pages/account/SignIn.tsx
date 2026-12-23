@@ -1,4 +1,4 @@
-import { OPEN_PATH, SignInInput, type SignInResult } from '@threadbuz/contracts';
+import { OPEN_PATH, SignInInput, TwoStepInput, type SignInResult } from '@threadbuz/contracts';
 import { useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import { api, isCode } from '../../data/api.ts';
@@ -20,6 +20,27 @@ const GOOGLE_ERRORS: Record<string, string> = {
 
 const NOT_THE_OWNER = 'That isn’t the owner’s address. Continue with the one set as OWNER_EMAIL in this site’s settings.';
 
+/** The second step. Its first part is remembered by the browser for ten minutes. */
+function CodeStep({ onDone, onBack }: { onDone: () => Promise<unknown>; onBack: () => void }) {
+  const [recovery, setRecovery] = useState(false);
+  const form = useForm(TwoStepInput, async (value) => {
+    await api.post('/auth/two-step', value);
+    await onDone();
+  });
+  const gone = isCode(form.failure, 'unauthenticated');
+  return (
+    <Frame title="Sign in" heading="One more step" lead={recovery ? 'Enter one of the recovery codes you kept when you turned on two-step sign-in. It works once.' : 'Enter the six digits your authenticator app shows for ThreadBuz.'}>
+      <form key={String(recovery)} onSubmit={form.onSubmit({ recovery })} noValidate>
+        <Field label={recovery ? 'Recovery code' : 'Code'} name="code" inputMode={recovery ? 'text' : 'numeric'} autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} required maxLength={recovery ? 20 : 8} error={form.fields.code} autoFocus />
+        <FormError>{gone ? 'That took too long. Go back and enter your password again.' : form.error}</FormError>
+        <Button type="submit" variant="primary" wide busy={form.busy}>Sign in</Button>
+      </form>
+      <p className="switch"><button type="button" className="link" onClick={() => { form.reset(); setRecovery(!recovery); }}>{recovery ? 'Use the app instead' : 'I don’t have my phone'}</button></p>
+      <p className="switch"><button type="button" className="link" onClick={onBack}>Back</button></p>
+    </Frame>
+  );
+}
+
 export function SignIn() {
   const me = useMe();
   const config = useConfig();
@@ -29,14 +50,19 @@ export function SignIn() {
   // Kept for this visit and removed from the address, so a reload does not repeat an old message.
   const [failed] = useState(() => params.get('error'));
   const [email, setEmail] = useState(rememberedEmail);
-  const form = useForm(SignInInput, async (value) => {
-    await api.post<SignInResult>('/auth/sign-in', value);
+  const [codeWanted, setCodeWanted] = useState(false);
+  const enter = async () => {
     rememberEmail(null);
     await refreshMe();
     await navigate(OPEN_PATH, { replace: true });
+  };
+  const form = useForm(SignInInput, async (value) => {
+    if ((await api.post<SignInResult>('/auth/sign-in', value)).next === 'two_factor') return setCodeWanted(true);
+    await enter();
   });
 
   if (me.data) return <Navigate to={OPEN_PATH} replace />;
+  if (codeWanted) return <CodeStep onDone={enter} onBack={() => setCodeWanted(false)} />;
   if (config.isPending || (me.isPending && !me.isError)) return <Splash account />;
   if (config.isError) return <Problem error={config.error} onRetry={() => config.refetch()} />;
   const { google, email: withEmail, publicSignup, setup } = config.data;

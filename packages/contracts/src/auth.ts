@@ -51,3 +51,11 @@ export const SessionInfo = z.object({
 export type SessionInfo = z.infer<typeof SessionInfo>;
 export const SessionList = z.object({ sessions: z.array(SessionInfo), hasPassword: z.boolean(), google: z.boolean() });
 export type SessionList = z.infer<typeof SessionList>;
+
+/* Two-step sign-in with an authenticator app. */
+export const PasswordInput = z.object({ password: CurrentPassword });
+export const TwoStepInput = z.object({ code: z.string().trim().min(6, 'Enter the code.').max(20), recovery: z.boolean().default(false) });
+export const TwoStepCodes = z.object({ codes: z.array(z.string()) });
+export type TwoStepCodes = z.infer<typeof TwoStepCodes>;
+export const TwoStepSetup = TwoStepCodes.extend({ uri: z.string(), secret: z.string() });
+export type TwoStepSetup = z.infer<typeof TwoStepSetup>;

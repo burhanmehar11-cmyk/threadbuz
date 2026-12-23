@@ -20,7 +20,7 @@ export const ResourcesHub = ({ ctx }: { ctx: Ctx }) => (
     <ul className="rows">
       <Row ctx={ctx} to="approval_checklist" text="Run through these six checks before asking someone to approve a draft." />
       {POSTS.filter((key) => isBuilt(key, ctx.settings)).map((key) => <Row key={key} ctx={ctx} to={key} text={ARTICLES[key].description} />)}
-      {isBuilt('export', ctx.settings) && <Row ctx={ctx} to="export" text="Choose the export that matches the information you need." />}
+      {isBuilt('export', ctx.settings) && <Row ctx={ctx} to="export" text="Who can export a workspace, what the file contains and what it leaves out." />}
     </ul>
     <ActionBar ctx={ctx} placement="feature" />
   </div>
@@ -76,22 +76,29 @@ export function ArticlePage({ ctx }: { ctx: Ctx }) {
   );
 }
 
-/** For review on this machine. It becomes public once exporting a workspace works and has been tested. */
 export const ExportHelp = ({ ctx }: { ctx: Ctx }) => (
   <div className="wrap page">
-    <PageHead ctx={ctx} title="Keep a copy of your work." lead="Choose the export that matches the information you need." />
+    <PageHead ctx={ctx} title="Keep a copy of your work." lead="What an export of your workspace contains, who can make one, and what stays out of it." />
     <div className="points">
+      <section>
+        <h2>From a workspace</h2>
+        <p>Owners and admins open <b>Settings</b>, then <b>Usage and data</b>, and choose <b>Download</b>. ThreadBuz asks for the password again, or for a recent sign-in from people who use Google.</p>
+      </section>
+      <section>
+        <h2>What it contains</h2>
+        <p>One ZIP file: everyone in the workspace, a file for each conversation with its members, messages, threads and reactions in order, every client review with its versions and decisions, and the pictures if you want them. Text and dates are plain JSON in UTF-8, with times in UTC.</p>
+      </section>
+      <section>
+        <h2>What it leaves out</h2>
+        <p>Private channels and direct messages that the person who downloads isn’t part of. Being an owner doesn’t change that. Deleted messages, passwords and personal settings aren’t included either.</p>
+      </section>
+      <section>
+        <h2>How long the download works</h2>
+        <p>One hour, and only for the person who asked. Every page of it checks again whether they may still read it. ThreadBuz keeps no copy of the file. The workspace’s history shows that an export was made.</p>
+      </section>
       <section>
         <h2>From the sample walkthrough</h2>
         <p>The demo on this site copies the approved caption and nothing else. It has no files and no history to take along.</p>
-      </section>
-      <section>
-        <h2>From the original prototype</h2>
-        <p>Open <b>Preferences</b> and choose <b>Export messages and reviews</b>. Your browser saves a JSON file with the sample conversations and reviews stored in that browser.</p>
-      </section>
-      <section>
-        <h2>From a workspace</h2>
-        <p>[To be written after the workspace export is built and tested: who may start it, what it contains, its format, how long the download works and what it leaves out.]</p>
       </section>
     </div>
     <Onward to="resources" placement="feature">Back to all guides</Onward>

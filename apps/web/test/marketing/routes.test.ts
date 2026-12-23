@@ -73,7 +73,7 @@ describe('buttons', () => {
 
 describe('what a release leaves out', () => {
   const linksOf = (settings: SiteSettings): NavLink[] => [...navigation(settings).flatMap((item) => ('items' in item ? item.items : [item])), ...footerColumns(settings).flatMap((column) => column.items)];
-  const ALWAYS = ['home', 'demo', 'pricing', 'features', ...FEATURES, 'compare', 'slack', 'pumble', 'microsoft_teams', 'planable', 'resources', 'approval_checklist'];
+  const ALWAYS = ['home', 'demo', 'pricing', 'features', ...FEATURES, 'compare', 'slack', 'pumble', 'microsoft_teams', 'planable', 'resources', 'approval_checklist', 'export'];
   it.each([
     ['a preview', { ...HOSTED }, ALWAYS],
     ['a pilot', { ...HOSTED, SITE_MODE: 'pilot' }, [...ALWAYS, 'status']],
@@ -106,8 +106,8 @@ describe('what a release leaves out', () => {
   });
   it('keeps unfinished help and policies back until their milestones pass', () => {
     const settings = settingsOf(LAUNCH);
-    expect((['export', 'privacy', 'terms'] as const).map((key) => holdback(key, settings))).toEqual([expect.any(String), expect.any(String), expect.any(String)]);
-    const later = settingsOf(LAUNCH, { released: { ...RELEASED, exports: true, policies: true } });
+    expect((['export', 'privacy', 'terms'] as const).map((key) => holdback(key, settings))).toEqual([null, expect.any(String), expect.any(String)]);
+    const later = settingsOf(LAUNCH, { released: { ...RELEASED, policies: true } });
     expect((['export', 'privacy', 'terms'] as const).map((key) => holdback(key, later))).toEqual([null, null, null]);
     expect(navigation(later).find((item) => 'items' in item && item.id === 'resources')).toMatchObject({ items: expect.arrayContaining([expect.objectContaining({ label: 'Export help' })]) as unknown });
   });
@@ -115,10 +115,10 @@ describe('what a release leaves out', () => {
     for (const env of [{}, HOSTED, { ...HOSTED, SITE_MODE: 'pilot' }]) expect(PAGE_KEYS.filter((key) => isIndexable(key, settingsOf(env)))).toEqual([]);
     const restore = publishArticles('2026-12-20');
     try {
-      expect(PAGE_KEYS.filter((key) => !isIndexable(key, settingsOf(LAUNCH)))).toEqual(['demo', 'export', 'privacy', 'terms', 'status']);
+      expect(PAGE_KEYS.filter((key) => !isIndexable(key, settingsOf(LAUNCH)))).toEqual(['demo', 'privacy', 'terms', 'status']);
       expect(isIndexable('pricing', settingsOf({ ...LAUNCH, PRICING_CONFIRMED: 'false' }))).toBe(false);
       // Before the launch, the owner can already let people find what is finished.
-      expect(PAGE_KEYS.filter((key) => !isIndexable(key, settingsOf({ SITE_MODE: 'pilot', PUBLIC_SITE_ORIGIN: 'https://www.example.com', MARKETING_INDEXABLE: 'true' })))).toEqual(['demo', 'pricing', 'export', 'contact', 'privacy', 'terms', 'status']);
+      expect(PAGE_KEYS.filter((key) => !isIndexable(key, settingsOf({ SITE_MODE: 'pilot', PUBLIC_SITE_ORIGIN: 'https://www.example.com', MARKETING_INDEXABLE: 'true' })))).toEqual(['demo', 'pricing', 'contact', 'privacy', 'terms', 'status']);
     } finally {
       restore();
     }

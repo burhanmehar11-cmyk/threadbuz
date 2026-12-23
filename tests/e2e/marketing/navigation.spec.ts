@@ -151,7 +151,7 @@ test.describe('moving around', () => {
   test('an address with a slash or capitals leads to the one page, and an unknown one says so', async ({ page, request }) => {
     await visit(page, at('pilot', '/Features/Threads/?ref=x'));
     await expect(page).toHaveURL(at('pilot', '/features/threads?ref=x'));
-    const response = await visit(page, at('pilot', '/resources/export'));
+    const response = await visit(page, at('pilot', '/privacy'));
     expect(response?.status()).toBe(404);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('We couldn’t find that page.');
     await expect(page.locator('main').getByRole('link')).toHaveText(['Go home', 'Try the demo']);

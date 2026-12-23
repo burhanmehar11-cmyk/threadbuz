@@ -87,6 +87,11 @@ Reviews need nothing but the local mail viewer. This is the whole way, with you 
 default, and 0 turns it off. To see a reminder at once, set it, restart `pnpm dev`, and send a new request: the time is fixed when the
 request is sent.
 
+## Backup and restore
+
+`pnpm backup`, then `pnpm restore:verify`. Older setups need a line `BACKUP_KEY=` with a long random value in `.env`. `pnpm operator` lists the commands of the
+operator. [Recovery](recovery.md) explains all of them.
+
 ## Ports
 
 | Port | Service | Setting |

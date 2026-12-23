@@ -5,6 +5,7 @@ import { createPool } from '@threadbuz/db';
 import type pg from 'pg';
 import { ZodError } from 'zod';
 import { createBridge } from './auth/bridge.ts';
+import { createConfirmation } from './auth/confirm.ts';
 import { createReviewerAccess } from './auth/reviewer.ts';
 import { createSessions } from './auth/session.ts';
 import { createStaffAuth } from './auth/staff.ts';
@@ -19,6 +20,7 @@ import { createLimiter } from './lib/limits.ts';
 import { createGateway } from './realtime/gateway.ts';
 import { accountRoutes } from './routes/accounts.ts';
 import { activityRoutes } from './routes/activity.ts';
+import { dataRoutes } from './routes/data.ts';
 import { fileListRoutes, fileRoutes } from './routes/files.ts';
 import { portalRoutes } from './routes/portal.ts';
 import { reviewRoutes } from './routes/reviews.ts';
@@ -61,6 +63,11 @@ export async function buildApp({ config, pool, logTo, suspends }: AppDeps): Prom
   app.addHook('onRequest', async (request, reply) => {
     reply.header('x-request-id', request.id);
     if (request.url.startsWith('/api/')) reply.header('cache-control', 'no-store');
+  });
+  const limiter = createLimiter();
+  // Far above what an office behind one address needs. Everything that costs more has its own, lower limit.
+  app.addHook('onRequest', async (request) => {
+    if (request.url.startsWith('/api/')) limiter.take(`address:${request.ip}`, 3000, 60_000);
   });
   app.addHook('onResponse', async (request, reply) => {
     const route = request.routeOptions.url;
@@ -116,7 +123,6 @@ export async function buildApp({ config, pool, logTo, suspends }: AppDeps): Prom
   // Clients come in under a login of their own, which can't reach what the staff side works with.
   const reviewPool = createPool(config.REVIEW_DATABASE_URL, { ...quarter, searchPath: 'review_auth', applicationName: 'threadbuz-review' });
   const sealer = createSealer(config.OUTBOX_SECRET);
-  const limiter = createLimiter();
   const auth = createStaffAuth({ config, pool, authPool, sealer, log: app.log, background });
   const sessions = createSessions(auth);
   const route = createRouter(app, { config, pool, sessions });
@@ -124,7 +130,9 @@ export async function buildApp({ config, pool, logTo, suspends }: AppDeps): Prom
 
   await securityHeaders(app, config);
   healthRoutes(app, pool);
-  accountRoutes(app, route, { config, pool, bridge: createBridge(auth, config, authPool), sessions });
+  const confirm = createConfirmation(auth, authPool, pool);
+  accountRoutes(app, route, { config, pool, bridge: createBridge(auth, config, authPool), confirm, sessions });
+  dataRoutes(route, { config, confirm, files });
   workspaceRoutes(route, { config, pool, sealer, limiter });
   roomRoutes(route, { config, limiter });
   activityRoutes(route, { config, limiter });

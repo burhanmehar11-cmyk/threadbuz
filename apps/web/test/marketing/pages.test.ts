@@ -128,7 +128,7 @@ describe('what search engines read', () => {
     const map = file(site, 'sitemap.xml')!;
     const listed = [...map.matchAll(/<loc>https:\/\/www\.example\.com([^<]*)<\/loc>/g)].map((match) => match[1]);
     expect(listed).toEqual(site.pages.filter((item) => item.index).map((item) => item.path));
-    expect(listed).toHaveLength(19);
+    expect(listed).toHaveLength(20);
     expect(map.match(/<lastmod>/g)).toHaveLength(3);
     expect(file(site, 'robots.txt')).toContain('Sitemap: https://www.example.com/sitemap.xml');
     expect(file(site, 'feed.xml')!.match(/<item>/g)).toHaveLength(3);

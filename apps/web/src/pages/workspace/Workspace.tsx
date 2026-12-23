@@ -49,7 +49,7 @@ export default function Workspace({ me }: { me: Me }) {
 }
 
 const NoAccess = () => (
-  <Frame title="This workspace isn’t available" lead="The address may be wrong, or you’re no longer a member. Ask a workspace owner if you think you should be.">
+  <Frame title="This workspace isn’t available" lead="The address may be wrong, you’re no longer a member, or its owner deleted it. Ask a workspace owner if you think you should be.">
     <Link className="btn primary wide" to={OPEN_PATH}>Go to ThreadBuz</Link>
   </Frame>
 );

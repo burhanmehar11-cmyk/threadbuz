@@ -108,7 +108,8 @@ export function fromVercel(env: Env): Env {
     MAIL_DRIVER: key && from ? 'resend' : 'none',
     MAIL_FROM: real(env, 'MAIL_FROM'),
     // A function has no disk that lasts, takes requests of up to 4.5 MB, and a free database holds half a gigabyte.
-    FILE_DRIVER: 'database',
+    // A bucket of one's own takes over as soon as its four settings are there.
+    FILE_DRIVER: ['S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'].every((name) => real(env, name)) ? 's3' : 'database',
     MAX_UPLOAD_BYTES: real(env, 'MAX_UPLOAD_BYTES') ?? '4194304',
     STORAGE_LIMIT_BYTES: real(env, 'STORAGE_LIMIT_BYTES') ?? '300000000',
   };

@@ -17,7 +17,7 @@ import {
   verifyLetter,
   type Letter,
 } from '../mail/templates.ts';
-import type { MailTransport } from '../mail/transport.ts';
+import { MailError, type MailTransport } from '../mail/transport.ts';
 
 /** How long an entry stays in somebody's activity list. The message itself stays. */
 const INBOX_DAYS = 90;
@@ -43,7 +43,19 @@ export interface JobContext {
 export type Ending = { done: true; ref?: string } | { skipped: string };
 export type Handler = (job: Job, context: JobContext) => Promise<Ending>;
 
-const deliver = async (job: Job, { mail }: JobContext, to: string, letter: Letter): Promise<Ending> => ({ done: true, ref: await mail.send({ id: job.id, to, ...render(letter) }) });
+/** The provider counts messages per UTC day. A letter that finds the day used up waits for the next one. */
+async function deliver(job: Job, { mail, pool, config }: JobContext, to: string, letter: Letter): Promise<Ending> {
+  const signin = job.queue === 'auth' || job.kind === 'review.code';
+  const { rows } = await pool.query<{ free: boolean }>('SELECT authz.take_mail($1, $2, $3) AS free', [signin, config.MAIL_DAILY_LIMIT, config.MAIL_AUTH_RESERVE]);
+  if (!rows[0]?.free) throw new MailError('daily_limit', false, 86_400_000 - (Date.now() % 86_400_000) + Math.random() * 600_000);
+  try {
+    return { done: true, ref: await mail.send({ id: job.id, to, ...render(letter) }) };
+  } catch (error) {
+    // What the provider refused, or never saw, doesn't count.
+    await pool.query('SELECT authz.return_mail($1)', [signin]);
+    throw error;
+  }
+}
 const olderThan = (job: Job, minutes: number) => Date.now() - Date.parse(job.createdAt) > minutes * 60_000;
 const address = (job: Job) => String(job.data.email);
 
@@ -116,7 +128,7 @@ export const HANDLERS: Record<string, Handler> = {
 
   'maintenance.hourly': async (_job, { pool, config, files }) => {
     await withoutTenant(pool, async (db) => {
-      await db.exec(sql`SELECT authz.expire_counters(), authz.expire_auth(), authz.expire_events(${config.EVENT_RETENTION_DAYS}), authz.expire_files(), authz.expire_inbox(${INBOX_DAYS})`);
+      await db.exec(sql`SELECT authz.expire_counters(), authz.expire_auth(), authz.expire_events(${config.EVENT_RETENTION_DAYS}), authz.expire_files(), authz.expire_inbox(${INBOX_DAYS}), authz.expire_records(${config.AUDIT_RETENTION_DAYS})`);
       // Finished work is kept for a week for support questions. It holds no links.
       await db.exec(sql`DELETE FROM outbox_jobs WHERE state IN ('done', 'cancelled') AND finished_at < now() - interval '7 days'`);
       await db.exec(sql`DELETE FROM outbox_jobs WHERE state = 'failed' AND finished_at < now() - interval '30 days'`);
@@ -126,6 +138,8 @@ export const HANDLERS: Record<string, Handler> = {
       const { closed } = await withoutTenant(pool, (db) => db.one<{ closed: string }>(sql`SELECT authz.expire_reviews()::text AS closed`));
       if (closed === '0') break;
     }
+    // Workspaces whose owner deleted them, once the time for second thoughts is over.
+    for (let round = 0; round < 20; round++) if (!(await withoutTenant(pool, (db) => db.one<{ more: boolean }>(sql`SELECT authz.purge_due() AS more`))).more) break;
     // Also what an earlier attempt could not remove.
     await purgeDiscarded(pool, files);
     return { done: true };

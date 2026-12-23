@@ -121,6 +121,7 @@ export async function startServer(env: Record<string, string> = {}, own?: OpenDa
     AUTH_ATTEMPTS_PER_MINUTE: '1000',
     MESSAGE_BURST: '1000',
     FILE_ROOT: files,
+    MAIL_DAILY_LIMIT: '100000',
     ...env,
   });
   const logs: string[] = [];

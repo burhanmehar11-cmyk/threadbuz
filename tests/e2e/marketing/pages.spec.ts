@@ -10,7 +10,7 @@ import { allReady, barriers, collisions, complaints, overflow, visit } from './s
 const SIZES = [[320, 640], [360, 740], [390, 844], [640, 400], [768, 1024], [1024, 768], [1440, 900]] as const;
 
 test.describe('the files of', () => {
-  for (const [release, listed] of [['local', 0], ['pilot', 17], ['launch', 19]] as const) {
+  for (const [release, listed] of [['local', 0], ['pilot', 18], ['launch', 20]] as const) {
     test(`the ${release} release`, () => {
       const dir = filesOf(release);
       const site = SiteManifest.parse(JSON.parse(readFileSync(path.join(dir, 'site.json'), 'utf8')));

@@ -16,11 +16,14 @@ import { Menu, type Anchor, type MenuItem } from '../../ui/Menu.tsx';
 import { useToast } from '../../ui/Toast.tsx';
 import { InviteLinks } from '../account/Start.tsx';
 import { isManager, useShell } from './context.ts';
+import { DataSettings } from './Data.tsx';
 import { ROLE } from './dialogs.tsx';
+import { TwoStep } from './TwoStep.tsx';
 
 const TABS = [
   { id: 'general', label: 'Workspace', managers: true },
   { id: 'members', label: 'Members', managers: true },
+  { id: 'data', label: 'Usage and data', managers: true },
   { id: 'profile', label: 'Your profile', managers: false },
   { id: 'security', label: 'Sign-in and devices', managers: false },
 ] as const;
@@ -30,7 +33,7 @@ export function Settings({ tab }: { tab: string }) {
   const { go } = useShell();
   const tabs = TABS.filter((item) => !item.managers || isManager(view.me.role));
   const current = tabs.find((item) => item.id === tab) ?? tabs[0]!;
-  const page: Record<(typeof TABS)[number]['id'], () => ReactNode> = { general: () => <><General /><Sharing /></>, members: () => <Members />, profile: () => <Profile />, security: () => <Security /> };
+  const page: Record<(typeof TABS)[number]['id'], () => ReactNode> = { general: () => <><General /><Sharing /></>, members: () => <Members />, data: () => <DataSettings />, profile: () => <Profile />, security: () => <Security /> };
   return (
     <>
       <header className="page-head"><h1>Settings</h1></header>
@@ -339,6 +342,7 @@ function Security() {
           </form>
         ) : null}
       </section>
+      {list?.hasPassword ? <TwoStep /> : null}
       <section className="panel wide" aria-labelledby="devices">
         <div className="panel-head"><h2 id="devices">Where you’re signed in</h2>{others.length ? <Button busy={end.isPending} onClick={() => end.mutate(null)}>Sign out everywhere else</Button> : null}</div>
         {sessions.isError ? <FormError>{messageOf(sessions.error)}</FormError> : null}

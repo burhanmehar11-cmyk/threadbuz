@@ -11,9 +11,9 @@ instruction of 22 December 2026: finished, tested work goes to `main` without as
 payments, mail to real people, domains or legal details.
 
 **Waiting for the owner.** The live site has no mail service, so the app there says that client reviews need one. [Hosting](hosting.md#email) describes
-the two settings. Real clients wait for M5.
+the two settings. It has no nightly backup either: a computer has to run `pnpm backup`, see [recovery](recovery.md). Both come before real clients. No pilot team was contacted.
 
-**Next task** — M5: safety for real clients. Start at the first open box of [M5](milestones/M5.md).
+**Next task** — M6: usage and feedback. Start at the first open box of [M6](milestones/M6.md).
 
 | Stage | State | Evidence required |
 |---|---|---|
@@ -22,7 +22,7 @@ the two settings. Real clients wait for M5.
 | M2 | Verified locally and in CI, live | See below |
 | M3 | Verified locally and in CI, live | See below |
 | M4 | Verified locally and in CI, live | See below |
-| M5 | Planned | Pilot readiness |
+| M5 | Verified locally. Live needs mail and a nightly backup before real clients | See below |
 | M6 | Requires evidence | Agency interviews and live pilot outcomes |
 | M7–M8 | Planned | Billing fixtures, operations and release QA |
 | M9–M15 | Roadmap | Prioritize based on use and costs after M8 |
@@ -31,6 +31,32 @@ the two settings. Real clients wait for M5.
 
 Record date, stage, files changed, commands run, observed outcomes, failing tests, decisions and the exact next task. Never
 replace unresolved problems with an assumed pass.
+
+## 23 December 2026 · M5 closed · Safety for real clients
+
+**Built.** A daily mail budget with a reserve for signing in (`0009_pilot_safety.sql`, `worker/jobs.ts`). Two-step sign-in with recovery codes (`TwoStep.tsx`,
+`SignIn.tsx`, `routes/accounts.ts`). Usage, history, export and deletion of a workspace (`services/data.ts`, `Data.tsx`). Pictures in an S3-compatible bucket
+(`files/s3.ts`). Sealed backups and a verified restore (`src/backup/`). Commands for the operator (`cli/operator.ts`). [Recovery](recovery.md) for emergencies.
+
+| Check | Command | Result |
+|---|---|---|
+| Lint, types, unit tests | `pnpm check` | Pass, 480 unit tests |
+| Integration | `pnpm test:integration` | 348 passed |
+| Browser, with wide letters | `pnpm test:e2e` | 94 of 96 passed. The other two were races in the tests, corrected, and their files passed again |
+| Website in Chromium | `pnpm test:e2e:marketing` | 96 of 99 passed. The other three expected the export page to be missing, corrected, and their files passed again |
+| Timed backup and restore of the sample database | `pnpm backup`, `pnpm restore:verify` | 0.7 s and 1.0 s for 193 rows and 2 pictures, everything equal. A large database was not timed |
+| The previous version on the new schema | its own integration suite | 337 passed, 1 skipped |
+
+| Required evidence | Test |
+|---|---|
+| Restore of database and files, damaged and incomplete copies, forgetting deleted workspaces, no letters | `recovery.test.ts` |
+| Mail outage, daily limit, no duplicates | `pilot.test.ts`, "mail" |
+| Denied access to usage, history, export and a deleted workspace, by strangers, members and former managers | `pilot.test.ts`, `workspaces.test.ts`, `portal.test.ts` |
+| Plan limits and parallel uploads | `files.test.ts`, `reviews.test.ts`, `workspaces.test.ts` |
+| Storage that fails or refuses | `apps/server/test/storage.test.ts` |
+
+**Not checked.** A real mail provider, a real bucket, a restore of the live database, and four hours of work with a database of realistic size. The live site has no
+separate staging: `main` is production, on the owner's wish. A release is rehearsed on a local build and the previous version is tested on the new schema instead.
 
 ## 23 December 2026 · M4 closed · Search, notifications, profiles and the keyboard
 

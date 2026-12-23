@@ -81,6 +81,9 @@ test('after signing out, neither the home page nor the back button shows anythin
   await expect(nora.page).toHaveURL('/signin');
   await expect(nora.page.locator('body')).not.toContainText(/Only for us|Harbor/);
 
+  // What the sign-in page asks is no business of this test, so it may finish first.
+  await expect(nora.page.getByLabel('Email')).toBeVisible();
+  await nora.page.waitForLoadState('networkidle');
   const asked: string[] = [];
   nora.page.on('request', (request) => request.url().includes('/api/') && asked.push(request.url()));
   await nora.page.goto('/');

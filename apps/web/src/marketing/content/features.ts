@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import {
-  AtSign, Bell, BellOff, Bookmark, Building2, FileImage, Hash, Images, KeyRound, Laptop, LogOut, MailOpen, MessageSquareText, MessagesSquare, Moon, PenLine, Search,
-  Settings2, Shield, Smile, Type, UserPlus, UserRound, Users, WifiOff, Zap,
+  AtSign, Bell, BellOff, Bookmark, Building2, Download, FileImage, Hash, Images, KeyRound, Laptop, LogOut, MailOpen, MessageSquareText, MessagesSquare, Moon, PenLine, Search,
+  Settings2, Shield, Smartphone, Smile, Type, UserPlus, UserRound, Users, WifiOff, Zap,
 } from '../../ui/Icon.tsx';
 
 /**
@@ -26,7 +26,8 @@ const accounts = (test: string) => ({ file: 'tests/e2e/app/accounts.spec.ts', te
 const pictures = (test: string) => ({ file: 'tests/e2e/app/pictures.spec.ts', test });
 const marks = (test: string) => ({ file: 'tests/e2e/app/marks.spec.ts', test });
 const profile = (test: string) => ({ file: 'tests/e2e/app/profile.spec.ts', test });
-const server = (file: 'accounts' | 'activity' | 'hosted' | 'messages' | 'migrations' | 'realtime' | 'search' | 'workspaces', test: string) => ({ file: `tests/integration/${file}.test.ts`, test });
+const data = (test: string) => ({ file: 'tests/e2e/app/data.spec.ts', test });
+const server = (file: 'accounts' | 'activity' | 'hosted' | 'messages' | 'migrations' | 'pilot' | 'realtime' | 'search' | 'workspaces', test: string) => ({ file: `tests/integration/${file}.test.ts`, test });
 
 export const TODAY: readonly FeatureGroup[] = [
   {
@@ -77,6 +78,8 @@ export const TODAY: readonly FeatureGroup[] = [
       { icon: Shield, title: 'Clear roles', text: 'Owners and admins look after people and settings.', proof: [server('workspaces', 'follows the permission table')] },
       { icon: KeyRound, title: 'Sign in with Google', text: 'No extra password to remember.', proof: [accounts('somebody new gets an account without a password')] },
       { icon: Users, title: 'Your devices at a glance', text: 'See where you are signed in and end any session.', proof: [accounts('people see where they are signed in, and end it from anywhere')] },
+      { icon: Smartphone, title: 'Two-step sign-in', text: 'Protect your account with a code from an app on your phone.', proof: [data('asks for a code from the phone after the password, and lets a recovery code replace it once'), server('pilot', 'asks for a code after the password, once per code, and lets nobody in with the password alone')] },
+      { icon: Download, title: 'Take your data with you', text: 'Download the conversations you can read, with their pictures, whenever you like. Or delete the whole workspace.', proof: [data('shows what is used, hands the data over, and closes the workspace for everybody'), server('pilot', 'hands over what this person can read, and nothing else'), server('pilot', 'closes a workspace at once, forgets it after a week, and leaves the others alone')] },
       { icon: LogOut, title: 'Access ends at once', text: 'Remove somebody and their open windows lose the conversation.', proof: [server('workspaces', 'cuts a removed member off at once, from every address they knew'), talk('a removed member and a stranger get nothing')] },
     ],
   },
@@ -85,7 +88,6 @@ export const TODAY: readonly FeatureGroup[] = [
 /** Work that is planned and not finished. Shown as such, without a date. */
 export const NEXT = [
   { title: 'Reviews with real clients', demo: true },
-  { title: 'Export of your workspace' },
   { title: 'Calls' },
 ] as const;
 

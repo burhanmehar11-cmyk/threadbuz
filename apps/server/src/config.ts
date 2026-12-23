@@ -57,7 +57,13 @@ const Env = z.object({
   MAIL_AUTH_RESERVE: z.coerce.number().int().min(0).default(40),
 
   /** `local` keeps pictures in FILE_ROOT on this machine. `database` keeps them in PostgreSQL, for hosts without a disk that lasts. */
-  FILE_DRIVER: z.enum(['local', 'database']).default('local'),
+  FILE_DRIVER: z.enum(['local', 'database', 's3']).default('local'),
+  /** `s3` keeps them in a private bucket of an S3-compatible service. What was stored in the database before stays readable. */
+  S3_ENDPOINT: z.url({ protocol: /^https?$/ }).optional(),
+  S3_REGION: z.string().default('auto'),
+  S3_BUCKET: z.string().regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/).optional(),
+  S3_ACCESS_KEY_ID: z.string().optional(),
+  S3_SECRET_ACCESS_KEY: z.string().optional(),
   FILE_ROOT: z.string().default('./var/private'),
   MAX_UPLOAD_BYTES: z.coerce.number().int().min(1).max(52_428_800).default(10_485_760),
   /** The most all workspaces together may store. Without it only each workspace's plan counts. */
@@ -76,6 +82,9 @@ const Env = z.object({
   ENABLE_WEB_PUSH: flag.default(false),
   ENABLE_MEDIA_CALLS: flag.default(false),
   REQUIRE_PRIVILEGED_MFA: flag.default(false),
+  /** How long a workspace whose owner deleted it can still be brought back by the operator. Nobody can open it meanwhile. */
+  DELETION_DAYS: z.coerce.number().int().min(1).max(30).default(7),
+  AUDIT_RETENTION_DAYS: z.coerce.number().int().min(30).max(3650).default(365),
   EVENT_RETENTION_DAYS: z.coerce.number().int().min(1).max(365).default(14),
 });
 
@@ -110,12 +119,14 @@ export function loadConfig(source: Record<string, string | undefined> = process.
   if (env.BILLING_DRIVER === 'fixture' && (env.BILLING_WEBHOOK_SECRET?.length ?? 0) < 32) {
     problems.push('BILLING_WEBHOOK_SECRET of at least 32 characters is required when BILLING_DRIVER=fixture');
   }
+  if (env.FILE_DRIVER === 's3') for (const key of ['S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'] as const) if (!env[key]) problems.push(`${key} is required when FILE_DRIVER=s3`);
   if (env.MAIL_AUTH_RESERVE > env.MAIL_DAILY_LIMIT) problems.push('MAIL_AUTH_RESERVE cannot exceed MAIL_DAILY_LIMIT');
   if (hosted) {
     if (origin.protocol !== 'https:') problems.push('APP_ORIGIN must use https outside development');
     if (local) problems.push('APP_ORIGIN cannot be a localhost address outside development');
     if (env.MAIL_DRIVER === 'mailpit') problems.push('MAIL_DRIVER=mailpit is a development mail viewer');
     if (env.MAIL_DRIVER === 'resend' && LOCAL_SENDER.test(env.MAIL_FROM)) problems.push('MAIL_FROM must be a sender address that the mail provider has confirmed');
+    if (env.FILE_DRIVER === 's3' && env.S3_ENDPOINT && !env.S3_ENDPOINT.startsWith('https:')) problems.push('S3_ENDPOINT must use https outside development');
     if (env.BILLING_DRIVER === 'fixture') problems.push('BILLING_DRIVER=fixture is for tests');
     for (const key of ['DATABASE_URL', 'WORKER_DATABASE_URL', 'REVIEW_DATABASE_URL', 'OPS_DATABASE_URL'] as const) {
       const { password } = new URL(env[key]);

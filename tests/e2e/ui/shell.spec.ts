@@ -169,7 +169,7 @@ test.describe('states', () => {
     await expect(page.locator('html')).toHaveClass(/dark/);
     await page.reload();
     await expect(page.locator('html')).toHaveClass(/dark/);
-    expect(await page.evaluate(() => getComputedStyle(document.querySelector('.main')!).backgroundColor)).toBe('rgb(25, 26, 32)');
+    await expect(page.locator('.main')).toHaveCSS('background-color', 'rgb(25, 26, 32)');
   });
 });
 

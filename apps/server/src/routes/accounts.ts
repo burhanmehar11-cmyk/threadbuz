@@ -17,11 +17,13 @@ import {
   SiteSession,
   VerifyEmailInput,
 } from '@threadbuz/contracts';
+import { PasswordInput, TwoStepCodes, TwoStepInput, TwoStepSetup } from '@threadbuz/contracts';
 import { withUser } from '@threadbuz/db';
 import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
 import type { Bridge } from '../auth/bridge.ts';
+import type { Confirmation } from '../auth/confirm.ts';
 import type { Sessions } from '../auth/session.ts';
 import type { Config } from '../config.ts';
 import type { Router } from '../http/route.ts';
@@ -30,7 +32,7 @@ import { AppError } from '../lib/errors.ts';
 import { takeShared } from '../lib/limits.ts';
 import { listWorkspaces } from '../services/workspaces.ts';
 
-export function accountRoutes(app: FastifyInstance, route: Router, { config, pool, bridge, sessions }: { config: Config; pool: pg.Pool; bridge: Bridge; sessions: Sessions }): void {
+export function accountRoutes(app: FastifyInstance, route: Router, { config, pool, bridge, confirm, sessions }: { config: Config; pool: pg.Pool; bridge: Bridge; confirm: Confirmation; sessions: Sessions }): void {
   const mailEnabled = config.MAIL_DRIVER !== 'none';
   const needMail = () => {
     if (!mailEnabled) throw new AppError('not_found');
@@ -68,6 +70,34 @@ export function accountRoutes(app: FastifyInstance, route: Router, { config, poo
       body: { email: body.email, password: body.password, rememberMe: body.remember },
     });
     return { next: result.twoFactorRedirect ? ('two_factor' as const) : ('done' as const) };
+  });
+
+  const code = (body: { code: string }) => body.code.replace(/[\s-]/g, '');
+  // The second step. Which account it is about stands in a short-lived cookie that the first step set.
+  route.open('POST', '/api/v1/auth/two-step', { body: TwoStepInput, response: Ok }, async ({ request, reply, body }) => {
+    if (body.recovery) await bridge.call(request, reply, 'POST', '/two-factor/verify-backup-code', { body: { code: body.code.trim() } });
+    else await bridge.call(request, reply, 'POST', '/two-factor/verify-totp', { body: { code: code(body) } });
+    return OK;
+  });
+  route.user('POST', '/api/v1/auth/two-step/start', { body: PasswordInput, response: TwoStepSetup }, async ({ request, reply, body, me }) => {
+    await confirm(me, body.password);
+    const { totpURI, backupCodes } = await bridge.call<{ totpURI: string; backupCodes: string[] }>(request, reply, 'POST', '/two-factor/enable', { body: { password: body.password } });
+    return { uri: totpURI, secret: new URL(totpURI).searchParams.get('secret') ?? '', codes: backupCodes };
+  });
+  route.user('POST', '/api/v1/auth/two-step/confirm', { body: TwoStepInput, response: Ok }, async ({ request, reply, body, me }) => {
+    await takeShared(pool, `code:${me.userId}`, 20, 900);
+    await bridge.call(request, reply, 'POST', '/two-factor/verify-totp', { body: { code: code(body) } });
+    return OK;
+  });
+  route.user('POST', '/api/v1/auth/two-step/codes', { body: PasswordInput, response: TwoStepCodes }, async ({ request, reply, body, me }) => {
+    await confirm(me, body.password);
+    const { backupCodes } = await bridge.call<{ backupCodes: string[] }>(request, reply, 'POST', '/two-factor/generate-backup-codes', { body: { password: body.password } });
+    return { codes: backupCodes };
+  });
+  route.user('POST', '/api/v1/auth/two-step/off', { body: PasswordInput, response: Ok }, async ({ request, reply, body, me }) => {
+    await confirm(me, body.password);
+    await bridge.call(request, reply, 'POST', '/two-factor/disable', { body: { password: body.password } });
+    return OK;
   });
 
   // The answer never says whether the address already has an account. Its owner is told by mail.

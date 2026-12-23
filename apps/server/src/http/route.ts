@@ -38,6 +38,8 @@ export interface Actor {
   workspaceId: string;
   userId: string;
   role: Role;
+  /** Managing waits until this account asks for a second step at sign-in. */
+  needsTwoStep?: boolean;
   requestId: string;
 }
 interface WorkspaceCall<P extends Schema, Q extends Schema, B extends Schema> extends UserCall<P, Q, B> {
@@ -57,7 +59,7 @@ const TX = {
   snapshot: { readOnly: true, isolation: 'repeatable read' },
 } satisfies Record<string, TxOptions>;
 /** One transaction that can see only this workspace, on behalf of the person who asked. */
-type Within = <T>(tx: keyof typeof TX, work: (db: Db, actor: Actor) => Promise<T>) => Promise<T>;
+export type Within = <T>(tx: keyof typeof TX, work: (db: Db, actor: Actor) => Promise<T>) => Promise<T>;
 
 /** What a handler returns that sent its bytes itself. The reply won't do: waiting for it means waiting until it has arrived. */
 export const SENT = { sent: true } as const;
@@ -132,7 +134,9 @@ export function createRouter(app: FastifyInstance, { config, pool, sessions }: {
           async (db) => {
             const { role } = await db.one<{ role: Role | null }>(sql`SELECT authz.my_role() AS role`);
             if (!role) throw new AppError('not_found');
-            return work(db, { ...context, role, requestId: call.request.id });
+            const strict = config.REQUIRE_PRIVILEGED_MFA && role !== 'member' && !call.me.mfaEnabled;
+            const needsTwoStep = strict && (await db.one<{ own: boolean }>(sql`SELECT authz.has_password() AS own`)).own;
+            return work(db, { ...context, role, requestId: call.request.id, ...(needsTwoStep ? { needsTwoStep } : {}) });
           },
           TX[tx],
         );
@@ -156,4 +160,5 @@ export type Router = ReturnType<typeof createRouter>;
 export const isManager = (actor: Actor) => actor.role === 'owner' || actor.role === 'admin';
 export function requireManager(actor: Actor): void {
   if (!isManager(actor)) throw new AppError('forbidden');
+  if (actor.needsTwoStep) throw new AppError('mfa_required');
 }
