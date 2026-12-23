@@ -1,7 +1,7 @@
-import { LIMITS, type Member } from '@threadbuz/contracts';
+import { LIMITS, type EditMessageInput, type Member } from '@threadbuz/contracts';
 import { useEffect, useRef, useState } from 'react';
 import { messageOf } from '../data/api.ts';
-import { mentionedIds } from '../lib/compose.ts';
+import { named } from '../lib/compose.ts';
 import { useEscapeLayer } from '../lib/escape.ts';
 import type { TimelineMessage } from '../lib/view.ts';
 import { Button } from '../ui/Button.tsx';
@@ -12,7 +12,7 @@ interface MessageEditorProps {
   members: Member[];
   allowEveryone?: boolean;
   /** Rejects with a message for the person. The text stays in the box. */
-  onSave: (body: string, mentionIds: string[], revision: number) => Promise<void>;
+  onSave: (change: Required<EditMessageInput>) => Promise<void>;
   onClose: () => void;
 }
 
@@ -32,7 +32,7 @@ export function MessageEditor({ message, members, allowEveryone, onSave, onClose
     setBusy(true);
     setError(null);
     try {
-      await onSave(body, mentionedIds(body, members), revision);
+      await onSave({ body, revision, ...named(body, members) });
       onClose();
     } catch (failure) {
       setBusy(false);

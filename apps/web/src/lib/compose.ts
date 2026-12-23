@@ -1,4 +1,5 @@
 import type { Member } from '@threadbuz/contracts';
+import { parseMessage, type Inline, type MentionTarget } from './richtext.ts';
 
 export interface Edit {
   text: string;
@@ -46,22 +47,27 @@ export function triggerAt(text: string, caret: number): Trigger | null {
 
 export const EVERYONE = { userId: null, label: 'channel' } as const;
 
-/** People named with "@Name" in the text. Longest names first, so "Ann Lee" wins over "Ann". */
-export function mentionedIds(text: string, members: readonly Member[]): string[] {
-  const found = new Set<string>();
-  let rest = text;
-  for (const member of [...members].sort((a, b) => b.displayName.length - a.displayName.length)) {
-    const token = `@${member.displayName}`;
-    let at = rest.indexOf(token);
-    while (at >= 0) {
-      const before = rest[at - 1];
-      const after = rest[at + token.length];
-      if (!(before && /[\p{L}\p{N}_]/u.test(before)) && !(after && /[\p{L}\p{N}_]/u.test(after))) {
-        found.add(member.userId);
-        rest = rest.slice(0, at) + ' '.repeat(token.length) + rest.slice(at + token.length);
-      }
-      at = rest.indexOf(token, at + 1);
+/**
+ * Whom a text names, read the way it is shown later: the longest name wins, and an example in code names nobody.
+ * Where two people have the same name, both are meant.
+ */
+export function mentionsIn(text: string, members: readonly Member[]): MentionTarget[] {
+  const targets: MentionTarget[] = [...members.map(({ userId, displayName }) => ({ userId, label: displayName })), EVERYONE];
+  const labels = new Set<string>();
+  const visit = (parts: readonly Inline[]) => {
+    for (const part of parts) {
+      if (part.type === 'mention') labels.add(part.label);
+      else if ('children' in part) visit(part.children);
     }
+  };
+  for (const block of parseMessage(text, targets)) {
+    if (block.type === 'line') visit(block.children);
+    else if (block.type !== 'code') (block.type === 'quote' ? block.lines : block.items).forEach(visit);
   }
-  return [...found];
+  return targets.filter((target) => labels.has(target.label));
+}
+/** The same for a request to the server. */
+export function named(text: string, members: readonly Member[]): { mentionIds: string[]; mentionEveryone: boolean } {
+  const mentions = mentionsIn(text, members);
+  return { mentionIds: mentions.flatMap((mention) => mention.userId ?? []).slice(0, 50), mentionEveryone: mentions.some((mention) => mention.userId === null) };
 }

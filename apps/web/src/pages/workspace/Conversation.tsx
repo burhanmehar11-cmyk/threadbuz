@@ -1,9 +1,12 @@
-import type { Message, Room, RoomMembers } from '@threadbuz/contracts';
-import { useQuery } from '@tanstack/react-query';
+import type { Message, Room } from '@threadbuz/contracts';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Explained, isCode, messageOf } from '../../data/api.ts';
 import type { Feed } from '../../data/feed.ts';
+import { roomMembersKey, roomMembersQuery } from '../../data/lists.ts';
 import type { Typist } from '../../data/workspace.ts';
+import { listed } from '../../lib/activity.ts';
+import { mentionsIn } from '../../lib/compose.ts';
 import { draftKey } from '../../lib/drafts.ts';
 import { mayShare, reviewsOf } from '../../lib/reviews.ts';
 import { useStore } from '../../lib/store.ts';
@@ -17,11 +20,12 @@ import { Timeline } from '../../room/Timeline.tsx';
 import { Button } from '../../ui/Button.tsx';
 import { Dialog } from '../../ui/Dialog.tsx';
 import { Empty } from '../../ui/Empty.tsx';
-import { MessageSquare, Pin } from '../../ui/Icon.tsx';
+import { MessageSquare } from '../../ui/Icon.tsx';
 import type { Anchor } from '../../ui/Menu.tsx';
 import { useToast } from '../../ui/Toast.tsx';
 import { useShell } from './context.ts';
 import { Files } from './Files.tsx';
+import { Pins } from './lists/Pins.tsx';
 import { ReviewList } from './reviews/Reviews.tsx';
 import { RoomMenu } from './RoomMenu.tsx';
 
@@ -39,6 +43,45 @@ export function lockReason(view: WorkspaceView, room: Room): 'join' | 'archived'
   return null;
 }
 
+/** Runs when the person turns to another tab, window or app. */
+function useLeaving(leave: () => void): void {
+  useEffect(() => {
+    const hidden = () => document.visibilityState === 'hidden' && leave();
+    window.addEventListener('blur', leave);
+    document.addEventListener('visibilitychange', hidden);
+    return () => {
+      window.removeEventListener('blur', leave);
+      document.removeEventListener('visibilitychange', hidden);
+    };
+  }, [leave]);
+}
+
+/** Whoever is named but not in the channel would never know. */
+function useOutsiders(room: Room) {
+  const view = useWorkspaceView();
+  const { store } = useShell();
+  const toast = useToast();
+  const client = useQueryClient();
+  const inside = useQuery(roomMembersQuery(store, room)).data?.userIds;
+  return (named: readonly string[]) => {
+    if (room.kind === 'dm' || !inside) return;
+    const people = named.filter((id) => !inside.includes(id) && view.memberById.get(id)?.status === 'active');
+    if (!people.length) return;
+    const [who, where] = [listed(people.map((id) => personOf(view, id).displayName)), roomLabel(view, room)];
+    const add = async () => {
+      try {
+        for (const id of people) await store.api.put(`/rooms/${room.id}/members/${id}`);
+        toast(`${who} ${people.length > 1 ? 'were' : 'was'} added to ${where}.`);
+      } catch (error) {
+        toast(messageOf(error), { tone: 'error' });
+      }
+      void store.refreshRooms();
+      void client.invalidateQueries({ queryKey: roomMembersKey(store, room.id) });
+    };
+    toast(`${who} ${people.length > 1 ? 'aren’t' : 'isn’t'} in ${where} and won’t be notified.`, { action: { label: 'Add to channel', run: () => void add() } });
+  };
+}
+
 /** Actions, editing and deleting, shared by the conversation and its threads. */
 function useMessages(room: Room, feed: Feed, rootId: string | null) {
   const view = useWorkspaceView();
@@ -48,11 +91,20 @@ function useMessages(room: Room, feed: Feed, rootId: string | null) {
   const [removing, setRemoving] = useState<TimelineMessage | null>(null);
   const outbox = useStore(store.outbox);
   const shares = mayShare(useStore(store).boot!);
+  const { members } = view;
   const meId = view.me.userId;
-  const unsent = useMemo(() => (outbox.items.length ? store.outbox.view(room.id, rootId, meId) : []), [outbox.items, store, room.id, rootId, meId]);
+  const missed = useOutsiders(room);
+  const unsent = useMemo(
+    () => (outbox.items.length ? store.outbox.view(room.id, rootId, meId).map((message) => ({ ...message, mentions: mentionsIn(message.body, members) })) : []),
+    [outbox.items, store, room.id, rootId, meId, members],
+  );
 
-  const actions = useMemo<MessageActions>(
-    () => ({
+  const actions = useMemo<MessageActions>(() => {
+    const failed = (error: unknown) => toast(messageOf(error), { tone: 'error' });
+    return {
+      react: (message, emoji) => void store.marks.react(message, emoji).catch(failed),
+      toggleSaved: (message) => void store.marks.save(message, message.saved ? null : 'open').catch(failed),
+      togglePinned: (message) => void store.marks.pin(message, !message.pinned).catch(failed),
       openThread: (message) => go(`c/${room.id}/t/${message.id}`),
       copyLink: (message) => {
         const path = message.rootId ? `c/${room.id}/t/${message.rootId}` : `c/${room.id}`;
@@ -66,11 +118,11 @@ function useMessages(room: Room, feed: Feed, rootId: string | null) {
       openImage: ({ files, senderId, createdAt }, fileId) => open({ kind: 'pictures', shots: files.map((file) => ({ file, senderId, at: createdAt })), start: files.findIndex((file) => file.id === fileId) }),
       openReview: (id) => open({ kind: 'review', id }),
       ...(shares ? { requestReview: (message) => open({ kind: 'request-review', message }) } : {}),
-    }),
-    [go, open, room.id, shares, store, toast],
-  );
+    };
+  }, [go, open, room.id, shares, store, toast]);
   const send = (outgoing: Outgoing) => {
     store.outbox.add({ roomId: room.id, rootId, ...outgoing });
+    missed(outgoing.mentionIds);
     // Writing always continues at the end of the conversation.
     if (!rootId && feed.state.hasNewer) void feed.load();
   };
@@ -84,12 +136,13 @@ function useMessages(room: Room, feed: Feed, rootId: string | null) {
         <MessageEditor
           key={message.id}
           message={message}
-          members={view.members}
+          members={members}
           allowEveryone={room.kind !== 'dm'}
           onClose={() => setEditingId(null)}
-          onSave={async (body, mentionIds, revision) => {
+          onSave={async (change) => {
             try {
-              store.apply(await store.api.patch<Message>(`/messages/${message.id}`, { body, mentionIds, revision }));
+              store.apply(await store.api.patch<Message>(`/messages/${message.id}`, change));
+              missed(change.mentionIds.filter((id) => !message.mentions.some(({ userId }) => userId === id)));
             } catch (error) {
               if (isCode(error, 'stale_version')) throw new Explained('This message was changed somewhere else. Copy your text, then cancel to see the current version.', { cause: error });
               throw error;
@@ -195,23 +248,10 @@ export function Conversation({ room, target, inThread }: { room: Room; target: T
 
   // The line stays where reading stopped until the person leaves and comes back.
   const [unreadAfter, setUnreadAfter] = useState(() => (room.joined && room.unread > 0 ? room.lastReadSeq : null));
-  useEffect(() => {
-    const leave = () => setUnreadAfter(store.room(room.id)?.lastReadSeq ?? null);
-    const hidden = () => document.visibilityState === 'hidden' && leave();
-    window.addEventListener('blur', leave);
-    document.addEventListener('visibilitychange', hidden);
-    return () => {
-      window.removeEventListener('blur', leave);
-      document.removeEventListener('visibilitychange', hidden);
-    };
-  }, [store, room.id]);
+  useLeaving(useCallback(() => setUnreadAfter(store.room(room.id)?.lastReadSeq ?? null), [store, room.id]));
   const onSeen = useCallback((seq: string) => store.markRead(room.id, seq), [store, room.id]);
 
-  const members = useQuery({
-    queryKey: ['room-members', store.id, room.id, room.memberCount],
-    queryFn: ({ signal }) => store.api.get<RoomMembers>(`/rooms/${room.id}/members`, { signal }),
-    placeholderData: (previous) => previous,
-  });
+  const members = useQuery({ ...roomMembersQuery(store, room), placeholderData: (previous) => previous });
   const messages = useMemo<TimelineMessage[]>(() => (unsent.length && !state.hasNewer ? [...state.messages, ...unsent] : state.messages), [state.messages, state.hasNewer, unsent]);
   const status = state.status === 'gone' ? 'error' : state.status;
 
@@ -275,7 +315,7 @@ export function Conversation({ room, target, inThread }: { room: Room; target: T
       ) : tab === 'reviews' ? (
         <ReviewList roomId={room.id} />
       ) : (
-        <Empty icon={Pin} title="Nothing pinned">Pinned messages will be listed here.</Empty>
+        <Pins room={room} canPost={locked === null} onUnpin={actions.togglePinned!} />
       )}
       {menu ? <RoomMenu room={room} anchor={menu} onClose={() => setMenu(null)} /> : null}
       {dialog}
@@ -314,6 +354,7 @@ function Intro({ room, label, empty }: { room: Room; label: string; empty: boole
 export function Thread({ room, rootId, target }: { room: Room; rootId: string; target: Target | null }) {
   const view = useWorkspaceView();
   const { store, go } = useShell();
+  const toast = useToast();
   const feed = store.feed(room.id);
   const composer = useRef<ComposerHandle>(null);
   const { thread } = useStore(feed);
@@ -324,11 +365,23 @@ export function Thread({ room, rootId, target }: { room: Room; rootId: string; t
     void feed.openThread(rootId);
     return () => feed.closeThread();
   }, [feed, rootId]);
+  const onSeen = useCallback((seq: string) => store.markThreadRead(room.id, rootId, seq), [store, room.id, rootId]);
+  useLeaving(useCallback(() => feed.leaveThread(), [feed]));
+  const follow = (following: boolean) => {
+    feed.setThread(rootId, { following });
+    store.api.put(`/messages/${rootId}/thread/following`, { following }).then(
+      () => toast(following ? 'You’ll hear about new replies here.' : 'You won’t hear about new replies here.'),
+      (error: unknown) => {
+        feed.setThread(rootId, { following: !following });
+        toast(messageOf(error), { tone: 'error' });
+      },
+    );
+  };
 
   const messages = useMemo<TimelineMessage[]>(() => (current?.root ? [current.root, ...current.messages, ...unsent] : []), [current, unsent]);
   const status = current?.status ?? 'loading';
   return (
-    <ThreadPane roomLabel={roomLabel(view, room)} onClose={() => go(`c/${room.id}`)}>
+    <ThreadPane roomLabel={roomLabel(view, room)} following={current?.following ?? false} {...(room.joined && status === 'ready' ? { onFollow: follow } : {})} onClose={() => go(`c/${room.id}`)}>
       {status === 'gone' ? (
         <Empty icon={MessageSquare} title="This thread isn’t available">It may have been removed, or the link is incomplete.</Empty>
       ) : (
@@ -342,6 +395,8 @@ export function Thread({ room, rootId, target }: { room: Room; rootId: string; t
             loadingOlder={current?.loadingOlder ?? false}
             onLoadOlder={() => void feed.loadOlderReplies()}
             onRetry={() => void feed.openThread(rootId)}
+            unreadAfter={current?.unreadAfter ?? null}
+            onSeen={onSeen}
             target={target}
             canPost={locked === null}
             canRequestReview={room.kind !== 'dm' && locked === null}

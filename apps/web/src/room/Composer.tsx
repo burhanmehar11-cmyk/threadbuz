@@ -5,7 +5,7 @@ import { IconButton } from '../ui/Button.tsx';
 import { EmojiPicker } from '../ui/Emoji.tsx';
 import { AtSign, Icon, Plus, RefreshCw, SendHorizontal, Smile, Type, X } from '../ui/Icon.tsx';
 import type { Anchor } from '../ui/Menu.tsx';
-import { mentionedIds } from '../lib/compose.ts';
+import { named } from '../lib/compose.ts';
 import { useDraft } from '../lib/drafts.ts';
 import { fileSize } from '../lib/files.ts';
 import { setPrefs, usePrefs } from '../lib/prefs.ts';
@@ -16,6 +16,7 @@ export interface Outgoing {
   body: string;
   files: FileRef[];
   mentionIds: string[];
+  mentionEveryone: boolean;
 }
 export interface ComposerHandle {
   focus: () => void;
@@ -93,7 +94,7 @@ export function Composer({ ref, ...props }: ComposerProps) {
 
   const send = () => {
     if (!canSend) return;
-    onSend({ body, files: attachments.take(), mentionIds: mentionedIds(body, members) });
+    onSend({ body, files: attachments.take(), ...named(body, members) });
     setText('');
     setProblems([]);
     closePopup();

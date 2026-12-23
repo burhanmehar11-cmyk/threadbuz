@@ -7,7 +7,10 @@ export type RailSection = 'home' | 'dms' | 'activity' | 'files' | 'later';
 
 interface RailProps {
   section: RailSection | null;
+  /** Things that ask for attention get a number, those that are only good to know a dot. */
   activityCount: number;
+  activityDot?: boolean;
+  dmCount?: number;
   onSection: (section: RailSection) => void;
   onWorkspace: (anchor: HTMLElement) => void;
   onMore: (anchor: HTMLElement) => void;
@@ -21,16 +24,16 @@ export function WorkspaceIcon({ id, name, framed, size = 38 }: { id: string; nam
   );
 }
 
-export function Rail({ section, activityCount, onSection, onWorkspace, onMore, onCreate, onProfile }: RailProps) {
+export function Rail({ section, activityCount, activityDot = false, dmCount = 0, onSection, onWorkspace, onMore, onCreate, onProfile }: RailProps) {
   const { workspace, me, presenceOf } = useWorkspaceView();
-  const item = (id: RailSection, label: string, icon: LucideIcon, count = 0) => (
+  const item = (id: RailSection, label: string, icon: LucideIcon, count = 0, dot = false) => (
     <button key={id} type="button" className={`rail-item ${section === id ? 'selected' : ''}`} aria-current={section === id ? 'page' : undefined} onClick={() => onSection(id)}>
       <span>
         <Icon as={icon} size={22} />
-        {count ? <i className="badge">{count > 99 ? '99+' : count}</i> : null}
+        {count ? <i className="badge" aria-hidden="true">{count > 99 ? '99+' : count}</i> : dot ? <i className="dot" /> : null}
       </span>
       {label}
-      {count ? <span className="sr-only">, {count} unread</span> : null}
+      {count ? <span className="sr-only">, {count} unread</span> : dot ? <span className="sr-only">, something new</span> : null}
     </button>
   );
   return (
@@ -39,8 +42,8 @@ export function Rail({ section, activityCount, onSection, onWorkspace, onMore, o
         <WorkspaceIcon id={workspace.id} name={workspace.name} framed />
       </button>
       {item('home', 'Home', House)}
-      {item('dms', 'DMs', MessagesSquare)}
-      {item('activity', 'Activity', Bell, activityCount)}
+      {item('dms', 'DMs', MessagesSquare, dmCount)}
+      {item('activity', 'Activity', Bell, activityCount, activityDot)}
       {item('files', 'Files', File)}
       {item('later', 'Later', Bookmark)}
       <button type="button" className="rail-item" aria-haspopup="menu" onClick={(event) => onMore(event.currentTarget)}>

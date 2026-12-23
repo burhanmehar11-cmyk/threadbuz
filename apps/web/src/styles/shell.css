@@ -11,7 +11,8 @@
 .searchbar .find { flex: 1; justify-content: flex-start; gap: 10px; min-width: 0; height: 30px; margin-left: 8px; padding: 0 12px; background: #ffffff2b; color: #fff; font-size: 14px; }
 .searchbar .find:hover { background: #ffffff3e; }
 .find kbd { margin-left: auto; white-space: nowrap; opacity: .87; }
-.menu-btn { display: none; }
+.menu-btn { position: relative; display: none; }
+.menu-btn .dot { top: 8px; right: 7px; pointer-events: none; }
 
 .rail { flex: 0 0 72px; display: flex; flex-direction: column; align-items: center; gap: 14px; min-height: 0; padding: 7px 0 12px; overflow: auto; scrollbar-width: none; color: #fff; }
 .rail-item { flex-direction: column; gap: 3px; min-width: 56px; font-size: 12px; font-weight: 550; }
@@ -19,6 +20,7 @@
 .rail-item:hover > span:first-child { background: #ffffff1f; }
 .rail-item.selected > span:first-child { background: #ffffff35; }
 .rail-item .badge { position: absolute; top: -3px; right: -7px; }
+.dot { position: absolute; top: 2px; right: 1px; width: 10px; height: 10px; border-radius: 50%; background: #fbccd9; box-shadow: 0 0 0 2px var(--rail); }
 .avatar.ws-icon { width: 38px; height: 38px; margin: 3px 0 6px; border-radius: 9px; background: linear-gradient(135deg, #fed0a8, #ff936d); color: #3b1934; font-size: 17px; font-weight: 850; letter-spacing: -1.3px; }
 .ws-icon.framed { box-shadow: 0 0 0 2px var(--rail), 0 0 0 4px #ffffffab; }
 .avatar.ws-icon.hue-1 { background: linear-gradient(135deg, #bfe3ff, #7fb7ff); color: #10294a; }
@@ -61,7 +63,7 @@ hr + .group { margin-top: 0; }
 .presence.online { background: var(--online); }
 .presence.offline { background: var(--side); border: 2px solid var(--away); }
 .rail .presence { box-shadow: 0 0 0 2px var(--rail); }
-.selected .presence, .surface .presence { box-shadow: 0 0 0 2px var(--bg); }
+.selected .presence, .surface .presence, .entries .presence { box-shadow: 0 0 0 2px var(--bg); }
 
 .surface { background: var(--bg); color: var(--fg); }
 .main, .thread { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--bg); }
@@ -110,7 +112,7 @@ hr + .group { margin-top: 0; }
   .channel { height: var(--touch); }
   .group-head { height: var(--touch); }
   .rail-item { min-height: var(--touch); }
-  .menu-btn, .topbar > .icon-btn { width: var(--touch); height: var(--touch); }
+  .menu-btn .icon-btn, .topbar > .icon-btn { width: var(--touch); height: var(--touch); }
   .searchbar .find { position: relative; }
   .searchbar .find::after { content: ''; position: absolute; inset: -6px 0; }
   .searchbar, .app.no-sidebar .searchbar { width: calc(100% - 128px); }

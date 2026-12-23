@@ -1,7 +1,8 @@
-import { CreateRoomInput, InviteInput, normalizeRoomName, UpdateRoomInput, type InviteResult, type Member, type Room, type RoomMembers, type RoomResult } from '@threadbuz/contracts';
+import { CreateRoomInput, InviteInput, normalizeRoomName, UpdateRoomInput, type InviteResult, type Member, type Room, type RoomResult } from '@threadbuz/contracts';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { messageOf } from '../../data/api.ts';
+import { roomMembersKey, roomMembersQuery } from '../../data/lists.ts';
 import { queryClient, signOut } from '../../data/session.ts';
 import { useForm } from '../../lib/form.ts';
 import { setPrefs, usePrefs, type Prefs } from '../../lib/prefs.ts';
@@ -194,12 +195,12 @@ function Members({ room }: { room: Room }) {
   const toast = useToast();
   const [adding, setAdding] = useState(false);
   const { manages } = useRoomActions(room);
-  const list = useQuery({ queryKey: ['room-members', store.id, room.id, room.memberCount], queryFn: ({ signal }) => store.api.get<RoomMembers>(`/rooms/${room.id}/members`, { signal }) });
+  const list = useQuery(roomMembersQuery(store, room));
   const change = useMutation({
     mutationFn: ({ userId, join }: { userId: string; join: boolean }) => (join ? store.api.put(`/rooms/${room.id}/members/${userId}`) : store.api.del(`/rooms/${room.id}/members/${userId}`)),
     onSuccess: async () => {
       await store.refreshRooms();
-      await queryClient.invalidateQueries({ queryKey: ['room-members', store.id, room.id] });
+      await queryClient.invalidateQueries({ queryKey: roomMembersKey(store, room.id) });
     },
     onError: (error) => toast(messageOf(error), { tone: 'error' }),
   });

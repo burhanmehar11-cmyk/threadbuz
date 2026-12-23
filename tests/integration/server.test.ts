@@ -112,7 +112,7 @@ describe('sample data', () => {
         expect(await withoutTenant(pool, (tx) => tx.one(count(table)))).toEqual({ n: 0 });
       }
       const inNorthstar = await withTenant(pool, { workspaceId: northstar!.id, userId: northstar!.burhan }, (tx) => tx.one<{ n: number }>(count('messages')));
-      expect(inNorthstar.n).toBe(17);
+      expect(inNorthstar.n).toBe(20);
       const inHarbor = await withTenant(pool, { workspaceId: harbor!.id, userId: harbor!.burhan }, (tx) => tx.one<{ n: number }>(count('messages')));
       expect(inHarbor.n).toBe(0);
       // Nora has never been a member of Northstar, so naming its id yields nothing.

@@ -10,7 +10,9 @@ import { createPool, sql, uuidv7, withTenant, withUser, type Db } from '@threadb
 import { loadConfig } from './config.ts';
 import { cleanPicture } from './files/pictures.ts';
 import { createStore } from './files/store.ts';
+import type { Actor } from './http/route.ts';
 import { attachFiles, finishFile, reserveFile } from './services/files.ts';
+import { saveMessage, setPin, setReaction } from './services/marks.ts';
 
 export const SEED_PASSWORD = 'northstar-demo';
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', 'postgres']);
@@ -35,8 +37,14 @@ interface Post {
   minute: number;
   /** Index of the post this one replies to. */
   replyTo?: number;
+  /** Whoever the text names with an @. */
+  names?: string;
   /** One of the example pictures that came with the prototype. */
   picture?: { file: string; name: string };
+  reactions?: Record<string, readonly string[]>;
+  /** Who pinned it, and who saved it for later. */
+  pinned?: string;
+  saved?: string;
 }
 const POSTS: Post[] = [
   { room: 'announcements', from: 'zoe', body: 'The studio review has moved to Friday at 2 PM.', minute: 1 },
@@ -48,14 +56,17 @@ const POSTS: Post[] = [
   { room: 'random', from: 'leo', body: 'What’s on your studio playlist? 🎧', minute: 7 },
   { room: '@zoe', from: 'zoe', body: 'Let’s review the creative after lunch.', minute: 8 },
   { room: '@leo', from: 'leo', body: 'I have two more options for the headline.', minute: 10 },
-  { room: '@maya', from: 'maya', body: 'Can you take a look at the new launch creative?', minute: 11 },
+  { room: '@maya', from: 'maya', body: 'Can you take a look at the new launch creative?', minute: 11, saved: 'burhan' },
   { room: '@ayaan', from: 'ayaan', body: 'The client likes the Friday launch date.', minute: 12 },
-  { room: 'sola-launch', from: 'zoe', body: 'Good morning, team! ☀️ Can we get the final Sola assets ready for Friday?', minute: 13 },
-  { room: 'sola-launch', from: 'maya', body: 'Here’s the updated hero for the launch. I went a little bolder with the orange.', minute: 18, picture: { file: 'sola.png', name: 'Sola — Launch hero.png' } },
+  { room: 'sola-launch', from: 'zoe', body: 'Good morning, team! ☀️ Can we get the final Sola assets ready for Friday?', minute: 13, reactions: { '🙌': ['ayaan', 'maya', 'leo'] }, pinned: 'zoe' },
+  { room: 'sola-launch', from: 'maya', body: 'Here’s the updated hero for the launch. I went a little bolder with the orange.', minute: 18, picture: { file: 'sola.png', name: 'Sola — Launch hero.png' }, reactions: { '🔥': ['ayaan', 'zoe', 'leo', 'burhan'], '🧡': ['zoe', 'leo'] } },
   { room: 'sola-launch', from: 'ayaan', body: 'Love the citrus slices. Can we use this for the landing page too?', minute: 21, replyTo: 12 },
   { room: 'sola-launch', from: 'maya', body: 'Definitely. I’ll export a wider crop for the site.', minute: 23, replyTo: 12 },
-  { room: 'sola-launch', from: 'leo', body: 'That color really pops. I’d keep the copy short: **A little sunshine in every sip.**', minute: 27 },
-  { room: 'sola-launch', from: 'ayaan', body: 'Burhan, can you review the creative before we send it to the client?', minute: 35 },
+  { room: 'sola-launch', from: 'leo', body: 'That color really pops. I’d keep the copy short: **A little sunshine in every sip.**', minute: 27, reactions: { '👍': ['maya', 'zoe'] } },
+  { room: 'sola-launch', from: 'ayaan', body: '@Burhan Javed can you review the creative before we send it to the client?', minute: 35, names: 'burhan' },
+  { room: 'marketing', from: 'burhan', body: 'Are the launch posts ready for Friday morning?', minute: 28, reactions: { '👀': ['maya'] } },
+  { room: 'marketing', from: 'leo', body: 'Two are. The third one waits for the final headline.', minute: 31, replyTo: 17 },
+  { room: 'marketing', from: 'ayaan', body: 'You’ll have it by noon.', minute: 33, replyTo: 17 },
 ];
 const UNREAD_FOR_OWNER = new Set(['announcements', 'design']);
 
@@ -126,19 +137,19 @@ export async function seed(env: NodeJS.ProcessEnv, log: (line: string) => void):
     }
 
     const store = createStore(loadConfig(env), app);
+    const actor = (key: string): Actor => ({ workspaceId, userId: id(key), role: 'member', requestId: 'seed' });
     /** Goes the way of every upload, so the sample has a preview and counts as used space. */
     const addPicture = async (key: string, roomId: string, messageId: string, { file, name }: NonNullable<Post['picture']>) => {
       const source = await readFile(new URL(`../../../prototype/${file}`, import.meta.url));
       const picture = await cleanPicture(source);
-      const actor = { workspaceId, userId: id(key), role: 'member' as const, requestId: 'seed' };
-      const reserved = await as(key, (db) => reserveFile(db, actor, roomId, { id: randomUUID(), name, bytes: source.length }, null));
+      const reserved = await as(key, (db) => reserveFile(db, actor(key), roomId, { id: randomUUID(), name, bytes: source.length }, null));
       if (!('slot' in reserved)) throw new Error('This upload is new');
       const { slot } = reserved;
       await store.put(slot.objectKey, picture.body);
       if (picture.preview) await store.put(slot.previewKey, picture.preview);
       await as(key, async (db) => {
         await finishFile(db, slot, name, source, picture, null);
-        await attachFiles(db, actor, roomId, messageId, [slot.id]);
+        await attachFiles(db, actor(key), roomId, messageId, [slot.id]);
       });
     };
 
@@ -155,8 +166,14 @@ export async function seed(env: NodeJS.ProcessEnv, log: (line: string) => void):
           INSERT INTO messages (id, workspace_id, room_id, sender_id, client_message_id, request_digest, root_id, body, created_seq, updated_seq, created_at)
           VALUES (${messageId}, ${workspaceId}, ${roomId}, ${id(post.from)}, ${randomUUID()}, ${createHash('sha256').update(post.body).digest()}, ${rootId}, ${post.body}, ${seq}, ${seq}, ${at})`);
         if (rootId) await db.exec(sql`UPDATE messages SET reply_count = reply_count + 1, last_reply_at = ${at}, updated_seq = ${seq} WHERE id = ${rootId}`);
+        const named = NORTHSTAR.filter((person) => person.key === post.names);
+        await db.exec(sql`SELECT authz.tell_people(${messageId}, ${named.map((person) => id(person.key))}::uuid[], ${named.map((person) => person.name)}::text[], false)`);
       });
       if (post.picture) await addPicture(post.from, roomId, messageId, post.picture);
+      for (const [emoji, people] of Object.entries(post.reactions ?? {})) for (const key of people) await as(key, (db) => setReaction(db, actor(key), messageId, emoji, true));
+      const { pinned, saved } = post;
+      if (pinned) await as(pinned, (db) => setPin(db, actor(pinned), messageId, true));
+      if (saved) await as(saved, (db) => saveMessage(db, actor(saved), messageId, 'open'));
       posted.push(messageId);
     }
     for (const person of NORTHSTAR) {

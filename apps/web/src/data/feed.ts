@@ -9,6 +9,14 @@ export interface ThreadState extends Loaded {
   status: FeedStatus;
   root: Message | null;
   loadingOlder: boolean;
+  /** Whether this person hears about new replies. */
+  following: boolean;
+  /** How far they have read. Null if the thread was never theirs. */
+  lastReadSeq: string | null;
+  /** The same when the thread was opened, which is where the "New" line belongs. */
+  unreadAfter: string | null;
+  /** Something in here is still in their activity list. */
+  waiting: boolean;
 }
 export interface FeedState extends Loaded {
   status: FeedStatus;
@@ -31,6 +39,7 @@ export class Feed extends Store<FeedState> {
   readonly roomId: string;
   readonly #api: Api;
   readonly #delivered: (messages: readonly Message[]) => void;
+  readonly #followed: (page: EventPage) => void;
   #position: string | null = null;
   #known = '0';
   /** Raised when the window is replaced. Answers to earlier questions are then dropped. */
@@ -38,11 +47,12 @@ export class Feed extends Store<FeedState> {
   #threadGeneration = 0;
   readonly #catchUp = fresh(() => this.#follow());
 
-  constructor(api: Api, roomId: string, delivered: (messages: readonly Message[]) => void = () => undefined) {
+  constructor(api: Api, roomId: string, delivered: (messages: readonly Message[]) => void = () => undefined, followed: (page: EventPage) => void = () => undefined) {
     super(EMPTY);
     this.#api = api;
     this.roomId = roomId;
     this.#delivered = delivered;
+    this.#followed = followed;
   }
 
   /** Shows the conversation: from memory if it is there, brought up to date in either case. */
@@ -121,19 +131,32 @@ export class Feed extends Store<FeedState> {
     if (open?.rootId === rootId && open.status === 'ready') return;
     const generation = ++this.#threadGeneration;
     const root = this.state.messages.find((message) => message.id === rootId) ?? null;
-    this.set({ thread: { rootId, status: 'loading', root, messages: [], hasOlder: false, hasNewer: false, loadingOlder: false } });
+    this.set({ thread: { rootId, status: 'loading', root, messages: [], hasOlder: false, hasNewer: false, loadingOlder: false, following: false, lastReadSeq: null, unreadAfter: null, waiting: false } });
     try {
       const page = await this.#api.get<ThreadPage>(`/messages/${rootId}/thread`);
       if (generation !== this.#threadGeneration) return;
       if (page.root.roomId !== this.roomId) return this.#patchThread({ status: 'gone', root: null });
       this.#at(page.headSeq);
-      this.#patchThread({ status: 'ready', root: page.root, messages: page.replies, hasOlder: page.hasOlder });
+      // A server from before followed threads, as after a rollback, sends none of the three.
+      const { following = false, lastReadSeq = null, waiting = false } = page as Partial<ThreadPage>;
+      this.#patchThread({ status: 'ready', root: page.root, messages: page.replies, hasOlder: page.hasOlder, following, lastReadSeq, unreadAfter: lastReadSeq, waiting });
       this.#delivered(page.replies);
       if (this.#behind()) void this.#catchUp();
     } catch (error) {
       if (generation !== this.#threadGeneration) return;
       this.#patchThread({ status: isCode(error, 'not_found') ? 'gone' : 'error' });
     }
+  }
+  /** Changes what this person has with the thread, if it is still the open one. Nobody unreads what they have read. */
+  setThread(rootId: string, change: Partial<Pick<ThreadState, 'following' | 'waiting'>> & { lastReadSeq?: string }): void {
+    const { thread } = this.state;
+    if (thread?.rootId !== rootId) return;
+    this.#patchThread({ ...change, lastReadSeq: change.lastReadSeq ? maxSeq(change.lastReadSeq, thread.lastReadSeq ?? '0') : thread.lastReadSeq });
+  }
+  /** The person turned to something else. What comes from now on is new when they return. */
+  leaveThread(): void {
+    const { thread } = this.state;
+    if (thread && thread.unreadAfter !== thread.lastReadSeq) this.#patchThread({ unreadAfter: thread.lastReadSeq });
   }
   closeThread(): void {
     this.#threadGeneration++;
@@ -181,6 +204,13 @@ export class Feed extends Store<FeedState> {
     this.#delivered(messages);
     if (next !== this.state) this.set(next);
   }
+  /** Whether a message is saved is known to one person only, so no event tells it. */
+  setSaved(id: string, saved: boolean): void {
+    const change = (messages: Message[]) => (messages.some((message) => message.id === id && message.saved !== saved) ? messages.map((message) => (message.id === id ? { ...message, saved } : message)) : messages);
+    const { messages, thread } = this.state;
+    const next = { messages: change(messages), thread: thread && { ...thread, messages: change(thread.messages), root: thread.root && change([thread.root])[0]! } };
+    if (next.messages !== messages || next.thread?.messages !== thread?.messages || next.thread?.root !== thread?.root) this.set(next);
+  }
   /** Forgets everything. Used when access ends. */
   purge(): void {
     this.#generation++;
@@ -218,6 +248,7 @@ export class Feed extends Store<FeedState> {
         // The server decides how far there is to go, unless another signal came in meanwhile.
         this.#known = this.#known === known ? page.headSeq : maxSeq(this.#known, page.headSeq);
         this.apply(page.messages);
+        this.#followed(page);
       } while (this.#behind());
     } catch (error) {
       if (generation === this.#generation) this.#failed(error, () => undefined);

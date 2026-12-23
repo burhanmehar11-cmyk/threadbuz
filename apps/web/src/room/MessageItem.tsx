@@ -1,11 +1,12 @@
 import { memo, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
-import type { FileRef, Member } from '@threadbuz/contracts';
+import type { FileRef, Member, Message } from '@threadbuz/contracts';
 import { localPicture } from '../data/attachments.ts';
 import { Avatar } from '../ui/Avatar.tsx';
 import { IconButton } from '../ui/Button.tsx';
 import { EmojiPicker } from '../ui/Emoji.tsx';
 import { Menu, type Anchor, type MenuItem } from '../ui/Menu.tsx';
 import { Bookmark, BookmarkCheck, Check, ChevronDown, ChevronRight, ClipboardCheck, Copy, Ellipsis, Icon, Link2, MailOpen, MessageSquare, PenLine, Pin, PinOff, Smile, Trash2 } from '../ui/Icon.tsx';
+import { listed } from '../lib/activity.ts';
 import { useFileUrl } from '../lib/files.ts';
 import { isEmojiOnly, plainPreview } from '../lib/richtext.ts';
 import { clock, clockFace, fullDate, when } from '../lib/time.ts';
@@ -42,6 +43,7 @@ export const MessageItem = memo(function MessageItem(props: MessageItemProps) {
   const reviews = reviewsOf(message);
   const { react, toggleSaved, togglePinned, markUnread, requestReview, openReview, openImage } = actions;
   const domId = `${inThread ? 'reply' : 'message'}-${message.id}`;
+  const reacted = ({ mine: own, userIds }: Message['reactions'][number]) => [...(own ? ['You'] : []), ...userIds.filter((id) => id !== meId).map(nameOf)];
 
   if (message.kind === 'system') {
     const { notice } = message;
@@ -124,8 +126,8 @@ export const MessageItem = memo(function MessageItem(props: MessageItemProps) {
                 className="pill"
                 aria-pressed={reaction.mine}
                 disabled={!canPost || !react}
-                title={reaction.userIds.map(nameOf).join(', ')}
-                aria-label={`${reaction.emoji} ${reaction.count}. ${reaction.mine ? 'Remove your reaction' : 'React with this'}`}
+                title={reacted(reaction).join(', ')}
+                aria-label={`${reaction.emoji} ${reaction.count}: ${listed(reacted(reaction))}. ${reaction.mine ? 'Remove your reaction' : 'React with this'}`}
                 onClick={() => react?.(message, reaction.emoji)}
               >
                 {reaction.emoji} <span>{reaction.count}</span>

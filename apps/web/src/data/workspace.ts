@@ -1,10 +1,12 @@
-import { compareSeq, type Bootstrap, type Message, type Room, type RoomHint, type RoomList, type RoomPreferencesInput, type TypingHint } from '@threadbuz/contracts';
+import { compareSeq, maxSeq, type Bootstrap, type EventPage, type Message, type Room, type RoomHint, type RoomList, type RoomPreferencesInput, type TypingHint } from '@threadbuz/contracts';
+import { activityOf } from '../lib/activity.ts';
 import { Rest } from '../lib/rest.ts';
 import { Store } from '../lib/store.ts';
 import { apiAs, isCode, type Api, type FailureCode } from './api.ts';
 import { Attachments, forgetPictures } from './attachments.ts';
 import { Feed } from './feed.ts';
 import { Live, type LiveState } from './live.ts';
+import { Marks } from './marks.ts';
 import { Outbox } from './outbox.ts';
 import { refreshMe } from './session.ts';
 import { countAfter, fresh } from './timeline.ts';
@@ -24,6 +26,8 @@ export interface WorkspaceState {
   typing: readonly Typist[];
   /** Raised whenever something about client reviews may have changed. */
   reviewsAt: number;
+  /** The same for a person's own lists: activity, saved messages, threads. */
+  listsAt: number;
 }
 
 const NOBODY: ReadonlySet<string> = new Set();
@@ -37,6 +41,10 @@ const TYPING_EVERY_MS = 2500;
 const IDLE_MS = 5 * 60_000;
 /** One failed request is not worth a banner. */
 const TROUBLE_MS = 1500;
+/** Longer than it takes to save what somebody has just read. */
+const COUNT_DELAY_MS = 1500;
+const roomRead = (roomId: string) => `/rooms/${roomId}/read`;
+const threadRead = (rootId: string) => `/messages/${rootId}/thread/read`;
 
 /** True while someone is actually looking at this page. */
 export const attentive = () => document.visibilityState === 'visible' && document.hasFocus();
@@ -50,6 +58,7 @@ export class WorkspaceStore extends Store<WorkspaceState> {
   readonly id: string;
   readonly api: Api;
   readonly outbox: Outbox;
+  readonly marks: Marks;
   readonly #live: Live;
   readonly #feeds = new Map<string, Feed>();
   readonly #attachments = new Map<string, Attachments>();
@@ -61,8 +70,10 @@ export class WorkspaceStore extends Store<WorkspaceState> {
   #troubleTimer: ReturnType<typeof setTimeout> | undefined;
   /** Raised by every local change to the room list. An answer from before the change is asked for again. */
   #epoch = 0;
+  /** Read positions on their way to the server, by the address that takes them. */
   readonly #reads = new Map<string, string>();
   #readTimer: ReturnType<typeof setTimeout> | undefined;
+  #countTimer: ReturnType<typeof setTimeout> | undefined;
   #ownReadAt = 0;
   #roomsTimer: ReturnType<typeof setTimeout> | undefined;
   #roomsAt = 0;
@@ -76,15 +87,27 @@ export class WorkspaceStore extends Store<WorkspaceState> {
   readonly refreshRooms = fresh(() => this.#rooms().catch(() => undefined));
 
   constructor(userId: string, id: string) {
-    super({ status: 'loading', error: null, boot: null, connection: 'online', online: NOBODY, away: NOBODY, typing: [], reviewsAt: 0 });
+    super({ status: 'loading', error: null, boot: null, connection: 'online', online: NOBODY, away: NOBODY, typing: [], reviewsAt: 0, listsAt: 0 });
     this.userId = userId;
     this.id = id;
     this.api = apiAs(userId, `/workspaces/${id}`, (failure) => this.#answered(failure));
     this.outbox = new Outbox(this.api, { userId, workspaceId: id }, (message) => {
       const feed = this.feed(message.roomId);
       feed.apply([message]);
+      // Whoever writes in a thread hears about the answers.
+      if (message.rootId) feed.setThread(message.rootId, { following: true, lastReadSeq: message.seq });
       void feed.hint(message.seq, message.roomId === this.#activeRoom);
     });
+    this.marks = new Marks(
+      this.api,
+      userId,
+      (message) => {
+        const feed = this.#feeds.get(message.roomId);
+        feed?.apply([message]);
+        feed?.setSaved(message.id, message.saved);
+      },
+      () => this.listsChanged(),
+    );
     this.#live = new Live(userId, id, {
       state: (state) => {
         this.#liveState = state;
@@ -100,7 +123,7 @@ export class WorkspaceStore extends Store<WorkspaceState> {
         const known = new Map(this.state.boot?.rooms.map((room) => [room.id, room.headSeq]));
         // Names, members and settings may have changed while the socket was away.
         if (again) {
-          this.reviewsChanged();
+          this.set({ reviewsAt: this.state.reviewsAt + 1, listsAt: this.state.listsAt + 1 });
           void this.refresh();
         } else if (this.state.boot && rooms.some((room) => known.get(room.roomId) !== room.headSeq)) this.#roomsSoon();
         this.outbox.resume();
@@ -108,7 +131,12 @@ export class WorkspaceStore extends Store<WorkspaceState> {
       room: (hint) => this.#onRoom(hint),
       workspace: ({ what }) => {
         if (what === 'read' && Date.now() - this.#ownReadAt < 2000) return;
-        if (what === 'read' || what === 'rooms') this.#roomsSoon();
+        const [word, id = ''] = what.split(':');
+        if (word === 'saved' || word === 'unsaved') {
+          for (const feed of this.#feeds.values()) feed.setSaved(id, word === 'saved');
+          this.listsChanged();
+        } else if (what === 'activity') this.activityChanged();
+        else if (what === 'read' || what === 'rooms') this.#roomsSoon();
         else if (what === 'reviews' || what === 'projects') this.reviewsChanged();
         else if (what === 'resync') void this.reconcile();
         else void this.refresh();
@@ -142,8 +170,9 @@ export class WorkspaceStore extends Store<WorkspaceState> {
     forgetPictures();
     this.#timers.forEach(clearInterval);
     clearTimeout(this.#troubleTimer);
+    clearTimeout(this.#countTimer);
     clearTimeout(this.#roomsTimer);
-    this.#roomsTimer = undefined;
+    this.#countTimer = this.#roomsTimer = undefined;
     document.removeEventListener('visibilitychange', this.#onAttention);
     for (const type of ['focus', 'blur'] as const) window.removeEventListener(type, this.#onAttention);
     for (const type of ['online', 'offline'] as const) window.removeEventListener(type, this.#onNetwork);
@@ -158,7 +187,7 @@ export class WorkspaceStore extends Store<WorkspaceState> {
   feed(roomId: string): Feed {
     let feed = this.#feeds.get(roomId);
     if (feed) this.#feeds.delete(roomId);
-    else feed = new Feed(this.api, roomId, (messages) => this.outbox.delivered(messages));
+    else feed = new Feed(this.api, roomId, (messages) => this.outbox.delivered(messages), (page) => this.#heard(feed!, page));
     this.#feeds.set(roomId, feed);
     if (this.#feeds.size > FEEDS_KEPT) {
       const oldest = [...this.#feeds.keys()].find((id) => id !== this.#activeRoom && id !== roomId);
@@ -197,10 +226,21 @@ export class WorkspaceStore extends Store<WorkspaceState> {
   }
   markRead(roomId: string, seq: string): void {
     const room = this.room(roomId);
-    if (!room?.joined || compareSeq(seq, room.lastReadSeq) <= 0) return;
-    this.#patchRoom(roomId, { lastReadSeq: seq, unread: 0, mentions: 0 });
-    this.#reads.set(roomId, seq);
-    this.#readTimer ??= setTimeout(() => this.#flushReads(), READ_DELAY_MS);
+    // Even in what they have read somebody can be named later, by an edit.
+    if (!room?.joined || (compareSeq(seq, room.lastReadSeq) <= 0 && !room.mentions)) return;
+    const lastReadSeq = maxSeq(seq, room.lastReadSeq);
+    this.#patchRoom(roomId, { lastReadSeq, unread: 0, mentions: 0 });
+    this.#report(roomRead(roomId), lastReadSeq);
+  }
+  /** The same for the open thread. In one that was never theirs, nothing waits for them. */
+  markThreadRead(roomId: string, rootId: string, seq: string): void {
+    const feed = this.#feeds.get(roomId);
+    const thread = feed?.state.thread;
+    if (thread?.rootId !== rootId || thread.lastReadSeq === null) return;
+    if (compareSeq(seq, thread.lastReadSeq) <= 0 && !thread.waiting) return;
+    const lastReadSeq = maxSeq(seq, thread.lastReadSeq);
+    feed!.setThread(rootId, { lastReadSeq, waiting: false });
+    this.#report(threadRead(rootId), lastReadSeq);
   }
   /** Shown at once, and taken back if the server says no. */
   async setPreferences(roomId: string, change: RoomPreferencesInput): Promise<void> {
@@ -227,10 +267,19 @@ export class WorkspaceStore extends Store<WorkspaceState> {
     this.set({ reviewsAt: this.state.reviewsAt + 1 });
     this.#roomsSoon();
   }
+  /** Whatever lists messages asks again. */
+  listsChanged(): void {
+    this.set({ listsAt: this.state.listsAt + 1 });
+  }
+  /** The same, with the numbers in the menu. */
+  activityChanged(): void {
+    this.listsChanged();
+    this.#roomsSoon();
+  }
   /** Asks the server what is new, without waiting for a signal. */
   async reconcile(): Promise<void> {
     this.#checkedAt = Date.now();
-    this.set({ reviewsAt: this.state.reviewsAt + 1 });
+    this.set({ reviewsAt: this.state.reviewsAt + 1, listsAt: this.state.listsAt + 1 });
     await (this.state.boot ? this.refreshRooms() : this.refresh());
     if (this.#activeRoom) await this.feed(this.#activeRoom).check();
   }
@@ -243,6 +292,20 @@ export class WorkspaceStore extends Store<WorkspaceState> {
     const typing = this.state.typing.filter((item) => item.roomId !== roomId);
     // Whoever just wrote is done typing. If not, the next keystroke says so.
     if (typing.length !== this.state.typing.length) this.set({ typing });
+  }
+  /** Replies, names and reactions can concern this person without making the open conversation unread. */
+  #heard(feed: Feed, { events, messages }: EventPage): void {
+    if (!events.some((event) => event.actorId !== this.userId)) return;
+    const named = (message: Message) => message.senderId !== this.userId && message.mentions.some(({ userId }) => userId === null || userId === this.userId);
+    const { thread } = feed.state;
+    // From the moment it names them, the open thread is theirs too.
+    if (thread && messages.some((message) => message.rootId === thread.rootId && named(message))) feed.setThread(thread.rootId, { waiting: true, lastReadSeq: '0', ...(thread.lastReadSeq === null ? { following: true } : {}) });
+    if (this.#countTimer || !messages.some((message) => message.rootId !== null || message.senderId === this.userId || named(message))) return;
+    // What is on the screen is read within a moment. Asking before that would show a number that is gone at once.
+    this.#countTimer = setTimeout(() => {
+      this.#countTimer = undefined;
+      this.#roomsSoon();
+    }, attentive() ? COUNT_DELAY_MS : 0);
   }
   /** The open conversation knows its own state better than the list does. */
   #fromFeed(roomId: string): void {
@@ -262,24 +325,31 @@ export class WorkspaceStore extends Store<WorkspaceState> {
     if (mine) this.#epoch++;
     this.set({ boot: { ...boot, rooms: boot.rooms.map((room) => (room.id === roomId ? { ...room, ...change } : room)) } });
   }
+  #report(path: string, seq: string): void {
+    this.#reads.set(path, seq);
+    this.#readTimer ??= setTimeout(() => this.#flushReads(), READ_DELAY_MS);
+  }
   #flushReads(leaving = false): void {
     clearTimeout(this.#readTimer);
     this.#readTimer = undefined;
-    for (const [roomId, seq] of this.#reads) {
+    for (const [path, seq] of this.#reads) {
       this.#ownReadAt = Date.now();
-      this.api.put(`/rooms/${roomId}/read`, { seq }, { keepalive: leaving }).then(
-        () => this.#readSaved(roomId, seq),
+      this.api.put(path, { seq }, { keepalive: leaving }).then(
+        () => this.#readSaved(path, seq),
         (error: unknown) => {
           // Reading still counts when the network returns. The next round sends it.
-          if (!isCode(error, 'offline', 'unavailable', 'rate_limited')) this.#readSaved(roomId, seq);
+          if (!isCode(error, 'offline', 'unavailable', 'rate_limited')) this.#readSaved(path, seq);
         },
       );
     }
   }
-  #readSaved(roomId: string, seq: string): void {
+  #readSaved(path: string, seq: string): void {
     this.#epoch++;
     this.#ownReadAt = Date.now();
-    if (this.#reads.get(roomId) === seq) this.#reads.delete(roomId);
+    if (this.#reads.get(path) === seq) this.#reads.delete(path);
+    // It may have been the last thing that waited for this person.
+    const { boot } = this.state;
+    if (boot && (activityOf(boot).unread || activityOf(boot).threads)) this.#roomsSoon();
   }
 
   /* Loading */
@@ -327,7 +397,7 @@ export class WorkspaceStore extends Store<WorkspaceState> {
   #keepReads(rooms: Room[]): Room[] {
     if (!this.#reads.size) return rooms;
     return rooms.map((room) => {
-      const seq = this.#reads.get(room.id);
+      const seq = this.#reads.get(roomRead(room.id));
       return seq && compareSeq(seq, room.lastReadSeq) > 0 ? { ...room, lastReadSeq: seq, unread: 0, mentions: 0 } : room;
     });
   }

@@ -11,6 +11,8 @@ export type SidebarPage = 'threads' | 'drafts' | 'reviews';
 interface SidebarProps {
   selectedRoomId: string | null;
   page: SidebarPage | null;
+  /** Threads with new replies. */
+  threadCount: number;
   draftCount: number;
   reviewCount: number;
   onRoom: (room: Room) => void;
@@ -117,11 +119,11 @@ export function Sidebar(props: SidebarProps) {
     );
   };
 
-  const page = (id: SidebarPage, label: string, icon: LucideIcon, count = 0) => (
-    <button type="button" className={`channel ${props.page === id ? 'selected' : ''}`} aria-current={props.page === id ? 'page' : undefined} onClick={() => props.onPage(id)}>
+  const page = (id: SidebarPage, label: string, icon: LucideIcon, count: number, what: string, news = false) => (
+    <button type="button" className={`channel ${props.page === id ? 'selected' : ''} ${news && count ? 'unread' : ''}`} aria-current={props.page === id ? 'page' : undefined} onClick={() => props.onPage(id)}>
       <Icon as={icon} />
       {label}
-      {count ? <span className="count">{count}<span className="sr-only"> open</span></span> : null}
+      {count ? <span className="count">{count > 99 ? '99+' : count}<span className="sr-only"> {what}</span></span> : null}
     </button>
   );
 
@@ -137,9 +139,9 @@ export function Sidebar(props: SidebarProps) {
         <IconButton icon={SquarePen} label="New message" onClick={props.onNewMessage} />
       </div>
       <nav className="channels" aria-label="Channels and direct messages">
-        {page('threads', 'Threads', MessageSquareText)}
-        {page('drafts', 'Drafts', SquarePen, props.draftCount)}
-        {page('reviews', 'All reviews', ClipboardCheck, props.reviewCount)}
+        {page('threads', 'Threads', MessageSquareText, props.threadCount, 'with new replies', true)}
+        {page('drafts', 'Drafts', SquarePen, props.draftCount, 'open')}
+        {page('reviews', 'All reviews', ClipboardCheck, props.reviewCount, 'open')}
         <hr />
         {starred.length ? group('starred', 'Starred', starred) : null}
         {group('channels', 'Channels', channels, { label: 'New channel', run: props.onCreateChannel }, (

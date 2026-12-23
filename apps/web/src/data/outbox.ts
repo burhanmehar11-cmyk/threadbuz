@@ -10,11 +10,13 @@ export interface Unsent {
   body: string;
   files: FileRef[];
   mentionIds: string[];
+  /** Missing in what an earlier version of this page left behind. */
+  mentionEveryone?: boolean;
   createdAt: string;
   state: 'waiting' | 'failed';
   error: string | null;
 }
-type NewMessage = Pick<Unsent, 'roomId' | 'rootId' | 'body' | 'files' | 'mentionIds'>;
+type NewMessage = Pick<Unsent, 'roomId' | 'rootId' | 'body' | 'files' | 'mentionIds' | 'mentionEveryone'>;
 
 const PREFIX = 'threadbuz.unsent.v1';
 /** Text found again after this long is not sent without asking. */
@@ -144,6 +146,7 @@ export class Outbox extends Store<{ items: readonly Unsent[] }> {
             rootId: item.rootId,
             fileIds: item.files.map((file) => file.id),
             mentionIds: item.mentionIds,
+            ...(item.mentionEveryone ? { mentionEveryone: true } : {}),
           });
           this.#sent(message);
           this.#remove([item.clientMessageId]);

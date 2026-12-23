@@ -81,7 +81,7 @@ export function ReviewList({ roomId }: { roomId?: string }) {
       </div>
       {reviews.length ? (
         <ul className="queue-list" aria-busy={list.isPlaceholderData}>
-          {reviews.map((review) => <Row key={review.deliverableId} review={review} here={roomId !== undefined} />)}
+          {reviews.map((review) => <ReviewRow key={review.deliverableId} review={review} here={roomId !== undefined} />)}
         </ul>
       ) : (
         <Empty icon={ClipboardCheck} title="Nothing here">{VIEWS.find(([id]) => id === view)![2]}</Empty>
@@ -103,7 +103,7 @@ function NoReviews({ ready, allowed, manages, here }: { ready: boolean; allowed:
   );
 }
 
-function Row({ review, here }: { review: ReviewSummary; here: boolean }) {
+export function ReviewRow({ review, here = false }: { review: ReviewSummary; here?: boolean }) {
   const view = useWorkspaceView();
   const { store, go } = useShell();
   const room = here ? undefined : view.rooms.find((item) => item.id === review.roomId);

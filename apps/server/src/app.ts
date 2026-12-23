@@ -18,6 +18,7 @@ import { AppError, fromDatabase } from './lib/errors.ts';
 import { createLimiter } from './lib/limits.ts';
 import { createGateway } from './realtime/gateway.ts';
 import { accountRoutes } from './routes/accounts.ts';
+import { activityRoutes } from './routes/activity.ts';
 import { fileListRoutes, fileRoutes } from './routes/files.ts';
 import { portalRoutes } from './routes/portal.ts';
 import { reviewRoutes } from './routes/reviews.ts';
@@ -126,6 +127,7 @@ export async function buildApp({ config, pool, logTo, suspends }: AppDeps): Prom
   accountRoutes(app, route, { config, pool, bridge: createBridge(auth, config, authPool), sessions });
   workspaceRoutes(route, { config, pool, sealer, limiter });
   roomRoutes(route, { config, limiter });
+  activityRoutes(route, { config, limiter });
   fileListRoutes(route);
   reviewRoutes(route, { config, sealer, limiter, files });
   portalRoutes(route, { config, pool: reviewPool, access: createReviewerAccess({ config, pool: reviewPool, sealer, log: app.log }), files, limiter, background });

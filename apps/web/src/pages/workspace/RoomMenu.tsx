@@ -49,7 +49,7 @@ export function RoomMenu({ room, anchor, onClose }: { room: Room; anchor: Anchor
   });
   if (room.joined) {
     items.push('separator', { label: room.starred ? 'Remove star' : 'Star conversation', icon: Star, onSelect: () => void prefer({ starred: !room.starred }) });
-    if (room.unread) items.push({ label: 'Mark as read', icon: MailOpen, onSelect: () => store.markRead(room.id, room.headSeq) });
+    if (room.unread || room.mentions) items.push({ label: 'Mark as read', icon: MailOpen, onSelect: () => store.markRead(room.id, room.headSeq) });
     items.push(
       'separator',
       { heading: 'Notify me about' },

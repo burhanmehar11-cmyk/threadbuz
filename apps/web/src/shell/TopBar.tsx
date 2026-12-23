@@ -11,6 +11,8 @@ interface TopBarProps {
   onHome: () => void;
   onToggleDrawer: () => void;
   drawerOpen: boolean;
+  /** Something waits behind the button that opens the navigation on a phone. */
+  news?: boolean;
   onSearch: () => void;
   onHelp: () => void;
   onBack?: () => void;
@@ -18,7 +20,7 @@ interface TopBarProps {
   onHistory: (anchor: HTMLElement) => void;
 }
 
-export function TopBar({ onHome, onToggleDrawer, drawerOpen, onSearch, onHelp, onBack, onForward, onHistory }: TopBarProps) {
+export function TopBar({ onHome, onToggleDrawer, drawerOpen, news = false, onSearch, onHelp, onBack, onForward, onHistory }: TopBarProps) {
   const { workspace } = useWorkspaceView();
   const { sidebar } = usePrefs();
   return (
@@ -28,7 +30,10 @@ export function TopBar({ onHome, onToggleDrawer, drawerOpen, onSearch, onHelp, o
         ThreadBuz
       </button>
       {sidebar ? null : <IconButton icon={PanelLeft} size={20} label="Show sidebar" className="show-sidebar" aria-keyshortcuts={isMac ? 'Meta+Shift+D' : 'Control+Shift+D'} onClick={toggleSidebar} />}
-      <IconButton icon={Menu} size={23} label={drawerOpen ? 'Close navigation' : 'Open navigation'} className="menu-btn" aria-expanded={drawerOpen} onClick={onToggleDrawer} />
+      <span className="menu-btn">
+        <IconButton icon={Menu} size={23} label={drawerOpen ? 'Close navigation' : news ? 'Open navigation. Something is new' : 'Open navigation'} aria-expanded={drawerOpen} onClick={onToggleDrawer} />
+        {news && !drawerOpen ? <i className="dot" /> : null}
+      </span>
       <div className="searchbar" role="search">
         <IconButton icon={ArrowLeft} label="Back" onClick={onBack} disabled={!onBack} />
         <IconButton icon={ArrowRight} label="Forward" onClick={onForward} disabled={!onForward} />

@@ -8,6 +8,7 @@ import { requireManager, type Actor } from '../http/route.ts';
 import { audit } from '../lib/audit.ts';
 import { digest } from '../lib/crypto.ts';
 import { AppError } from '../lib/errors.ts';
+import { activityCount } from './inbox.ts';
 import { reviewStatus } from './reviews.ts';
 import { listRooms } from './rooms.ts';
 
@@ -69,7 +70,7 @@ export async function bootstrap(db: Db, actor: Actor, config: Config): Promise<B
     SELECT ${MEMBER}, ${MAY_SHARE} AS "canShare" FROM memberships m WHERE m.workspace_id = ${actor.workspaceId} ORDER BY lower(m.display_name), m.user_id`);
   const me = members.find((member) => member.userId === actor.userId);
   if (!me) throw new AppError('not_found');
-  return { workspace, me, members, rooms: await listRooms(db, actor), limits: { uploadBytes: config.MAX_UPLOAD_BYTES }, reviews: await reviewStatus(db, actor, config) };
+  return { workspace, me, members, rooms: await listRooms(db, actor), limits: { uploadBytes: config.MAX_UPLOAD_BYTES }, reviews: await reviewStatus(db, actor, config), activity: await activityCount(db, actor) };
 }
 
 export async function updateWorkspace(db: Db, actor: Actor, input: { name?: string | undefined; timezone?: string | undefined; sharingEnabled?: boolean | undefined }): Promise<void> {

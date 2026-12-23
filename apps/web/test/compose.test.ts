@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Member } from '@threadbuz/contracts';
-import { mentionedIds, toggleMarker, togglePrefix, triggerAt } from '../src/lib/compose.ts';
+import { mentionsIn, named, toggleMarker, togglePrefix, triggerAt } from '../src/lib/compose.ts';
 
 const member = (userId: string, displayName: string) => ({ userId, displayName, status: 'active' }) as Member;
 
@@ -27,8 +27,22 @@ describe('suggestions', () => {
   it.each(['mail me@example', 'time 10:30', ': )', 'a:smile', '@maya\nnext'])('%j opens nothing', (text) => expect(triggerAt(text, text.length)).toBeNull());
 });
 
-it('finds mentioned people once and prefers the full name', () => {
+describe('whom a text names', () => {
   const people = [member('1', 'Ann'), member('2', 'Ann Lee'), member('3', 'Bo')];
-  expect(mentionedIds('@Ann Lee, @Ann Lee and @Bo.', people).sort()).toEqual(['2', '3']);
-  expect(mentionedIds('x@Bo @Bob', people)).toEqual([]);
+  it('finds people once and prefers the full name', () => {
+    expect(named('@Ann Lee, @Ann Lee and @Bo.', people)).toEqual({ mentionIds: ['2', '3'], mentionEveryone: false });
+    expect(named('x@Bo @Bob me@Bo.example', people).mentionIds).toEqual([]);
+  });
+  it('looks into emphasis, lists and quotes, but not into code', () => {
+    expect(named('**ask @Bo** about it\n> @Ann said\n• @Ann Lee', people).mentionIds).toEqual(['1', '2', '3']);
+    expect(named('Type `@Bo`\n```\n@Ann @channel\n```', people)).toEqual({ mentionIds: [], mentionEveryone: false });
+  });
+  it('knows when everyone is meant', () => {
+    expect(named('Lunch, @channel?', people)).toEqual({ mentionIds: [], mentionEveryone: true });
+    expect(named('@channels', people).mentionEveryone).toBe(false);
+    expect(mentionsIn('@channel', people)).toEqual([{ userId: null, label: 'channel' }]);
+  });
+  it('means both of two people with one name', () => {
+    expect(named('Thanks @Bo', [...people, member('4', 'Bo')]).mentionIds).toEqual(['3', '4']);
+  });
 });

@@ -45,12 +45,15 @@ export function extend<T extends Loaded>(loaded: T, page: readonly Message[], ed
   return { ...loaded, messages: open.messages, ...edges };
 }
 
+/** Reading your own words is not news. What a client decided is, also for the person it is filed under. */
+export const fromOthers = (message: Message, meId: string): boolean => (message.senderId !== meId || message.kind === 'system') && !('local' in message && message.local);
+
 /** Messages from other people after a position. */
 export const countAfter = (messages: readonly Message[], seq: string, meId: string): number =>
-  messages.filter((message) => message.senderId !== meId && !message.deletedAt && compareSeq(message.seq, seq) > 0).length;
+  messages.filter((message) => fromOthers(message, meId) && !message.deletedAt && compareSeq(message.seq, seq) > 0).length;
 
-/** The newest message someone else wrote. Reading your own words is not news. */
-export const lastFromOthers = <T extends Message>(messages: readonly T[], meId: string): T | undefined => messages.findLast((message) => message.senderId !== meId && !('local' in message && message.local));
+/** The newest message someone else wrote. */
+export const lastFromOthers = <T extends Message>(messages: readonly T[], meId: string): T | undefined => messages.findLast((message) => fromOthers(message, meId));
 
 /** Runs one at a time. Calls during a run share one more run, so an answer is never older than its question. */
 export function fresh(work: () => Promise<void>): () => Promise<void> {

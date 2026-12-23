@@ -117,7 +117,7 @@ function Preview({ people }: { people: Member[] }) {
         rail={<Rail section="home" activityCount={empty ? 0 : 3} onSection={() => setDrawer(false)} onWorkspace={(element) => setMenu({ element })} onMore={(element) => setMenu({ element })} onCreate={(element) => setMenu({ element })} onProfile={(element) => setMenu({ element })} />}
         sidebar={
           <Sidebar
-            selectedRoomId={selected} page={null} draftCount={0} reviewCount={0}
+            selectedRoomId={selected} page={null} threadCount={empty ? 0 : 1} draftCount={0} reviewCount={0}
             onRoom={(next) => {
               setSelected(next.id);
               setThreadId(null);

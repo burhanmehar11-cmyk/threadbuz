@@ -26,6 +26,9 @@ export const LIMITS = {
   filesPerMessage: 10,
   /** Width times height. */
   picturePixels: 20_000_000,
+  /** Different ones on one message. */
+  reactionsPerMessage: 20,
+  pinsPerRoom: 100,
   inviteDays: 7,
 } as const;
 

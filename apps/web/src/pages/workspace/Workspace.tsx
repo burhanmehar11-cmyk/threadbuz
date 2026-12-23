@@ -5,6 +5,7 @@ import { useStore } from '../../lib/store.ts';
 import { WorkspaceStore, type WorkspaceState } from '../../data/workspace.ts';
 import { reviewsKey } from '../../data/reviews.ts';
 import { queryClient } from '../../data/session.ts';
+import { activityOf } from '../../lib/activity.ts';
 import { useDrafts } from '../../lib/drafts.ts';
 import { FileUrlContext, type FileUrl } from '../../lib/files.ts';
 import { keepNext, rememberWorkspace } from '../../lib/pending.ts';
@@ -20,13 +21,19 @@ import { TopBar } from '../../shell/TopBar.tsx';
 import { Button } from '../../ui/Button.tsx';
 import { Dialog } from '../../ui/Dialog.tsx';
 import { Empty } from '../../ui/Empty.tsx';
-import { Bell, Bookmark, CircleHelp, ClipboardCheck, Hash, LogOut, MessageSquare, MessagesSquare, MessageSquareText, Plus, Settings2, SquarePen, UserPlus, UserRound, Users } from '../../ui/Icon.tsx';
+import { CircleHelp, ClipboardCheck, Hash, LogOut, MessageSquare, Plus, Settings2, SquarePen, UserPlus, UserRound, Users } from '../../ui/Icon.tsx';
 import { Menu, type Anchor, type MenuItem } from '../../ui/Menu.tsx';
 import { Frame, Problem, Splash } from '../account/Frame.tsx';
-import { isManager, parsePlace, ShellContext, useShell, type DialogState, type Place, type ShellTools } from './context.ts';
+import { isManager, parsePlace, ShellContext, type DialogState, type Place, type ShellTools } from './context.ts';
 import { Conversation, Thread, type Target } from './Conversation.tsx';
 import { Files } from './Files.tsx';
 import { BrowseChannels, CreateChannel, InvitePeople, NewDirect, Preferences, ProfileCard, RoomDetails, SignOutDialog, Switcher } from './dialogs.tsx';
+import { Activity } from './lists/Activity.tsx';
+import { Direct } from './lists/Direct.tsx';
+import { Drafts } from './lists/Drafts.tsx';
+import { Later } from './lists/Later.tsx';
+import { PageHead } from './lists/parts.tsx';
+import { Threads } from './lists/Threads.tsx';
 import { RequestReview } from './reviews/RequestReview.tsx';
 import { ReviewDetail } from './reviews/ReviewDetail.tsx';
 import { OneReview, Reviews } from './reviews/Reviews.tsx';
@@ -141,8 +148,12 @@ function Inside({ me, store, state, boot }: { me: Me; store: WorkspaceStore; sta
     }
   }, [roomId, me.user.id, store.id]);
 
+  const unsent = useStore(store.outbox).items.filter((item) => item.state === 'failed').length;
+  const activity = activityOf(boot);
   const waiting = rooms.filter((item) => item.joined && !item.muted && !item.archivedAt && item.unread > 0);
-  useTitle(`${waiting.length ? `(${waiting.length}) ` : ''}${room ? roomLabel(view, room) : place.kind === 'settings' ? 'Settings' : place.kind === 'section' ? TITLES[place.id] : place.kind === 'reviews' || place.kind === 'review' ? 'Client reviews' : 'Home'} · ${workspace.name}`);
+  /** New replies don't make their conversation unread, so nothing is counted twice. */
+  const news = waiting.length + activity.threads;
+  useTitle(`${news ? `(${news}) ` : ''}${room ? roomLabel(view, room) : place.kind === 'settings' ? 'Settings' : place.kind === 'section' ? TITLES[place.id] : place.kind === 'reviews' || place.kind === 'review' ? 'Client reviews' : 'Home'} · ${workspace.name}`);
 
   useEffect(() => {
     if (!reviewsAt) return;
@@ -281,6 +292,7 @@ function Inside({ me, store, state, boot }: { me: Me; store: WorkspaceStore; sta
             <TopBar
               onHome={() => go('')}
               drawerOpen={drawer}
+              news={news + activity.unread > 0}
               onToggleDrawer={() => setDrawer(!drawer)}
               onSearch={() => setDialog({ kind: 'switcher' })}
               onHelp={() => setDialog({ kind: 'help' })}
@@ -289,12 +301,13 @@ function Inside({ me, store, state, boot }: { me: Me; store: WorkspaceStore; sta
               onHistory={historyMenu}
             />
           }
-          rail={<Rail section={railSection} activityCount={0} onSection={(section) => go(section === 'home' ? '' : section)} onWorkspace={workspaceMenu} onMore={moreMenu} onCreate={createMenu} onProfile={profileMenu} />}
+          rail={<Rail section={railSection} activityCount={activity.unread} activityDot={activity.reactions > 0 && railSection !== 'activity'} dmCount={waiting.reduce((sum, item) => sum + (item.kind === 'dm' ? item.unread : 0), 0)} onSection={(section) => go(section === 'home' ? '' : section)} onWorkspace={workspaceMenu} onMore={moreMenu} onCreate={createMenu} onProfile={profileMenu} />}
           sidebar={
             <Sidebar
               selectedRoomId={roomId ?? null}
               page={place.kind === 'section' && (place.id === 'threads' || place.id === 'drafts') ? place.id : place.kind === 'reviews' || place.kind === 'review' ? 'reviews' : null}
-              draftCount={drafts.length}
+              threadCount={activity.threads}
+              draftCount={drafts.length + unsent}
               reviewCount={reviewStatus(boot).action}
               onRoom={(next) => openRoom(next.id)}
               onPage={go}
@@ -334,24 +347,13 @@ function Inside({ me, store, state, boot }: { me: Me; store: WorkspaceStore; sta
 
 type SectionId = Extract<Place, { kind: 'section' }>['id'];
 const TITLES: Record<SectionId, string> = { dms: 'Direct messages', activity: 'Activity', files: 'Files', later: 'Later', threads: 'Threads', drafts: 'Drafts' };
-/** Not built yet. Each says what will be there. */
-const LATER: Record<Exclude<SectionId, 'files'>, [typeof Bell, string]> = {
-  dms: [MessagesSquare, 'Your conversations with one person are in the list on the left.'],
-  activity: [Bell, 'Mentions, replies and client decisions will appear here.'],
-  later: [Bookmark, 'Messages you save will appear here.'],
-  threads: [MessageSquareText, 'Threads you take part in will appear here.'],
-  drafts: [SquarePen, 'Messages you started will appear here.'],
-};
 function Section({ id }: { id: SectionId }) {
-  return (
-    <>
-      <header className="page-head"><h1>{TITLES[id]}</h1></header>
-      {id === 'files' ? <Files /> : <Nothing id={id} />}
-    </>
-  );
-}
-function Nothing({ id }: { id: keyof typeof LATER }) {
-  const { go } = useShell();
-  const [icon, text] = LATER[id];
-  return <Empty icon={icon} title="Nothing here yet" action={<Button onClick={() => go('')}>Go to your conversations</Button>}>{text}</Empty>;
+  switch (id) {
+    case 'dms': return <Direct />;
+    case 'activity': return <Activity />;
+    case 'later': return <Later />;
+    case 'threads': return <Threads />;
+    case 'drafts': return <Drafts />;
+    case 'files': return <><PageHead title={TITLES.files} /><Files /></>;
+  }
 }

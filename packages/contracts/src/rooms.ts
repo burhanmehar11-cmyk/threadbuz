@@ -1,4 +1,5 @@
 import { z } from './zod.ts';
+import { ActivityCount } from './activity.ts';
 import { Id, LIMITS, Seq, Timestamp } from './common.ts';
 import { ReviewStatus } from './reviews.ts';
 import { Member, WorkspaceSummary } from './workspaces.ts';
@@ -24,6 +25,7 @@ export const Room = z.object({
   peerId: Id.nullable(),
   lastReadSeq: Seq,
   unread: z.number().int(),
+  /** Unread messages outside threads that name this person. */
   mentions: z.number().int(),
   muted: z.boolean(),
   notify: NotifyLevel,
@@ -84,7 +86,7 @@ export type RoomMembers = z.infer<typeof RoomMembers>;
 export const ReadInput = z.object({ seq: Seq });
 export const ReadResult = z.object({ lastReadSeq: Seq });
 
-export const RoomList = z.object({ rooms: z.array(Room), reviews: ReviewStatus });
+export const RoomList = z.object({ rooms: z.array(Room), reviews: ReviewStatus, activity: ActivityCount });
 export type RoomList = z.infer<typeof RoomList>;
 
 /** Everything the shell needs on first load, read in one consistent snapshot. */
@@ -96,5 +98,6 @@ export const Bootstrap = z.object({
   /** What this server takes, whatever the plan allows. */
   limits: z.object({ uploadBytes: z.number().int().positive() }),
   reviews: ReviewStatus,
+  activity: ActivityCount,
 });
 export type Bootstrap = z.infer<typeof Bootstrap>;

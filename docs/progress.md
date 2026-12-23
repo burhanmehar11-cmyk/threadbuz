@@ -13,15 +13,16 @@ payments, mail to real people, domains or legal details.
 **Waiting for the owner.** The live site has no mail service, so the app there says that client reviews need one. [Hosting](hosting.md#email) describes
 the two settings. Real clients wait for M5.
 
-**Next task** — M4, first item: reactions, saved messages and pins, kept on the server.
+**Next task** — M4: search through messages, files and reviews, for exactly what somebody may read.
 
 | Stage | State | Evidence required |
 |---|---|---|
 | M1 | Verified locally and in CI | See below |
 | M1.5 | Live. One check needs people | See below |
 | M2 | Verified locally and in CI, live | See below |
-| M3 | Verified locally | See below |
-| M4–M5 | M4 is next | Everyday messaging, pilot readiness |
+| M3 | Verified locally and in CI, live | See below |
+| M4 | In progress. Reactions, pins, saved messages, activity and threads are done | See below |
+| M5 | Planned | Pilot readiness |
 | M6 | Requires evidence | Agency interviews and live pilot outcomes |
 | M7–M8 | Planned | Billing fixtures, operations and release QA |
 | M9–M15 | Roadmap | Prioritize based on use and costs after M8 |
@@ -30,6 +31,33 @@ the two settings. Real clients wait for M5.
 
 Record date, stage, files changed, commands run, observed outcomes, failing tests, decisions and the exact next task. Never
 replace unresolved problems with an assumed pass.
+
+## 23 December 2026 · M4 · Reactions, pins, saved messages, activity and threads
+
+**Built.** Reactions, pins for everybody in a conversation, a private list of saved messages, mentions that are stored and reach the person
+who was named, threads somebody follows, and the pages Activity, Threads, Later, DMs and Drafts with their numbers in the menu. Whoever names
+a person outside the channel is told so and can add them; the mention is then waiting for the new member.
+
+**Where.** `packages/db/migrations/0006_everyday_messaging.sql`, `packages/contracts/src/activity.ts`, `apps/server/src/services/{marks,threads,inbox}.ts`,
+`apps/server/src/routes/activity.ts`, `apps/web/src/data/{marks,lists}.ts`, `apps/web/src/pages/workspace/lists`.
+
+| Check | Command | Result |
+|---|---|---|
+| Lint, types, unit tests | `pnpm check` | Pass |
+| PostgreSQL and server | `pnpm test:integration` | 298 passed in 15 files, 34 of them in `activity.test.ts` |
+| App and interface in a browser | `pnpm test:e2e` | 89 passed, five of them in `marks.spec.ts` with two or three separate browsers |
+| Update of a database with content | The sample workspace of the version before | Pass, one migration |
+| Going back | The version before with the new database schema | Pass, 263 of its tests, one skipped without a web build |
+
+**Failures found and fixed.** Two foreign keys had no index, which the schema test noticed. The number on a menu button was read out twice.
+
+**Known limits.** Mentions written before this version are not highlighted, because they were never stored.
+
+## 23 December 2026 · Fix · Signed out after changing the password
+
+The browser in which somebody changed the password was sometimes signed out as well: a late answer to an earlier request deleted the new
+session cookie. The server no longer deletes the cookie of an unknown session. Found by CI, fixed and live the same day. The live site has no
+passwords, only Google, so nobody could meet it there.
 
 ## 23 December 2026 · M3 · Client reviews · closed
 

@@ -50,7 +50,7 @@ export class Room {
       const root = this.messages.find((message) => message.id === id);
       if (!root) throw new ApiError('not_found', 'Not found.', { status: 404 });
       const { page, hasOlder } = newest(this.replies(root.id), LIMITS.pageDefault);
-      return { root, replies: page, headSeq, hasOlder };
+      return { root, replies: page, headSeq, hasOlder, following: false, lastReadSeq: null, waiting: false };
     }
     if (id !== this.id) throw new ApiError('not_found', 'Not found.', { status: 404 });
     if (what === 'events') {

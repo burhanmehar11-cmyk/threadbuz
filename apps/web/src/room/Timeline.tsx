@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { compareSeq, type Member } from '@threadbuz/contracts';
 import { ArrowDown, Icon } from '../ui/Icon.tsx';
-import { lastFromOthers } from '../data/timeline.ts';
+import { fromOthers, lastFromOthers } from '../data/timeline.ts';
 import { decisionLine } from '../lib/reviews.ts';
 import { plainPreview } from '../lib/richtext.ts';
 import { dayKey, dayLabel } from '../lib/time.ts';
@@ -61,8 +61,9 @@ export function Timeline(props: TimelineProps) {
   const newest = messages.at(-1);
   const firstUnreadId = useMemo(() => {
     if (!unreadAfter) return null;
-    return messages.find((message) => !message.local && message.senderId !== view.me.userId && compareSeq(message.seq, unreadAfter) > 0)?.id ?? null;
-  }, [messages, unreadAfter, view.me.userId]);
+    // What a thread is about is no news in it.
+    return messages.slice(inThread ? 1 : 0).find((message) => fromOthers(message, view.me.userId) && compareSeq(message.seq, unreadAfter) > 0)?.id ?? null;
+  }, [messages, unreadAfter, inThread, view.me.userId]);
 
   const toBottom = useCallback(() => {
     const element = scroller.current;

@@ -60,7 +60,10 @@ export const SendMessageInput = z
       .transform((text) => text.replace(/\r\n?/g, '\n').trim()),
     rootId: Id.nullable().default(null),
     fileIds: z.array(Id).max(LIMITS.filesPerMessage).default([]),
+    /** Whom the text names. The server counts only those whose name really stands in it. */
     mentionIds: z.array(Id).max(50).default([]),
+    /** It says @channel, and not as an example in code. */
+    mentionEveryone: z.boolean().default(false),
   })
   .refine((value) => value.body.length > 0 || value.fileIds.length > 0, { message: 'Write a message first.', path: ['body'] });
 export type SendMessageInput = z.input<typeof SendMessageInput>;
@@ -76,6 +79,7 @@ export const EditMessageInput = z.object({
   /** Revision the editor started from. A mismatch means someone else's tab saved first. */
   revision: z.number().int().positive(),
   mentionIds: z.array(Id).max(50).default([]),
+  mentionEveryone: z.boolean().default(false),
 });
 export type EditMessageInput = z.input<typeof EditMessageInput>;
 
@@ -99,6 +103,12 @@ export const ThreadPage = z.object({
   replies: z.array(Message),
   headSeq: Seq,
   hasOlder: z.boolean(),
+  /** Whether this person hears about new replies. */
+  following: z.boolean(),
+  /** How far they have read. Null if the thread was never theirs to follow. */
+  lastReadSeq: Seq.nullable(),
+  /** Something in here still waits in their activity list. That can be behind their position, when an edit named them. */
+  waiting: z.boolean(),
 });
 export type ThreadPage = z.infer<typeof ThreadPage>;
 

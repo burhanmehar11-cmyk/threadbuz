@@ -17,7 +17,9 @@ const roomQuery = (actor: Actor, filter: Sql) => sql`
     CASE WHEN rm.user_id IS NULL THEN 0 ELSE (SELECT count(*)::int FROM (
       SELECT 1 FROM messages m WHERE m.workspace_id = r.workspace_id AND m.room_id = r.id AND m.root_id IS NULL AND m.created_seq > rm.last_read_seq
         AND m.sender_id <> ${actor.userId} AND m.deleted_at IS NULL LIMIT ${UNREAD_CAP}) AS unread) END AS unread,
-    0 AS mentions, coalesce(rm.muted, false) AS muted, coalesce(rm.notify, 'all') AS notify, coalesce(rm.starred, false) AS starred,
+    CASE WHEN rm.user_id IS NULL THEN 0 ELSE (SELECT count(*)::int FROM inbox i
+      WHERE i.user_id = ${actor.userId} AND i.room_id = r.id AND i.type = 'mention' AND i.root_id IS NULL AND i.read_at IS NULL AND i.cleared_at IS NULL) END AS mentions,
+    coalesce(rm.muted, false) AS muted, coalesce(rm.notify, 'all') AS notify, coalesce(rm.starred, false) AS starred,
     (SELECT m.created_at FROM messages m WHERE m.workspace_id = r.workspace_id AND m.room_id = r.id AND m.root_id IS NULL ORDER BY m.created_seq DESC LIMIT 1) AS "lastMessageAt"
   FROM rooms r LEFT JOIN room_members rm ON rm.room_id = r.id AND rm.user_id = ${actor.userId}
   WHERE r.workspace_id = ${actor.workspaceId} AND ${filter} ORDER BY r.name NULLS LAST, r.id`;
@@ -61,7 +63,8 @@ export function requireWritable(room: Pick<LockedRoom, 'readOnly' | 'archived'>)
 /** Raises the room sequence and records the change. Tabs are told after commit. */
 export const appendEvent = async (db: Db, actor: Actor, roomId: string, type: string, objectId: string): Promise<string> =>
   (await db.one<{ seq: string }>(sql`SELECT authz.append_event(${actor.workspaceId}, ${roomId}, ${type}, ${objectId}, ${actor.userId})::text AS seq`)).seq;
-const tellUser = (db: Db, actor: Actor, userId: string, what: string) => db.exec(sql`SELECT authz.notify_user(${actor.workspaceId}, ${userId}, ${what})`);
+/** Only the tabs of this one person. */
+export const tellUser = (db: Db, actor: Actor, userId: string, what: string) => db.exec(sql`SELECT authz.notify_user(${actor.workspaceId}, ${userId}, ${what})`);
 const tellWorkspace = (db: Db, actor: Actor, what: string) => db.exec(sql`SELECT authz.notify_workspace(${actor.workspaceId}, ${what})`);
 
 export async function createRoom(db: Db, actor: Actor, input: z.output<typeof CreateRoomInput>): Promise<string> {
@@ -180,6 +183,10 @@ export async function markRead(db: Db, actor: Actor, roomId: string, seq: string
     await requireReadable(db, actor, roomId);
     throw new AppError('forbidden');
   }
-  if (row.moved) await tellUser(db, actor, actor.userId, 'read');
+  // What is in a thread stays open until somebody opens the thread.
+  const settled = await db.exec(sql`
+    UPDATE inbox SET read_at = now() WHERE workspace_id = ${actor.workspaceId} AND user_id = ${actor.userId} AND room_id = ${roomId} AND root_id IS NULL AND seq <= ${row.seq}
+      AND read_at IS NULL AND type <> 'reaction'`);
+  if (row.moved || settled) await tellUser(db, actor, actor.userId, 'read');
   return row.seq;
 }
