@@ -72,6 +72,21 @@ They are kept in `FILE_ROOT`, outside of everything a browser can reach. `FILE_D
 does. Pictures stay where they were stored when you change this, so change it only on an empty system. `MAX_UPLOAD_BYTES` limits one
 picture and `STORAGE_LIMIT_BYTES` everything together.
 
+## Client reviews
+
+Reviews need nothing but the local mail viewer. This is the whole way, with you in both roles:
+
+1. Open http://localhost:3000/open, sign in as one of the sample accounts that `pnpm db:seed` printed, and send a picture in a channel.
+2. Open the menu of that message, choose **Request review**, and write to any address you make up, such as `nora@sola.example`.
+   Nothing leaves your machine.
+3. Read the letter at http://localhost:8025 and open its link in another browser or a private window. That is the client.
+4. The code for the client arrives in the same mail viewer. Approve, or ask for a change.
+5. The answer is in the thread of the message, under **All reviews**, and in a letter to whoever asked.
+
+`REVIEW_DAYS` is how long a link works, 7 by default and 30 at most. `REVIEW_REMINDER_HOURS` is when the one reminder goes out, 48 by
+default, and 0 turns it off. To see a reminder at once, set it, restart `pnpm dev`, and send a new request: the time is fixed when the
+request is sent.
+
 ## Ports
 
 | Port | Service | Setting |

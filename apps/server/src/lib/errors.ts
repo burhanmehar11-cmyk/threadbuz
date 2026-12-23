@@ -22,6 +22,7 @@ const STATUS: Record<ErrorCode, number> = {
   last_owner: 409,
   seat_limit: 409,
   project_limit: 409,
+  project_archived: 409,
   storage_limit: 409,
   storage_full: 409,
   review_limit: 409,
@@ -66,7 +67,8 @@ const MESSAGE: Record<ErrorCode, string> = {
   name_taken: 'That name is already in use.',
   last_owner: 'A workspace needs at least one owner. Make someone else an owner first.',
   seat_limit: 'Every seat on this plan is in use.',
-  project_limit: 'This plan’s active projects are all in use. Archive one first.',
+  project_limit: 'This plan’s active projects are all in use. Archive a client first.',
+  project_archived: 'This client is archived. Restore it to send new reviews.',
   storage_limit: 'This workspace is out of storage.',
   storage_full: 'This server has no room for more files. Its owner can add storage.',
   review_limit: 'This plan’s review invitations are used up for the period.',
@@ -115,7 +117,7 @@ export class AppError extends Error {
 
 const known = new Set<string>(ERROR_CODES);
 const FALLBACK: Record<string, ErrorCode> = { TB400: 'bad_request', TB403: 'forbidden', TB404: 'not_found', TB409: 'conflict' };
-const CONSTRAINT: Record<string, ErrorCode> = { rooms_public_name: 'name_taken' };
+const CONSTRAINT: Record<string, ErrorCode> = { rooms_public_name: 'name_taken', projects_label: 'name_taken' };
 
 /** Turns errors raised by the database into the public contract. */
 export function fromDatabase(error: unknown): AppError | null {

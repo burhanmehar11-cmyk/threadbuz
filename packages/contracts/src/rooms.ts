@@ -1,5 +1,6 @@
 import { z } from './zod.ts';
 import { Id, LIMITS, Seq, Timestamp } from './common.ts';
+import { ReviewStatus } from './reviews.ts';
 import { Member, WorkspaceSummary } from './workspaces.ts';
 
 export const RoomKind = z.enum(['public', 'private', 'dm']);
@@ -83,6 +84,9 @@ export type RoomMembers = z.infer<typeof RoomMembers>;
 export const ReadInput = z.object({ seq: Seq });
 export const ReadResult = z.object({ lastReadSeq: Seq });
 
+export const RoomList = z.object({ rooms: z.array(Room), reviews: ReviewStatus });
+export type RoomList = z.infer<typeof RoomList>;
+
 /** Everything the shell needs on first load, read in one consistent snapshot. */
 export const Bootstrap = z.object({
   workspace: WorkspaceSummary.extend({ timezone: z.string(), sharingEnabled: z.boolean() }),
@@ -91,5 +95,6 @@ export const Bootstrap = z.object({
   rooms: z.array(Room),
   /** What this server takes, whatever the plan allows. */
   limits: z.object({ uploadBytes: z.number().int().positive() }),
+  reviews: ReviewStatus,
 });
 export type Bootstrap = z.infer<typeof Bootstrap>;

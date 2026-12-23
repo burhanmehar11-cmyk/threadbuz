@@ -23,6 +23,8 @@ export const clock = (iso: string) => clockFormat().format(new Date(iso));
 export const clockFace = (iso: string) => clockFormat().formatToParts(new Date(iso)).map((part) => (part.type === 'dayPeriod' ? '' : part.value)).join('').trim();
 export const fullDate = (iso: string) => format('full', { dateStyle: 'full', timeStyle: 'short' }).format(new Date(iso));
 export const shortDate = (iso: string) => format('short', { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(iso));
+/** A day in a calendar, such as a deadline: the same everywhere. */
+export const calendarDay = (day: string) => new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${day}T12:00:00Z`));
 const dayFormat = () => format('day', { year: 'numeric', month: '2-digit', day: '2-digit' });
 
 export const dayKey = (date: Date) => dayFormat().format(date);

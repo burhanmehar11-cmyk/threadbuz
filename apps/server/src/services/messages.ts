@@ -5,17 +5,19 @@ import type { Actor } from '../http/route.ts';
 import { digest } from '../lib/crypto.ts';
 import { AppError } from '../lib/errors.ts';
 import { attachFiles, FILES_OF_MESSAGE } from './files.ts';
+import { NOTICE_OF_MESSAGE, REVIEWS_OF_MESSAGE } from './reviews.ts';
 import { appendEvent, lockRoom, requireReadable, requireWritable } from './rooms.ts';
 
 /** Current state of messages, with everything the client needs to draw them. */
 const messageQuery = (actor: Actor, filter: Sql, tail: Sql) => sql`
-  SELECT m.id, m.room_id AS "roomId", m.sender_id AS "senderId", m.kind, CASE WHEN m.sender_id = ${actor.userId} THEN m.client_message_id END AS "clientMessageId",
+  SELECT m.id, m.room_id AS "roomId", m.sender_id AS "senderId", m.kind, CASE WHEN m.sender_id = ${actor.userId} AND m.kind = 'user' THEN m.client_message_id END AS "clientMessageId",
     m.root_id AS "rootId", m.body, m.created_seq::text AS seq, m.updated_seq::text AS "updatedSeq", m.revision, m.created_at AS "createdAt",
     m.edited_at AS "editedAt", m.deleted_at AS "deletedAt", m.reply_count AS "replyCount", m.last_reply_at AS "lastReplyAt",
     CASE WHEN m.reply_count = 0 THEN '{}'::uuid[] ELSE ARRAY(
-      SELECT x.sender_id FROM messages x WHERE x.workspace_id = m.workspace_id AND x.room_id = m.room_id AND x.root_id = m.id AND x.deleted_at IS NULL
+      SELECT x.sender_id FROM messages x WHERE x.workspace_id = m.workspace_id AND x.room_id = m.room_id AND x.root_id = m.id AND x.deleted_at IS NULL AND x.kind = 'user'
       GROUP BY x.sender_id ORDER BY max(x.created_seq) DESC LIMIT 4) END AS "replierIds",
-    '[]'::json AS reactions, ${FILES_OF_MESSAGE} AS files, '[]'::json AS mentions, false AS pinned, false AS saved, NULL AS review
+    '[]'::json AS reactions, ${FILES_OF_MESSAGE} AS files, '[]'::json AS mentions, false AS pinned, false AS saved,
+    ${REVIEWS_OF_MESSAGE} AS reviews, ${NOTICE_OF_MESSAGE} AS notice
   FROM messages m WHERE m.workspace_id = ${actor.workspaceId} AND ${filter} ${tail}`;
 
 const readMessages = (db: Db, actor: Actor, filter: Sql, tail: Sql): Promise<Message[]> => db.rows(messageQuery(actor, filter, tail));
@@ -66,7 +68,8 @@ export async function sendMessage(db: Db, actor: Actor, roomId: string, input: z
 interface Target {
   roomId: string;
   rootId: string | null;
-  senderId: string;
+  /** Null for a line the system wrote. Nobody can change one. */
+  senderId: string | null;
   revision: number;
   deleted: boolean;
   body: string;
@@ -78,7 +81,7 @@ async function lockMessage(db: Db, actor: Actor, id: string): Promise<Target> {
   const room = await lockRoom(db, actor, found.roomId);
   requireWritable(room);
   return db.one<Target>(sql`
-    SELECT room_id AS "roomId", root_id AS "rootId", sender_id AS "senderId", revision, deleted_at IS NOT NULL AS deleted, body
+    SELECT room_id AS "roomId", root_id AS "rootId", CASE kind WHEN 'user' THEN sender_id END AS "senderId", revision, deleted_at IS NOT NULL AS deleted, body
     FROM messages WHERE workspace_id = ${actor.workspaceId} AND id = ${id}`);
 }
 

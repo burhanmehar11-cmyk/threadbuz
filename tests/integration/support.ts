@@ -90,6 +90,8 @@ export interface TestServer {
   db: OpenDatabase;
   config: Config;
   sent: OutgoingMail[];
+  /** What was logged. Nothing, unless LOG_LEVEL was given. */
+  logs: string[];
   worker: RunDeps;
   browser: () => Browser;
   /** A confirmed account created directly in the database, signed in through the real endpoint. */
@@ -121,13 +123,14 @@ export async function startServer(env: Record<string, string> = {}, own?: OpenDa
     FILE_ROOT: files,
     ...env,
   });
-  const app = await buildApp({ config, pool: db.pool('app', 10) });
+  const logs: string[] = [];
+  const app = await buildApp({ config, pool: db.pool('app', 10), ...(process.env.TEST_LOG_LEVEL ? {} : { logTo: { write: (line) => void logs.push(line) } }) });
   await app.ready();
   const sent: OutgoingMail[] = [];
   const mail: MailTransport = { send: async (message) => (sent.push(message), `ref-${message.id}`), close: () => undefined };
-  const quiet = { info: () => undefined, warn: () => undefined };
+  const note = (data: object, message: string) => void (config.LOG_LEVEL === 'silent' || logs.push(JSON.stringify({ ...data, message })));
   const jobs = db.pool('worker');
-  const worker: RunDeps = { config, pool: jobs, mail, files: createStore(config, jobs), sealer: createSealer(config.OUTBOX_SECRET), log: quiet };
+  const worker: RunDeps = { config, pool: jobs, mail, files: createStore(config, jobs), sealer: createSealer(config.OUTBOX_SECRET), log: { info: note, warn: note } };
   const carry: Carry = (request) => app.inject(request);
   let address: Promise<string> | undefined;
   const server: TestServer = {
@@ -136,6 +139,7 @@ export async function startServer(env: Record<string, string> = {}, own?: OpenDa
     db,
     config,
     sent,
+    logs,
     worker,
     browser: () => new Browser(carry),
     async person(name, email = `${name.toLowerCase().replace(/\W+/g, '.')}@example.com`) {

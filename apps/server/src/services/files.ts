@@ -2,6 +2,7 @@ import type { FilePage, FileRef, SharedFile } from '@threadbuz/contracts';
 import { sql, uuidv7, type Db } from '@threadbuz/db';
 import { EXTENSION, type CleanPicture, type PictureMime } from '../files/pictures.ts';
 import { newKey } from '../files/store.ts';
+import type { StoredPicture } from '../http/picture.ts';
 import type { Actor } from '../http/route.ts';
 import { digest } from '../lib/crypto.ts';
 import { AppError } from '../lib/errors.ts';
@@ -78,18 +79,9 @@ export async function attachFiles(db: Db, actor: Actor, roomId: string, messageI
   if (attached !== ids.length) throw new AppError('conflict', { message: 'A picture is no longer available. Attach it again.' });
 }
 
-export interface StoredFile {
-  name: string;
-  mime: PictureMime;
-  size: number;
-  previewSize: number;
-  digest: Buffer;
-  objectKey: string;
-  previewKey: string | null;
-}
 /** Row security decides who gets an answer: the people who can read the conversation, and before sending only the owner. */
-export async function findFile(db: Db, actor: Actor, id: string): Promise<StoredFile> {
-  const file = await db.maybe<StoredFile>(sql`
+export async function findFile(db: Db, actor: Actor, id: string): Promise<StoredPicture> {
+  const file = await db.maybe<StoredPicture>(sql`
     SELECT name, mime, size::float8 AS size, (bytes - size)::float8 AS "previewSize", digest, object_key AS "objectKey", preview_key AS "previewKey" FROM files
     WHERE workspace_id = ${actor.workspaceId} AND id = ${id} AND state = 'ready'`);
   if (!file) throw new AppError('not_found');

@@ -69,10 +69,10 @@ describe('database roles', () => {
     expect(rows.map((row) => row.relname)).toEqual(['schema_migrations']);
   });
 
-  it('gives no function in authz to everyone', async () => {
+  it('gives no function that checks access to everyone', async () => {
     const { rows } = await db.pool('migrator').query<{ name: string }>(
       `SELECT p.proname AS name FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-       WHERE n.nspname = 'authz' AND EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0)`,
+       WHERE n.nspname IN ('authz', 'portal') AND EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0)`,
     );
     expect(rows).toEqual([]);
   });
@@ -80,9 +80,22 @@ describe('database roles', () => {
   it('pins search_path on every function that runs as its owner', async () => {
     const { rows } = await db.pool('migrator').query<{ name: string }>(
       `SELECT p.oid::regprocedure::text AS name FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-       WHERE n.nspname IN ('public', 'authz', 'auth') AND p.prosecdef AND NOT coalesce(p.proconfig::text LIKE '%search_path=%', false)`,
+       WHERE n.nspname IN ('public', 'authz', 'auth', 'portal', 'review_auth') AND p.prosecdef AND NOT coalesce(p.proconfig::text LIKE '%search_path=%', false)`,
     );
     expect(rows).toEqual([]);
+  });
+
+  it('lets the login of the client’s page read no table of a workspace', async () => {
+    const pool = db.pool('review_portal');
+    const { rows } = await db.pool('migrator').query<{ name: string }>(`SELECT tablename AS name FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'schema_migrations' ORDER BY 1`);
+    expect(rows.length).toBeGreaterThan(20);
+    for (const { name } of rows) await expect(pool.query(`SELECT 1 FROM public.${name} LIMIT 1`), name).rejects.toMatchObject({ code: '42501' });
+    // Of the functions it has its own handful, and none of those the team's requests go through.
+    const { rows: allowed } = await pool.query<{ name: string }>(
+      `SELECT n.nspname || '.' || p.proname AS name FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+       WHERE n.nspname IN ('public', 'authz', 'portal') AND p.prosecdef AND has_schema_privilege(n.oid, 'USAGE') AND has_function_privilege(p.oid, 'EXECUTE') ORDER BY 1`,
+    );
+    expect(allowed.map(({ name }) => name)).toEqual(['admit', 'decide', 'find', 'picture', 'queue_letter', 'take', 'view'].map((name) => `portal.${name}`));
   });
 
   it('can find child rows by index when a parent row is deleted', async () => {

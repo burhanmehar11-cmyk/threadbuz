@@ -1,0 +1,9 @@
+/* What a client sees of a version. It looks the same in the team's preview, whatever colours the team works in. */
+.sheet { overflow: hidden; border: 1px solid #e5e0ee; border-radius: 20px; background: #fff; color: #212026; color-scheme: light; }
+.sheet-art { display: grid; place-items: center; background: #f2eff7; }
+.sheet-art a { display: block; max-width: 100%; border-radius: 0; cursor: zoom-in; }
+/* Its size is known, so the space is there before the picture is. */
+.sheet-art img { display: block; width: min(100%, var(--sheet-tall, 70dvh) * var(--shape), var(--wide) * 1px); height: auto; margin-inline: auto; aspect-ratio: var(--shape); }
+.sheet-art a:focus-visible { outline-offset: -4px; }
+.sheet-words { margin: 0; padding: 22px 24px 24px; font-size: 18px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; unicode-bidi: plaintext; }
+.sheet-missing { display: grid; justify-items: center; gap: 12px; padding: 60px 20px; color: #565060; text-align: center; }

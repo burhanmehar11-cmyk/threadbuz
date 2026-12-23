@@ -5,6 +5,7 @@ import { createPool } from '@threadbuz/db';
 import type pg from 'pg';
 import { ZodError } from 'zod';
 import { createBridge } from './auth/bridge.ts';
+import { createReviewerAccess } from './auth/reviewer.ts';
 import { createSessions } from './auth/session.ts';
 import { createStaffAuth } from './auth/staff.ts';
 import type { Config } from './config.ts';
@@ -18,6 +19,8 @@ import { createLimiter } from './lib/limits.ts';
 import { createGateway } from './realtime/gateway.ts';
 import { accountRoutes } from './routes/accounts.ts';
 import { fileListRoutes, fileRoutes } from './routes/files.ts';
+import { portalRoutes } from './routes/portal.ts';
+import { reviewRoutes } from './routes/reviews.ts';
 import { roomRoutes } from './routes/rooms.ts';
 import { workspaceRoutes } from './routes/workspaces.ts';
 
@@ -25,6 +28,8 @@ export interface AppDeps {
   config: Config;
   /** Ordinary application role. Row security applies to every query it runs. */
   pool: pg.Pool;
+  /** Where log lines go instead of standard output. */
+  logTo?: { write: (line: string) => void };
   /** For a host that suspends the process between requests. */
   suspends?: {
     /** How long an unused database connection may stay open. */
@@ -36,9 +41,9 @@ export interface AppDeps {
   };
 }
 
-export async function buildApp({ config, pool, suspends }: AppDeps): Promise<FastifyInstance> {
+export async function buildApp({ config, pool, logTo, suspends }: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({
-    logger: { level: config.LOG_LEVEL, base: null },
+    logger: { level: config.LOG_LEVEL, base: null, ...(logTo ? { stream: logTo } : {}) },
     // Raw addresses can contain review locators and invitation tokens. Only route patterns are logged.
     logController: new LogController({ disableRequestLogging: true }),
     genReqId: () => randomUUID(),
@@ -105,12 +110,16 @@ export async function buildApp({ config, pool, suspends }: AppDeps): Promise<Fas
     suspends?.onBackground(tracked);
   };
 
-  const authPool = createPool(config.DATABASE_URL, { max: Math.max(2, Math.ceil(config.DATABASE_POOL_MAX / 4)), searchPath: 'auth', dates: true, applicationName: 'threadbuz-auth', ...(suspends ? { idleMs: suspends.idleMs } : {}) });
+  const quarter = { max: Math.max(2, Math.ceil(config.DATABASE_POOL_MAX / 4)), dates: true, ...(suspends ? { idleMs: suspends.idleMs } : {}) };
+  const authPool = createPool(config.DATABASE_URL, { ...quarter, searchPath: 'auth', applicationName: 'threadbuz-auth' });
+  // Clients come in under a login of their own, which can't reach what the staff side works with.
+  const reviewPool = createPool(config.REVIEW_DATABASE_URL, { ...quarter, searchPath: 'review_auth', applicationName: 'threadbuz-review' });
   const sealer = createSealer(config.OUTBOX_SECRET);
   const limiter = createLimiter();
   const auth = createStaffAuth({ config, pool, authPool, sealer, log: app.log, background });
   const sessions = createSessions(auth);
   const route = createRouter(app, { config, pool, sessions });
+  const files = createStore(config, pool);
 
   await securityHeaders(app, config);
   healthRoutes(app, pool);
@@ -118,18 +127,20 @@ export async function buildApp({ config, pool, suspends }: AppDeps): Promise<Fas
   workspaceRoutes(route, { config, pool, sealer, limiter });
   roomRoutes(route, { config, limiter });
   fileListRoutes(route);
+  reviewRoutes(route, { config, sealer, limiter, files });
+  portalRoutes(route, { config, pool: reviewPool, access: createReviewerAccess({ config, pool: reviewPool, sealer, log: app.log }), files, limiter, background });
   await app.register(async (scope) => {
     // Here a body stays on the line until the handler knows who sends it, and that there is room for it.
     scope.removeAllContentTypeParsers();
     scope.addContentTypeParser('*', (_request, payload, done) => done(null, payload));
-    fileRoutes(createRouter(scope, { config, pool, sessions }), { config, limiter, files: createStore(config, pool) });
+    fileRoutes(createRouter(scope, { config, pool, sessions }), { config, limiter, files });
   });
 
   const gateway = createGateway({ server: app.server, config, pool, sessions, log: app.log, restMs: suspends?.restMs });
   app.addHook('preClose', () => gateway.close());
   app.addHook('onClose', async () => {
     await Promise.allSettled(running);
-    await authPool.end();
+    await Promise.all([authPool.end(), reviewPool.end()]);
   });
 
   const page = await site(app, config);

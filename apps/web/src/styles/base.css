@@ -55,7 +55,7 @@ button:disabled { cursor: default; }
 button:disabled:not(.send):not(.primary) { opacity: .45; }
 a { color: var(--blue); }
 svg { flex-shrink: 0; }
-h1, h2, h3, p, ul, ol { margin: 0; }
+h1, h2, h3, h4, p, ul, ol { margin: 0; }
 h2 { font-size: 19px; letter-spacing: -.4px; }
 h3 { font-size: 17px; }
 small, .sub, time { font-size: 13px; color: var(--sub); }
@@ -149,5 +149,5 @@ a.icon-btn { display: inline-flex; align-items: center; justify-content: center;
   .btn { min-height: var(--touch); }
 }
 @media (forced-colors: active) {
-  .channel.selected, .rail-item.selected > span, .tab[aria-selected='true'] { outline: 2px solid Highlight; }
+  .channel.selected, .rail-item.selected > span, .tab[aria-selected='true'], .tab[aria-current='page'] { outline: 2px solid Highlight; }
 }

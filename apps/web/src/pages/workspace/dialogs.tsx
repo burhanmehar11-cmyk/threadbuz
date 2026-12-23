@@ -146,6 +146,7 @@ function About({ room, onClose }: { room: Room; onClose: () => void }) {
   const { manages, leave, archive } = useRoomActions(room);
   const [name, setName] = useState(room.name ?? '');
   const [topic, setTopic] = useState(room.topic);
+  const [sharing, setSharing] = useState(room.sharingEnabled);
   const form = useForm(UpdateRoomInput, async (value) => {
     await store.api.patch(`/rooms/${room.id}`, value);
     await store.refreshRooms();
@@ -160,7 +161,7 @@ function About({ room, onClose }: { room: Room; onClose: () => void }) {
     );
   }
   const editable = room.joined && !room.archivedAt;
-  const change = { ...(manages && normalizeRoomName(name) !== room.name ? { name } : {}), ...(topic.trim() !== room.topic ? { topic } : {}) };
+  const change = { ...(manages && normalizeRoomName(name) !== room.name ? { name } : {}), ...(topic.trim() !== room.topic ? { topic } : {}), ...(sharing !== room.sharingEnabled ? { sharingEnabled: sharing } : {}) };
   return (
     <form
       onSubmit={(event) => {
@@ -171,6 +172,11 @@ function About({ room, onClose }: { room: Room; onClose: () => void }) {
     >
       <Field label="Name" name="name" value={name} onChange={(event) => setName(event.target.value)} maxLength={80} readOnly={!editable || !manages} error={form.fields.name} />
       <Field label="Topic" name="topic" value={topic} onChange={(event) => setTopic(event.target.value)} maxLength={250} readOnly={!editable} placeholder={editable ? 'What is it about?' : ''} error={form.fields.topic} />
+      {manages ? (
+        <label className="check"><input type="checkbox" checked={sharing} disabled={!editable} onChange={(event) => setSharing(event.target.checked)} /><span>Work from this channel may go to clients for review<small className="block">Turning this off also closes the links that are out.</small></span></label>
+      ) : room.sharingEnabled ? null : (
+        <p className="sub">Nothing from this channel goes to clients.</p>
+      )}
       <p className="sub">{room.kind === 'private' ? 'Private. Only its members can find and read it.' : 'Public. Everyone in the workspace can find and read it.'} Created {fullDate(room.createdAt)}.</p>
       <FormError>{form.error}</FormError>
       <div className="modal-actions">

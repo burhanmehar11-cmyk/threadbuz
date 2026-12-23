@@ -146,6 +146,15 @@ export function parseMessage(body: string, mentions: readonly MentionTarget[] = 
   return blocks;
 }
 
+const words = (parts: readonly Inline[]): string =>
+  parts.map((part) => (part.type === 'link' ? part.href : part.type === 'mention' ? `@${part.label}` : 'text' in part ? part.text : words(part.children))).join('');
+/** All of a message as somebody reads it, line by line and without the characters that format it. */
+export const plainText = (body: string, mentions: readonly MentionTarget[] = []): string =>
+  parseMessage(body, mentions)
+    .map((block) => (block.type === 'code' ? block.text : block.type === 'line' ? words(block.children) : block.type === 'quote' ? block.lines.map(words).join('\n') : block.items.map((item) => `• ${words(item)}`).join('\n')))
+    .join('\n')
+    .trim();
+
 /** One line of plain text for previews, notifications and accessible names. */
 export function plainPreview(body: string, max = 140): string {
   const text = body.replace(/```/g, '').replace(/(\*\*|[*_~`])(?=\S)|(?<=\S)(\*\*|[*_~`])/g, '').replace(/\s+/g, ' ').trim();

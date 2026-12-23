@@ -18,7 +18,7 @@ export class Room {
     const message: Message = {
       id: crypto.randomUUID(), roomId: this.id, senderId: 'someone', kind: 'user', clientMessageId: null, rootId: null, body: `Message ${seq}`, seq, updatedSeq: seq, revision: 1,
       createdAt: new Date(1_800_000_000_000 + this.head * 1000).toISOString(), editedAt: null, deletedAt: null, replyCount: 0, lastReplyAt: null, replierIds: [], reactions: [], files: [], mentions: [],
-      pinned: false, saved: false, review: null, ...change,
+      pinned: false, saved: false, reviews: [], notice: null, ...change,
     };
     this.messages.push(message);
     this.#log.push({ seq: this.head, id: message.id });

@@ -110,7 +110,8 @@ export class Outbox extends Store<{ items: readonly Unsent[] }> {
         mentions: [],
         pinned: false,
         saved: false,
-        review: null,
+        reviews: [],
+        notice: null,
         local: {
           state: item.state === 'failed' ? ('failed' as const) : ('sending' as const),
           ...(item.error ? { error: item.error } : {}),

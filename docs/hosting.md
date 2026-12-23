@@ -50,7 +50,9 @@ Set these for the Production environment and redeploy.
 | `APP_ORIGIN` | The address people use, if it isn't the one Vercel gave the project. Requests from other addresses are refused. |
 | `OWNER_EMAIL` | The one address that can open an account and create workspaces without an invitation. |
 | `ALLOW_PUBLIC_SIGNUP` | `true` lets everybody do that. |
-| `RESEND_API_KEY`, `MAIL_FROM` | Turns on email: registration with a password, confirmation, recovery, invitations by mail. Without it people sign in with Google, and an invitation is a link you copy. |
+| `RESEND_API_KEY`, `MAIL_FROM` | Both together turn on email: client reviews, registration with a password, confirmation, recovery, invitations by mail. Without them people sign in with Google, an invitation is a link you copy, and the app says that reviews need email. See [Email](#email). |
+| `REVIEW_DAYS` | How many days a client’s link works, `7` by default, at most `30`. |
+| `REVIEW_REMINDER_HOURS` | When the one reminder goes to a client who has not answered, `48` by default. `0` sends none. |
 | `MAX_UPLOAD_BYTES` | The largest picture, `4194304` by default. The platform refuses requests above 4.5 MB, so more than that has no effect. The browser makes larger photos smaller. |
 | `STORAGE_LIMIT_BYTES` | What all workspaces together may store, `300000000` by default. Raise it with a larger database plan. Each plan has a limit of its own as well. |
 | `SITE_MODE` | `pilot` is what a working deployment uses: the public pages offer the demo and signing in. `public` adds signing up if `ALLOW_PUBLIC_SIGNUP` is `true`. `preview` offers the demo alone. |
@@ -62,6 +64,30 @@ Set these for the Production environment and redeploy.
 A setting can't publish something unfinished. Drafts, templates and claims about untested features are left out until the code
 says that they are done (`apps/web/src/marketing/content/released.ts`, and `state` in each article). The build
 prints how many public pages it made and which mode it used.
+
+## Email
+
+ThreadBuz sends through [Resend](https://resend.com). It needs two settings, and if one is missing email stays off and the build says so.
+
+| Setting | Value |
+|---|---|
+| `RESEND_API_KEY` | A key with permission to send |
+| `MAIL_FROM` | A sender on a domain that Resend has verified, such as `ThreadBuz <hello@your-domain.com>` |
+
+**To try it without a domain,** use `ThreadBuz <onboarding@resend.dev>`. Resend then delivers
+[only to the address of your own Resend account](https://resend.com/docs/api-reference/errors) and refuses every other one, so you can be your own
+client and nobody else’s. Remove both settings afterwards: while they are set, invitations go out by mail instead of giving you a link to copy, and
+these mails would be refused.
+
+The free plan sends [100 messages a day and 3,000 a month](https://resend.com/docs/knowledge-base/account-quotas-and-limits). One review takes at
+least three: the request, the code and the answer to the team.
+
+**Reminders.** A function that sleeps can’t look at the clock. A reminder that is due goes out with the next request to the site, or with the
+daily timer at 4:23 UTC.
+
+**Links in the platform’s log.** A client’s link has its key in its path, because the path survives every mail program. ThreadBuz never writes
+it down. Vercel’s own request log shows the paths of requests to members of the Vercel project. A link alone opens nothing: it
+takes a code from the client’s mailbox.
 
 ## Going back
 
@@ -76,7 +102,7 @@ To undo a release for good, revert the commit on `main`.
 
 ## Limits of the free plans
 
-Checked in the providers' documentation on 22 December 2026.
+Checked in the providers' documentation on 22 and 23 December 2026.
 
 | Limit | What it means here |
 |---|---|

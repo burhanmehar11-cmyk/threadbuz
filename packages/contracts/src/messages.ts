@@ -1,5 +1,6 @@
 import { z } from './zod.ts';
 import { Id, LIMITS, Seq, Timestamp } from './common.ts';
+import { DecisionNotice, ReviewBadge } from './reviews.ts';
 
 export const Reaction = z.object({
   emoji: z.string(),
@@ -18,15 +19,6 @@ export const FileRef = z.object({
   height: z.number().int().nullable(),
 });
 export type FileRef = z.infer<typeof FileRef>;
-
-/** Short review state shown on the source message. Never includes the reviewer's words. */
-export const ReviewBadge = z.object({
-  deliverableId: Id,
-  versionId: Id,
-  ordinal: z.number().int(),
-  state: z.enum(['draft', 'pending', 'approved', 'changes_requested', 'withdrawn', 'superseded', 'expired']),
-});
-export type ReviewBadge = z.infer<typeof ReviewBadge>;
 
 export const Message = z.object({
   id: Id,
@@ -52,7 +44,10 @@ export const Message = z.object({
   mentions: z.array(z.object({ userId: Id.nullable(), label: z.string() })),
   pinned: z.boolean(),
   saved: z.boolean(),
-  review: ReviewBadge.nullable(),
+  /** Requests to clients that started from this message. */
+  reviews: z.array(ReviewBadge),
+  /** Set on a line the system wrote, with what it says. `body` says the same in words. */
+  notice: DecisionNotice.nullable(),
 });
 export type Message = z.infer<typeof Message>;
 

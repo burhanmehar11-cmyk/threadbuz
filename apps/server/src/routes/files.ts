@@ -5,7 +5,8 @@ import type { Config } from '../config.ts';
 import { cleanPicture } from '../files/pictures.ts';
 import type { FileStore } from '../files/store.ts';
 import { createTurnstile } from '../files/turnstile.ts';
-import { Bytes, SENT, type Router } from '../http/route.ts';
+import { sendPicture } from '../http/picture.ts';
+import { Bytes, type Router } from '../http/route.ts';
 import { digest } from '../lib/crypto.ts';
 import { AppError } from '../lib/errors.ts';
 import type { Limiter } from '../lib/limits.ts';
@@ -51,10 +52,6 @@ const named = (header: string | string[] | undefined): string => {
     return '';
   }
 };
-/** Names a file for the browser's save dialog, once in plain letters and once complete. */
-const disposition = (kind: 'inline' | 'attachment', name: string) =>
-  `${kind}; filename="${name.replace(/[^\x20-\x7e]|["\\%]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (letter) => `%${letter.charCodeAt(0).toString(16).toUpperCase()}`)}`;
-
 /** Expects a router whose requests arrive with their body unread. */
 export function fileRoutes(route: Router, { config, limiter, files }: { config: Config; limiter: Limiter; files: FileStore }): void {
   const byId = z.object({ id: Id });
@@ -112,30 +109,8 @@ export function fileRoutes(route: Router, { config, limiter, files }: { config: 
     'GET',
     '/files/:id',
     { params: byId, query: z.object({ size: z.enum(['full', 'preview']).default('full'), save: z.literal('1').optional() }), response: Bytes },
-    async ({ request, reply, params, query, within }) => {
-      const file = await within('read', (db, actor) => findFile(db, actor, params.id));
-      const preview = query.size === 'preview' && file.previewKey;
-      const etag = `"${file.digest.toString('base64url').slice(0, 27)}${preview ? '-p' : ''}"`;
-      reply.headers({
-        etag,
-        // The browser may keep a copy, and asks here before every use whether the person may still see it.
-        'cache-control': 'private, no-cache',
-        // Bytes from people. If a browser ever took them for a page, it could do nothing.
-        'content-security-policy': "default-src 'none'; sandbox",
-        'content-disposition': disposition(query.save ? 'attachment' : 'inline', preview ? file.name.replace(/\.\w+$/, '.webp') : file.name),
-      });
-      if (String(request.headers['if-none-match'] ?? '').split(',').some((tag) => tag.trim().replace(/^W\//, '') === etag)) {
-        reply.code(304).send();
-        return SENT;
-      }
-      const body = await files.read(preview || file.objectKey);
-      if (!body) {
-        request.log.error({ file: params.id }, 'a stored picture is missing');
-        throw new AppError('not_found');
-      }
-      reply.type(preview ? 'image/webp' : file.mime).header('content-length', preview ? file.previewSize : file.size).send(body);
-      return SENT;
-    },
+    async ({ request, reply, params, query, within }) =>
+      sendPicture(request, reply, files, await within('read', (db, actor) => findFile(db, actor, params.id)), { preview: query.size === 'preview', save: query.save === '1' }),
   );
 }
 

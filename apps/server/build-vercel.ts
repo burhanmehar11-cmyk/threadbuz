@@ -11,7 +11,7 @@ import { migrate, prepareManaged, SetupRefused } from '@threadbuz/db';
 import { build } from 'esbuild';
 import Fastify from 'fastify';
 import type { Release } from './src/hosting/vercel.ts';
-import { configOn, databaseOn, originOn, ownerStep } from './src/hosting/vercel-env.ts';
+import { configOn, databaseOn, mailHint, originOn, ownerStep } from './src/hosting/vercel-env.ts';
 import { hostingConfig } from './src/hosting/vercel-routes.ts';
 import { securityHeaders } from './src/http/site.ts';
 
@@ -117,4 +117,6 @@ const { steps } = configOn(process.env);
 if (problem) steps.database = problem;
 if (!accounts) Object.assign(steps, ownerStep(process.env));
 const left = Object.values(steps);
+const hint = mailHint(process.env);
+if (hint) console.log(`\n${hint}`);
 console.log(left.length ? `\nThe site is built, but it stays closed until its owner has done this and redeployed:\n${left.map((step) => `  - ${step}`).join('\n')}\n` : '\nSettings are complete.\n');

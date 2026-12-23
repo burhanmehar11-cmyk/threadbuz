@@ -3,9 +3,12 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Link, Navigate, useLocation, useNavigate, useNavigationType, useParams } from 'react-router';
 import { useStore } from '../../lib/store.ts';
 import { WorkspaceStore, type WorkspaceState } from '../../data/workspace.ts';
+import { reviewsKey } from '../../data/reviews.ts';
+import { queryClient } from '../../data/session.ts';
 import { useDrafts } from '../../lib/drafts.ts';
 import { FileUrlContext, type FileUrl } from '../../lib/files.ts';
 import { keepNext, rememberWorkspace } from '../../lib/pending.ts';
+import { reviewStatus } from '../../lib/reviews.ts';
 import { useTitle } from '../../lib/title.ts';
 import { roomLabel, WorkspaceViewContext, type WorkspaceView } from '../../lib/view.ts';
 import { Lightbox } from '../../room/Lightbox.tsx';
@@ -15,6 +18,7 @@ import { Shell, toggleSidebar } from '../../shell/Shell.tsx';
 import { Sidebar } from '../../shell/Sidebar.tsx';
 import { TopBar } from '../../shell/TopBar.tsx';
 import { Button } from '../../ui/Button.tsx';
+import { Dialog } from '../../ui/Dialog.tsx';
 import { Empty } from '../../ui/Empty.tsx';
 import { Bell, Bookmark, CircleHelp, ClipboardCheck, Hash, LogOut, MessageSquare, MessagesSquare, MessageSquareText, Plus, Settings2, SquarePen, UserPlus, UserRound, Users } from '../../ui/Icon.tsx';
 import { Menu, type Anchor, type MenuItem } from '../../ui/Menu.tsx';
@@ -23,6 +27,9 @@ import { isManager, parsePlace, ShellContext, useShell, type DialogState, type P
 import { Conversation, Thread, type Target } from './Conversation.tsx';
 import { Files } from './Files.tsx';
 import { BrowseChannels, CreateChannel, InvitePeople, NewDirect, Preferences, ProfileCard, RoomDetails, SignOutDialog, Switcher } from './dialogs.tsx';
+import { RequestReview } from './reviews/RequestReview.tsx';
+import { ReviewDetail } from './reviews/ReviewDetail.tsx';
+import { OneReview, Reviews } from './reviews/Reviews.tsx';
 import { RoomMenu } from './RoomMenu.tsx';
 import { Settings } from './Settings.tsx';
 
@@ -96,7 +103,7 @@ function Inside({ me, store, state, boot }: { me: Me; store: WorkspaceStore; sta
   const place = useMemo(() => parsePlace(location.pathname, store.id), [location.pathname, store.id]);
   const drafts = useDrafts(useMemo(() => ({ userId: me.user.id, workspaceId: store.id }), [me.user.id, store.id]));
 
-  const { online, away, connection } = state;
+  const { online, away, connection, reviewsAt } = state;
   const { workspace, members, rooms } = boot;
   const view = useMemo<WorkspaceView>(
     () => ({
@@ -135,7 +142,17 @@ function Inside({ me, store, state, boot }: { me: Me; store: WorkspaceStore; sta
   }, [roomId, me.user.id, store.id]);
 
   const waiting = rooms.filter((item) => item.joined && !item.muted && !item.archivedAt && item.unread > 0);
-  useTitle(`${waiting.length ? `(${waiting.length}) ` : ''}${room ? roomLabel(view, room) : place.kind === 'settings' ? 'Settings' : 'Home'} · ${workspace.name}`);
+  useTitle(`${waiting.length ? `(${waiting.length}) ` : ''}${room ? roomLabel(view, room) : place.kind === 'settings' ? 'Settings' : place.kind === 'section' ? TITLES[place.id] : place.kind === 'reviews' || place.kind === 'review' ? 'Client reviews' : 'Home'} · ${workspace.name}`);
+
+  useEffect(() => {
+    if (!reviewsAt) return;
+    const queryKey = reviewsKey(store);
+    // What is opened from now on knows that its copy is old. What is on the screen follows a moment later, because one
+    // change is often told twice: by the answer to it and by the signal that goes to everyone.
+    void queryClient.invalidateQueries({ queryKey, refetchType: 'none' });
+    const soon = setTimeout(() => void queryClient.invalidateQueries({ queryKey }), 120);
+    return () => clearTimeout(soon);
+  }, [reviewsAt, store]);
 
   const latest = useRef({ openRoom, waiting, roomId, blocked: false });
   useEffect(() => {
@@ -245,11 +262,14 @@ function Inside({ me, store, state, boot }: { me: Me; store: WorkspaceStore; sta
     );
   } else if (place.kind === 'settings') main = <Settings tab={place.tab} />;
   else if (place.kind === 'section') main = <Section id={place.id} />;
+  else if (place.kind === 'reviews') main = <Reviews tab={place.tab} />;
+  else if (place.kind === 'review') main = <OneReview key={place.id} id={place.id} />;
   else main = <Empty title="Page not found" action={<Button onClick={() => go('')}>Go to your conversations</Button>} />;
 
   const railSection = place.kind === 'section' && (place.id === 'dms' || place.id === 'activity' || place.id === 'files' || place.id === 'later') ? place.id : place.kind === 'settings' ? null : 'home';
   const close = () => setDialog(null);
   const detailsRoom = dialog?.kind === 'details' ? rooms.find((item) => item.id === dialog.roomId) : undefined;
+  const requestRoom = dialog?.kind === 'request-review' ? rooms.find((item) => item.id === dialog.message.roomId) : undefined;
   return (
     <WorkspaceViewContext.Provider value={view}>
       <ShellContext.Provider value={tools}>
@@ -273,9 +293,9 @@ function Inside({ me, store, state, boot }: { me: Me; store: WorkspaceStore; sta
           sidebar={
             <Sidebar
               selectedRoomId={roomId ?? null}
-              page={place.kind === 'section' && (place.id === 'threads' || place.id === 'drafts' || place.id === 'reviews') ? place.id : null}
+              page={place.kind === 'section' && (place.id === 'threads' || place.id === 'drafts') ? place.id : place.kind === 'reviews' || place.kind === 'review' ? 'reviews' : null}
               draftCount={drafts.length}
-              reviewCount={0}
+              reviewCount={reviewStatus(boot).action}
               onRoom={(next) => openRoom(next.id)}
               onPage={go}
               onWorkspace={workspaceMenu}
@@ -305,13 +325,15 @@ function Inside({ me, store, state, boot }: { me: Me; store: WorkspaceStore; sta
         {dialog?.kind === 'sign-out' ? <SignOutDialog onClose={close} /> : null}
         {dialog?.kind === 'details' && detailsRoom ? <RoomDetails room={detailsRoom} tab={dialog.tab} onTab={(tab) => setDialog({ ...dialog, tab })} onClose={close} /> : null}
         {dialog?.kind === 'pictures' ? <Lightbox shots={dialog.shots} start={dialog.start} onShow={dialog.onShow} onClose={close} /> : null}
+        {dialog?.kind === 'request-review' && requestRoom ? <RequestReview room={requestRoom} message={dialog.message} onClose={close} /> : null}
+        {dialog?.kind === 'review' ? <Dialog title="Client review" wide onClose={close}><ReviewDetail id={dialog.id} level={3} onGone={close} /></Dialog> : null}
       </ShellContext.Provider>
     </WorkspaceViewContext.Provider>
   );
 }
 
 type SectionId = Extract<Place, { kind: 'section' }>['id'];
-const TITLES: Record<SectionId, string> = { dms: 'Direct messages', activity: 'Activity', files: 'Files', later: 'Later', threads: 'Threads', drafts: 'Drafts', reviews: 'All reviews' };
+const TITLES: Record<SectionId, string> = { dms: 'Direct messages', activity: 'Activity', files: 'Files', later: 'Later', threads: 'Threads', drafts: 'Drafts' };
 /** Not built yet. Each says what will be there. */
 const LATER: Record<Exclude<SectionId, 'files'>, [typeof Bell, string]> = {
   dms: [MessagesSquare, 'Your conversations with one person are in the list on the left.'],
@@ -319,7 +341,6 @@ const LATER: Record<Exclude<SectionId, 'files'>, [typeof Bell, string]> = {
   later: [Bookmark, 'Messages you save will appear here.'],
   threads: [MessageSquareText, 'Threads you take part in will appear here.'],
   drafts: [SquarePen, 'Messages you started will appear here.'],
-  reviews: [ClipboardCheck, 'Work sent to clients for approval will appear here.'],
 };
 function Section({ id }: { id: SectionId }) {
   return (

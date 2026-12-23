@@ -1,4 +1,4 @@
-import { compareSeq, type Bootstrap, type Message, type Room, type RoomHint, type RoomPreferencesInput, type TypingHint } from '@threadbuz/contracts';
+import { compareSeq, type Bootstrap, type Message, type Room, type RoomHint, type RoomList, type RoomPreferencesInput, type TypingHint } from '@threadbuz/contracts';
 import { Rest } from '../lib/rest.ts';
 import { Store } from '../lib/store.ts';
 import { apiAs, isCode, type Api, type FailureCode } from './api.ts';
@@ -22,6 +22,8 @@ export interface WorkspaceState {
   online: ReadonlySet<string>;
   away: ReadonlySet<string>;
   typing: readonly Typist[];
+  /** Raised whenever something about client reviews may have changed. */
+  reviewsAt: number;
 }
 
 const NOBODY: ReadonlySet<string> = new Set();
@@ -74,7 +76,7 @@ export class WorkspaceStore extends Store<WorkspaceState> {
   readonly refreshRooms = fresh(() => this.#rooms().catch(() => undefined));
 
   constructor(userId: string, id: string) {
-    super({ status: 'loading', error: null, boot: null, connection: 'online', online: NOBODY, away: NOBODY, typing: [] });
+    super({ status: 'loading', error: null, boot: null, connection: 'online', online: NOBODY, away: NOBODY, typing: [], reviewsAt: 0 });
     this.userId = userId;
     this.id = id;
     this.api = apiAs(userId, `/workspaces/${id}`, (failure) => this.#answered(failure));
@@ -97,14 +99,17 @@ export class WorkspaceStore extends Store<WorkspaceState> {
         for (const { roomId, headSeq } of rooms) void this.#feeds.get(roomId)?.hint(headSeq, roomId === this.#activeRoom);
         const known = new Map(this.state.boot?.rooms.map((room) => [room.id, room.headSeq]));
         // Names, members and settings may have changed while the socket was away.
-        if (again) void this.refresh();
-        else if (this.state.boot && rooms.some((room) => known.get(room.roomId) !== room.headSeq)) this.#roomsSoon();
+        if (again) {
+          this.reviewsChanged();
+          void this.refresh();
+        } else if (this.state.boot && rooms.some((room) => known.get(room.roomId) !== room.headSeq)) this.#roomsSoon();
         this.outbox.resume();
       },
       room: (hint) => this.#onRoom(hint),
       workspace: ({ what }) => {
         if (what === 'read' && Date.now() - this.#ownReadAt < 2000) return;
         if (what === 'read' || what === 'rooms') this.#roomsSoon();
+        else if (what === 'reviews' || what === 'projects') this.reviewsChanged();
         else if (what === 'resync') void this.reconcile();
         else void this.refresh();
       },
@@ -166,15 +171,19 @@ export class WorkspaceStore extends Store<WorkspaceState> {
     const key = `${roomId}/${rootId ?? ''}`;
     let attachments = this.#attachments.get(key);
     if (!attachments) {
-      attachments = new Attachments({
-        upload: (file, options) => this.api.upload(`/rooms/${roomId}/files`, file, options),
-        discard: (fileId) => void this.api.del(`/files/${fileId}`).catch(() => undefined),
-        // A server from before uploads, as after a rollback, names no limit and takes nothing.
-        limit: () => (this.state.boot as Partial<Bootstrap> | null)?.limits?.uploadBytes ?? 0,
-      });
+      attachments = this.uploads(roomId);
       this.#attachments.set(key, attachments);
     }
     return attachments;
+  }
+  /** Pictures for one conversation that somebody else looks after. */
+  uploads(roomId: string): Attachments {
+    return new Attachments({
+      upload: (file, options) => this.api.upload(`/rooms/${roomId}/files`, file, options),
+      discard: (fileId) => void this.api.del(`/files/${fileId}`).catch(() => undefined),
+      // A server from before uploads, as after a rollback, names no limit and takes nothing.
+      limit: () => (this.state.boot as Partial<Bootstrap> | null)?.limits?.uploadBytes ?? 0,
+    });
   }
   /** The conversation on screen. Only this one is followed message by message. */
   show(roomId: string | null): void {
@@ -213,9 +222,15 @@ export class WorkspaceStore extends Store<WorkspaceState> {
     this.#live.nudge();
     void this.reconcile();
   }
+  /** Whatever shows reviews asks again. How many wait for this person comes with the list of rooms. */
+  reviewsChanged(): void {
+    this.set({ reviewsAt: this.state.reviewsAt + 1 });
+    this.#roomsSoon();
+  }
   /** Asks the server what is new, without waiting for a signal. */
   async reconcile(): Promise<void> {
     this.#checkedAt = Date.now();
+    this.set({ reviewsAt: this.state.reviewsAt + 1 });
     await (this.state.boot ? this.refreshRooms() : this.refresh());
     if (this.#activeRoom) await this.feed(this.#activeRoom).check();
   }
@@ -288,17 +303,17 @@ export class WorkspaceStore extends Store<WorkspaceState> {
     for (let round = 0; ; round++) {
       const epoch = this.#epoch;
       this.#roomsAt = Date.now();
-      let rooms: Room[];
+      let list: RoomList;
       try {
-        ({ rooms } = await this.api.get<{ rooms: Room[] }>('/rooms'));
+        list = await this.api.get<RoomList>('/rooms');
       } catch (error) {
         if (isCode(error, 'not_found')) return this.#revoked();
         throw error;
       }
       if (epoch !== this.#epoch && round < 3) continue;
       const { boot } = this.state;
-      if (boot) this.set({ boot: { ...boot, rooms: this.#keepReads(rooms) } });
-      this.#dropLostRooms(rooms);
+      if (boot) this.set({ boot: { ...boot, ...list, rooms: this.#keepReads(list.rooms) } });
+      this.#dropLostRooms(list.rooms);
       return;
     }
   }

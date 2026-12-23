@@ -51,5 +51,5 @@ export interface MessageActions {
   togglePinned?: (message: TimelineMessage) => void;
   markUnread?: (message: TimelineMessage) => void;
   requestReview?: (message: TimelineMessage) => void;
-  openReview?: (message: TimelineMessage) => void;
+  openReview?: (deliverableId: string) => void;
 }

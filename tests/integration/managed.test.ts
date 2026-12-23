@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { readdirSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { MessagePage } from '@threadbuz/contracts';
 import { isAway, prepareManaged, SetupRefused } from '@threadbuz/db';
@@ -38,7 +39,8 @@ describe.skipIf(!hasDocker).each(POSTGRES_VERSIONS)('PostgreSQL %i from a provid
 
   it('is prepared once, also when two deployments build at the same moment', async () => {
     const both = await Promise.all([1, 2].map(() => prepareManaged({ ...connected(), use: 'production' })));
-    expect(both.map((result) => result.applied.length).sort()).toEqual([0, 4]);
+    const steps = readdirSync(new URL('../../packages/db/migrations', import.meta.url)).filter((file) => file.endsWith('.sql')).length;
+    expect(both.map((result) => result.applied.length).sort((a, b) => a - b)).toEqual([0, steps]);
     expect(both.every((result) => !result.accounts)).toBe(true);
     expect(await prepareManaged({ ...connected(), use: 'production' })).toEqual({ applied: [], accounts: false });
   });

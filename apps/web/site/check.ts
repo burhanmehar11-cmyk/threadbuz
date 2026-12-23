@@ -12,6 +12,8 @@ const WEB = fileURLToPath(new URL('..', import.meta.url));
 const ARTICLES = path.join(WEB, 'src/marketing/content/articles');
 /** Compressed scripts the home page loads before anyone touches it. */
 export const SCRIPT_BUDGET = 160 * 1024;
+/** The same for the page a client opens, often on a phone and from the middle of something else. */
+const REVIEW_BUDGET = 100 * 1024;
 
 interface Tag {
   name: string;
@@ -40,7 +42,6 @@ function tagsOf(html: string): Tag[] {
 const filesIn = (dir: string, inside = ''): string[] =>
   readdirSync(path.join(dir, inside), { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? filesIn(dir, path.join(inside, entry.name)) : [path.join(inside, entry.name)]));
 
-/** Width and height from the first bytes of a PNG file. */
 /** Width and height of a PNG or JPEG file. */
 export function pictureSize(file: string): [number, number] {
   const bytes = readFileSync(file);
@@ -56,6 +57,7 @@ export interface Report {
   pages: number;
   indexed: number;
   scriptBytes: number;
+  reviewBytes: number;
   problems: string[];
 }
 
@@ -186,35 +188,47 @@ export function checkSite(dir: string, drafts = draftsInSource()): Report {
   if (has('/preview.html')) problems.push('preview.html: fixtures must not be released');
 
   /* Everything built is used by something. What nobody loads was not meant to be here. */
-  const used = new Set<string>();
-  const follow = (text: string) => {
+  const textOf = (file: string) => texts.find((item) => item.file === file)?.text ?? '';
+  const follow = (text: string, found = new Set<string>()): Set<string> => {
     for (const file of files) {
-      if (!file.startsWith('assets/') || used.has(file) || !text.includes(path.basename(file))) continue;
-      used.add(file);
-      const known = texts.find((item) => item.file === file);
-      if (known) follow(known.text);
+      if (!file.startsWith('assets/') || found.has(file) || !text.includes(path.basename(file))) continue;
+      follow(textOf(file), found.add(file));
     }
+    return found;
   };
-  for (const { file, text } of texts) if (!file.startsWith('assets/')) follow(text);
+  const used = new Set<string>();
+  for (const { file, text } of texts) if (!file.startsWith('assets/')) follow(text, used);
   for (const file of files) if (file.startsWith('assets/') && !used.has(file)) problems.push(`${file}: nothing loads it`);
 
-  const home = documents.find((page) => page.address === '/')!;
-  const scripts = home.tags.filter((tag) => (tag.name === 'link' && tag.attrs.rel === 'modulepreload') || (tag.name === 'script' && tag.attrs.src)).map((tag) => tag.attrs.src ?? tag.attrs.href!);
-  const scriptBytes = scripts.reduce((sum, file) => sum + gzipSync(readFileSync(path.join(dir, file))).length, 0);
-  if (scriptBytes > SCRIPT_BUDGET) problems.push(`/: loads ${Math.round(scriptBytes / 1024)} KiB of compressed scripts`);
-  return { pages: Object.keys(site.pages).length, indexed: listed.length, scriptBytes, problems };
+  const scriptsOf = (tags: Tag[]) => tags.filter((tag) => (tag.name === 'link' && tag.attrs.rel === 'modulepreload') || (tag.name === 'script' && tag.attrs.src)).map((tag) => tag.attrs.src ?? tag.attrs.href!);
+  const weigh = (page: string, tags: Tag[], budget: number) => {
+    const bytes = scriptsOf(tags).reduce((sum, file) => sum + gzipSync(readFileSync(path.join(dir, file))).length, 0);
+    if (bytes > budget) problems.push(`${page}: loads ${Math.round(bytes / 1024)} KiB of compressed scripts`);
+    return bytes;
+  };
+  const scriptBytes = weigh('/', documents.find((page) => page.address === '/')!.tags, SCRIPT_BUDGET);
+
+  /* What people do in the application, and what a client opens, is not counted by anything the public pages use for that. */
+  for (const page of ['app.html', 'review.html']) {
+    const text = textOf(page);
+    if (!text.includes('<meta name="robots" content="noindex') || !text.includes('<meta name="referrer" content="no-referrer"')) problems.push(`${page}: must stay out of search engines, and links in it must not tell where they were followed`);
+    for (const file of follow(text)) if (textOf(file).includes('marketing_view')) problems.push(`${page}: loads ${file}, which counts visits to the public pages`);
+  }
+  const reviewBytes = weigh('review.html', tagsOf(textOf('review.html')), REVIEW_BUDGET);
+  return { pages: Object.keys(site.pages).length, indexed: listed.length, scriptBytes, reviewBytes, problems };
 }
 
+const kib = (bytes: number) => `${(bytes / 1024).toFixed(1)} KiB`;
 if (import.meta.main) {
   const dir = path.resolve(process.argv[2] ?? path.join(WEB, 'dist'));
   if (!existsSync(path.join(dir, 'site.json'))) {
     console.error('There is no build to check. Run pnpm build first.');
     process.exit(1);
   }
-  const { pages, indexed, scriptBytes, problems } = checkSite(dir);
+  const { pages, indexed, scriptBytes, reviewBytes, problems } = checkSite(dir);
   if (problems.length) {
     console.error(`${problems.length} problems in ${pages} pages:\n${problems.map((problem) => `  - ${problem}`).join('\n')}`);
     process.exit(1);
   }
-  console.log(`${pages} pages checked, ${indexed} may be listed by search engines. The home page loads ${(scriptBytes / 1024).toFixed(1)} KiB of compressed scripts.`);
+  console.log(`${pages} pages checked, ${indexed} may be listed by search engines. The home page loads ${kib(scriptBytes)} of compressed scripts, the page a client opens ${kib(reviewBytes)}.`);
 }

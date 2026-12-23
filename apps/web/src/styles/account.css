@@ -1,8 +1,4 @@
 /* Sign-in, sign-up, invitations and first steps: the form, and beside it, or above it on a phone, a picture of a conversation. */
-@font-face { font-family: Figtree; font-weight: 300 900; font-display: swap; src: url('@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2') format('woff2'); }
-/* Fonts of the device in the same size, so nothing moves when the typeface arrives. */
-@font-face { font-family: 'Figtree stand-in'; font-weight: 100 550; src: local('Arial'), local('ArialMT'), local('Liberation Sans'), local('Helvetica'), local('Roboto'); size-adjust: 100.4%; ascent-override: 94.6%; descent-override: 24.9%; line-gap-override: 0%; }
-@font-face { font-family: 'Figtree stand-in'; font-weight: 551 900; src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('Helvetica Bold'), local('Roboto Bold'); size-adjust: 95.8%; ascent-override: 99.2%; descent-override: 26.1%; line-gap-override: 0%; }
 
 .account { --picture: clamp(120px, 34dvh, 380px); isolation: isolate; display: grid; grid-template: 72px var(--picture) minmax(0, 1fr) auto / minmax(0, 1fr); min-height: 100dvh; background: var(--bg); color: var(--fg); font-family: Figtree, 'Figtree stand-in', system-ui, sans-serif; }
 .account:has(form) { --picture: clamp(110px, 21dvh, 260px); }

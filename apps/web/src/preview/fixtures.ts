@@ -68,7 +68,7 @@ export function message(senderId: string, body: string, minutes: number, extra: 
   return {
     id: id(1000 + seq), roomId: ROOM_SOLA, senderId, kind: 'user', clientMessageId: null, rootId: null, body, seq: String(seq), updatedSeq: String(seq),
     revision: 1, createdAt: at(minutes), editedAt: null, deletedAt: null, replyCount: 0, lastReplyAt: null, replierIds: [], reactions: [], files: [],
-    mentions: [], pinned: false, saved: false, review: null, ...extra,
+    mentions: [], pinned: false, saved: false, reviews: [], notice: null, ...extra,
   };
 }
 const react = (emoji: string, count: number, mine = false) => ({ emoji, count, mine, userIds: [] });

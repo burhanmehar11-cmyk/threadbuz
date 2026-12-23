@@ -10,7 +10,7 @@ export default defineConfig({
   // Browser tests use their own cache, so they can run next to `pnpm dev`.
   cacheDir: process.env.VITE_CACHE_DIR ?? 'node_modules/.vite',
   plugins: [react(), sitePages()],
-  // The application and each public page are documents of their own. No address falls back to another one.
+  // The application, a client's review and each public page are documents of their own. No address falls back to another one.
   appType: 'mpa',
   build: {
     target: 'es2022',
@@ -19,7 +19,7 @@ export default defineConfig({
     assetsInlineLimit: 0,
     // site/build.ts renders the public pages. preview.html shows fixtures for interface work and is never part of a build.
     rolldownOptions: {
-      input: { app: page('app.html'), site: page('src/marketing/client.tsx') },
+      input: { app: page('app.html'), review: page('review.html'), site: page('src/marketing/client.tsx') },
       output: {
         codeSplitting: {
           groups: [

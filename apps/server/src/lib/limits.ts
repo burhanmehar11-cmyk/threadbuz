@@ -1,12 +1,18 @@
+import { sql, type Db } from '@threadbuz/db';
 import type pg from 'pg';
 import { AppError } from './errors.ts';
 
-/** Counts in PostgreSQL, so the limit holds across server instances. For sign-in, mail and codes. */
-export async function takeShared(pool: pg.Pool, key: string, max: number, windowSeconds: number): Promise<void> {
-  const { rows } = await pool.query<{ wait: number }>('SELECT authz.take($1, $2, $3) AS wait', [key, max, windowSeconds]);
-  const wait = rows[0]?.wait ?? 0;
-  if (wait > 0) throw new AppError('rate_limited', { retryAfter: wait });
+const refuse = (wait: number | undefined): void => {
+  if (wait) throw new AppError('rate_limited', { retryAfter: wait });
+};
+/** Counts in PostgreSQL, so the limit holds across server instances. For sign-in, mail and codes. The review login has its own door. */
+export async function takeShared(pool: pg.Pool, key: string, max: number, windowSeconds: number, door: 'authz' | 'portal' = 'authz'): Promise<void> {
+  const { rows } = await pool.query<{ wait: number }>(`SELECT ${door}.take($1, $2, $3) AS wait`, [key, max, windowSeconds]);
+  refuse(rows[0]?.wait);
 }
+/** The same as part of a change: what is undone doesn't count. */
+export const takeWithin = async (db: Db, key: string, max: number, windowSeconds: number): Promise<void> =>
+  refuse((await db.one<{ wait: number }>(sql`SELECT authz.take(${key}, ${max}, ${windowSeconds}) AS wait`)).wait);
 
 /** Counts in this process. For frequent, cheap requests where one instance is accurate enough. */
 export function createLimiter(maxKeys = 20_000) {

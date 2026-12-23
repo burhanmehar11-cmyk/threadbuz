@@ -1,5 +1,5 @@
 /**
- * Builds the web client: the private application as one document, and every public page as finished HTML.
+ * Builds the web client: the private application and a client's review as one document each, and every public page as finished HTML.
  * Which public pages exist and what they offer is decided here, from settings, and can't be changed by a visitor.
  */
 import { randomUUID } from 'node:crypto';

@@ -25,6 +25,7 @@ const hosted = {
   OPS_DATABASE_URL: `postgresql://ops_reader:${strong}@db:5432/teamchat`,
   MAIL_DRIVER: 'resend',
   RESEND_API_KEY: 're_test_placeholder',
+  MAIL_FROM: 'ThreadBuz <hello@example.com>',
 };
 const problem = (env: Record<string, string | undefined>) => {
   try {
@@ -56,6 +57,7 @@ describe('configuration', () => {
     ['localhost when hosted', { ...hosted, APP_ORIGIN: 'https://localhost:3000' }, /cannot be a localhost/],
     ['the mail viewer when hosted', { ...hosted, MAIL_DRIVER: 'mailpit' }, /development mail viewer/],
     ['example database passwords when hosted', { ...hosted, DATABASE_URL: local.DATABASE_URL }, /DATABASE_URL needs a generated password/],
+    ['a sender no provider would accept', { ...hosted, MAIL_FROM: '' }, /MAIL_FROM must be/],
     ['a mail provider without its key', { ...hosted, RESEND_API_KEY: '' }, /RESEND_API_KEY is required/],
     ['billing fixtures when hosted', { ...hosted, BILLING_DRIVER: 'fixture', BILLING_WEBHOOK_SECRET: secret('w') }, /for tests/],
     ['a place for files that nobody has built', { ...local, FILE_DRIVER: 's3' }, /FILE_DRIVER/],

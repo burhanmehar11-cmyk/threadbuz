@@ -3,22 +3,25 @@
 ## Current handoff
 
 **Works today.** Accounts with email or Google, workspaces, invitations, channels, direct messages, threads, pictures and live messages
-between separate people, also through a lost connection. The public website with its sample walkthrough. Both run from one
-command, see [setup](setup.md).
+between separate people, also through a lost connection. Client reviews from a message to an approval, on a server that can send
+mail. The public website with its sample walkthrough. Everything runs from one command, see [setup](setup.md).
 
 **Live.** Website and app are at https://threadbuz.vercel.app, deployed from `main`, see [hosting](hosting.md). The owner's standing
 instruction of 22 December 2026: finished, tested work goes to `main` without asking first. It doesn't cover spending money, live
 payments, mail to real people, domains or legal details.
 
-**Next task** — M3, second item: a preview of what the client will see, sending it for review, and a separate sign-in for the reviewer.
+**Waiting for the owner.** The live site has no mail service, so the app there says that client reviews need one. [Hosting](hosting.md#email) describes
+the two settings. Real clients wait for M5.
+
+**Next task** — M4, first item: reactions, saved messages and pins, kept on the server.
 
 | Stage | State | Evidence required |
 |---|---|---|
 | M1 | Verified locally and in CI | See below |
 | M1.5 | Live. One check needs people | See below |
 | M2 | Verified locally and in CI, live | See below |
-| M3 | In progress. Pictures work, reviews are next | See below |
-| M4–M5 | Planned | Everyday messaging, pilot readiness |
+| M3 | Verified locally | See below |
+| M4–M5 | M4 is next | Everyday messaging, pilot readiness |
 | M6 | Requires evidence | Agency interviews and live pilot outcomes |
 | M7–M8 | Planned | Billing fixtures, operations and release QA |
 | M9–M15 | Roadmap | Prioritize based on use and costs after M8 |
@@ -27,6 +30,61 @@ payments, mail to real people, domains or legal details.
 
 Record date, stage, files changed, commands run, observed outcomes, failing tests, decisions and the exact next task. Never
 replace unresolved problems with an assumed pass.
+
+## 23 December 2026 · M3 · Client reviews · closed
+
+The rest of M3: work goes from a message to a client outside, comes back with a decision, and nothing else leaves the conversation.
+
+**Built.** Somebody opens the menu of a message, chooses "Request review", sees exactly what the client will see, and sends it to one mailbox.
+The client opens the link, proves the mailbox with a code, looks at one title, one picture and one caption, and approves or asks for a change.
+The answer appears in the thread, in the list of all reviews and in a letter. The next version starts as a copy, and the one before it
+can no longer be decided on. Receipts, reminders, due dates, clients with their place in the plan, and a switch that stops all sharing at once.
+
+**Where.** `packages/db/migrations/0005_client_reviews.sql`, `packages/contracts/src/reviews.ts`, `apps/server/src/services/reviews.ts`,
+`apps/server/src/routes/reviews.ts` (team), `apps/server/src/routes/portal.ts` and `apps/server/src/auth/reviewer.ts` (client),
+`apps/server/src/worker/jobs.ts`, `apps/server/src/mail/templates.ts`, `apps/web/review.html` with `apps/web/src/review` (client's page),
+`apps/web/src/pages/workspace/reviews`, `apps/web/src/lib/reviews.ts`, `apps/web/src/data/reviews.ts`.
+
+**Evidence the milestone asks for.** Pictures of the sample creative on its way: [docs/evidence/M3](evidence/M3).
+
+| Evidence | Test |
+|---|---|
+| The sample creative goes through a change request and an approval | `tests/e2e/app/reviews.spec.ts`: work goes to a client, comes back with a change, and the next version is approved. Three browsers, real letters |
+| Expired, forwarded, withdrawn and replaced links fail | The same file: a link opens for its mailbox alone and stops when the team says so. `tests/integration/portal.test.ts` tries each one against every address |
+| Two decisions at the same moment leave one | The same file: two answers to the same version at the same moment. `portal.test.ts` also races them against withdrawing and replacing |
+| Private text never leaves the channel | The journey keeps everything the client's browser and mailbox ever receive and searches it for the message, the file name and the names of the team. `portal.test.ts` does the same with every answer of the server, and with its log |
+| Codes run out, and can't be guessed or used to fill a mailbox | `portal.test.ts`: five wrong tries, ten minutes, limits per link, mailbox and workspace |
+| The client's login reaches nothing else | `portal.test.ts` and `tests/integration/migrations.test.ts`: no table of a workspace, no address of the team |
+| One reminder, and none after a decision | `portal.test.ts`: a reminder |
+
+| Check | Command | Result |
+|---|---|---|
+| Lint, types, unit tests | `pnpm check` | Pass, 458 unit tests in 28 files |
+| PostgreSQL and server | `pnpm test:integration` | 262 passed in 14 files |
+| App in a browser | `pnpm test:e2e` | 48 passed for the app, 36 for the interface, and no warning from the server. The ten review tests also three times in a row |
+| Website in a browser, three releases | `pnpm test:e2e:marketing` | 99 passed in Chromium |
+| Finished pages | `pnpm build`, `pnpm check:marketing` | Pass, 24 pages. The client's page loads 79.8 KiB of compressed scripts, the limit is 100 |
+| Hosted build | `pnpm build:vercel`, then a local emulator with a stand-in for the mail provider | Pass. The whole journey, and without a mail service the app says what is missing |
+| Update of a database with content | The version of this morning, then this one, on the same database | Pass. One migration, earlier messages and pictures are there |
+| Going back | The version of this morning with the new database schema | Pass, 192 of its 195 tests. The other three only count the migrations. It shows decisions as plain lines in the thread |
+
+**Failures found and fixed.** Most of them by the new browser tests.
+
+| Problem | Cause |
+|---|---|
+| A click on "Prepare version 2" could land on "Receipt" | A request opened with an outdated copy and swapped its buttons a moment later. It now waits for the answer when it knows that the copy is old |
+| After sending, a request could look like a draft again | An older answer was still on its way and arrived last |
+| A draft that a colleague had changed ended in "Something went wrong" | The app hides the text of errors it doesn't know. It now says what happened |
+| A discarded draft stayed on a colleague's screen | A cached copy won over "not found" |
+| "Preview" led to the second field with a mistake instead of the first | The order of the server's answer was used, not that of the form |
+| With a mail key and no sender address, every letter would have failed | Mail now counts as set up only with both |
+| The client's page loaded a third more than it needed | Three names of headers stood in a file with all the rules for accounts |
+| The server tests failed by chance | Each small question to the database kept a connection for half a minute. At 200 it was full. The peak is 87 now |
+
+**Going back.** Migration `0005_client_reviews.sql` only adds things. Requests that are out can't be answered while the older version runs.
+
+**Not checked.** A letter through a real mail provider, and how it looks in Outlook, Gmail and Apple Mail. A session with a screen reader, and a
+physical phone. Nobody outside the project has tried it. Real clients wait for the safety work of M5.
 
 ## 23 December 2026 · M3 · Pictures in chat · first part
 
@@ -54,7 +112,7 @@ in full, can be saved, and are found again under Files, per conversation and for
 | Lint, types, unit tests | `pnpm check` | Pass |
 | PostgreSQL and server | `pnpm test:integration` | 195 passed in 12 files |
 | App in a browser | `pnpm test:e2e` | 38 passed for the app, 36 for the interface, and no warning from the server |
-| Website in a browser, three releases | `pnpm test:e2e:marketing` | 99 passed in Chromium |
+| Website in a browser, three releases | `pnpm test:e2e:marketing` | 99 passed in Chromium, and in CI also in Firefox and WebKit |
 | Finished pages | `pnpm build`, `pnpm check:marketing` | Pass, 24 pages |
 | Hosted build | `pnpm build:vercel`, then a local emulator | Pass. A photo of 15.7 MB is made to fit, arrives and is seen by a second person |
 | Going back | The version of 22 December with the new database schema | Pass, 150 of its tests. Three others only count the migrations |

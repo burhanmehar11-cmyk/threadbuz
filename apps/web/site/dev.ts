@@ -1,5 +1,5 @@
 import type { Plugin, ViteDevServer } from 'vite';
-import { isAppPath } from '@threadbuz/contracts';
+import { isAppPath, isReviewPath } from '@threadbuz/contracts';
 import type * as Renderer from '../src/marketing/render.tsx';
 import type { Assets } from '../src/marketing/seo/head.ts';
 import { resolveSettings } from '../src/marketing/settings.ts';
@@ -26,8 +26,8 @@ export function sitePages(): Plugin {
     configureServer(server) {
       server.middlewares.use((request, response, next) => {
         const url = new URL(request.url ?? '/', 'http://localhost');
-        if (isAppPath(url.pathname)) {
-          request.url = `/app.html${url.search}`;
+        if (isAppPath(url.pathname) || isReviewPath(url.pathname)) {
+          request.url = `/${isAppPath(url.pathname) ? 'app' : 'review'}.html${url.search}`;
           return next();
         }
         const internal = /^\/(?:@|src\/|node_modules\/|api(?:\/|$)|socket\.io|__)/.test(url.pathname);

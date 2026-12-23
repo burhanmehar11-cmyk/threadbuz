@@ -117,6 +117,33 @@ export async function mailTo(email: string, subject: RegExp): Promise<Mail> {
   }).toPass({ timeout: 10_000, intervals: [50, 100, 200] });
   return found!;
 }
+/** A mailbox somebody outside looks into. Every message is read once, so asking again waits for the next one. */
+export class Mailbox {
+  readonly email: string;
+  /** All that has arrived, as text and as the formatted page. */
+  readonly received: string[] = [];
+  readonly #read = new Set<string>();
+  constructor(name: string) {
+    this.email = `${name}.${randomUUID().slice(0, 8)}@sola.example`;
+  }
+  async next(subject: RegExp): Promise<string> {
+    let text = '';
+    await expect(async () => {
+      const { messages } = (await (await fetch(`${MAILPIT}/search?query=${encodeURIComponent(`to:"${this.email}"`)}`)).json()) as { messages: Mail[] };
+      const hit = messages.find((message) => subject.test(message.Subject) && !this.#read.has(message.ID));
+      expect(hit, `a new message to ${this.email}`).toBeTruthy();
+      const mail = (await (await fetch(`${MAILPIT}/message/${hit!.ID}`)).json()) as Mail & { HTML: string };
+      this.#read.add(mail.ID);
+      this.received.push(mail.Subject, mail.Text, mail.HTML);
+      text = mail.Text;
+    }).toPass({ timeout: 10_000, intervals: [50, 100, 200] });
+    return text;
+  }
+  /** Where the newest request for a decision leads. */
+  readonly link = async (): Promise<string> => /\/review\/[A-Za-z0-9_-]{43}/.exec(await this.next(/your decision/))![0];
+  readonly code = async (): Promise<string> => /^\d{3} \d{3}$/m.exec(await this.next(/^Your code/))![0];
+}
+
 /** The link inside, which is what a person would open. */
 export async function linkIn(email: string, subject: RegExp): Promise<string> {
   const { Text } = await mailTo(email, subject);

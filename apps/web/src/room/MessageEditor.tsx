@@ -1,5 +1,6 @@
 import { LIMITS, type Member } from '@threadbuz/contracts';
 import { useEffect, useRef, useState } from 'react';
+import { messageOf } from '../data/api.ts';
 import { mentionedIds } from '../lib/compose.ts';
 import { useEscapeLayer } from '../lib/escape.ts';
 import type { TimelineMessage } from '../lib/view.ts';
@@ -35,7 +36,7 @@ export function MessageEditor({ message, members, allowEveryone, onSave, onClose
       onClose();
     } catch (failure) {
       setBusy(false);
-      setError(failure instanceof Error ? failure.message : 'Couldn’t save. Try again.');
+      setError(messageOf(failure));
     }
   };
   const { area, field, popup } = useEditor({ text, setText, members, allowEveryone, onSubmit: () => void save() });

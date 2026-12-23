@@ -21,6 +21,7 @@ export const ERROR_CODES = [
   'last_owner',
   'seat_limit',
   'project_limit',
+  'project_archived',
   'storage_limit',
   'storage_full',
   'review_limit',

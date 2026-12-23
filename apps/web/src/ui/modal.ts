@@ -19,8 +19,9 @@ export function useModal(onClose: (() => void) | null): { ref: RefObject<HTMLDia
   }, []);
   return {
     ref,
-    // Escape. A dialog that has to be answered stays.
+    // Escape. A dialog that has to be answered stays. Leaving the browser's file window without a choice arrives here too.
     onCancel: (event) => {
+      if (event.target !== event.currentTarget) return;
       event.preventDefault();
       onClose?.();
     },

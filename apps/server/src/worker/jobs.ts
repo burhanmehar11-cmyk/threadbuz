@@ -1,9 +1,22 @@
+import type { LinkState, Outcome } from '@threadbuz/contracts';
 import { sql, withoutTenant, withWorkspaceJob } from '@threadbuz/db';
 import type pg from 'pg';
 import type { Config } from '../config.ts';
 import { purgeDiscarded } from '../files/purge.ts';
 import type { FileStore } from '../files/store.ts';
-import { existsLetter, inviteLetter, render, resetLetter, verifyLetter, type Letter } from '../mail/templates.ts';
+import {
+  closedLetter,
+  codeLetter,
+  decidedLetter,
+  existsLetter,
+  inviteLetter,
+  render,
+  resetLetter,
+  reviewLetter,
+  reviewReminder,
+  verifyLetter,
+  type Letter,
+} from '../mail/templates.ts';
 import type { MailTransport } from '../mail/transport.ts';
 
 export interface Job {
@@ -24,12 +37,25 @@ export interface JobContext {
   files: FileStore;
 }
 /** `skipped` ends the job without doing it, because it no longer makes sense. */
-export type Outcome = { done: true; ref?: string } | { skipped: string };
-export type Handler = (job: Job, context: JobContext) => Promise<Outcome>;
+export type Ending = { done: true; ref?: string } | { skipped: string };
+export type Handler = (job: Job, context: JobContext) => Promise<Ending>;
 
-const deliver = async (job: Job, { mail }: JobContext, to: string, letter: Letter): Promise<Outcome> => ({ done: true, ref: await mail.send({ id: job.id, to, ...render(letter) }) });
+const deliver = async (job: Job, { mail }: JobContext, to: string, letter: Letter): Promise<Ending> => ({ done: true, ref: await mail.send({ id: job.id, to, ...render(letter) }) });
 const olderThan = (job: Job, minutes: number) => Date.now() - Date.parse(job.createdAt) > minutes * 60_000;
 const address = (job: Job) => String(job.data.email);
+
+interface ReviewMail {
+  version_id: string;
+  email: string;
+  workspace: string;
+  title: string;
+  state: LinkState;
+  expires_at: string;
+  reminded: boolean;
+}
+/** Read right before a letter goes out: the request may have been answered, withdrawn or replaced while the job waited. */
+const reviewBehind = (job: Job, { pool }: JobContext) =>
+  withWorkspaceJob(pool, job.workspaceId!, (db) => db.maybe<ReviewMail>(sql`SELECT * FROM authz.review_letter(${String(job.data.grantId)})`));
 
 export const HANDLERS: Record<string, Handler> = {
   // A link that would arrive after it stopped working only confuses people.
@@ -49,6 +75,36 @@ export const HANDLERS: Record<string, Handler> = {
     return deliver(job, context, invite.email, inviteLetter(context.config.APP_ORIGIN, job.secret!, invite.inviter ?? 'A colleague', invite.workspace));
   },
 
+  'review.invite': async (job, context) => {
+    const review = await reviewBehind(job, context);
+    if (review?.state !== 'pending') return { skipped: 'review_closed' };
+    return deliver(job, context, review.email, reviewLetter(context.config.APP_ORIGIN, job.secret!, review.workspace, review.title, review.expires_at));
+  },
+  'review.reminder': async (job, context) => {
+    const review = await reviewBehind(job, context);
+    if (review?.state !== 'pending' || review.reminded) return { skipped: 'review_closed' };
+    const outcome = await deliver(job, context, review.email, reviewReminder(context.config.APP_ORIGIN, job.secret!, review.workspace, review.title, review.expires_at));
+    await withWorkspaceJob(context.pool, job.workspaceId!, (db) => db.exec(sql`SELECT authz.mark_reminded(${review.version_id})`));
+    return outcome;
+  },
+  'review.code': async (job, context) => {
+    if (olderThan(job, 9)) return { skipped: 'code_expired' };
+    const review = await reviewBehind(job, context);
+    return review ? deliver(job, context, review.email, codeLetter(job.secret!, review.workspace)) : { skipped: 'review_gone' };
+  },
+  'review.closed': async (job, context) => {
+    const review = await reviewBehind(job, context);
+    return review ? deliver(job, context, review.email, closedLetter(review.workspace, review.title, review.state)) : { skipped: 'review_gone' };
+  },
+  'review.decided': async (job, context) => {
+    const decision = await withWorkspaceJob(context.pool, job.workspaceId!, (db) =>
+      db.maybe<{ email: string; workspace: string; title: string; ordinal: number; outcome: Outcome; deliverable_id: string }>(sql`SELECT * FROM authz.decision_letter(${String(job.data.versionId)})`),
+    );
+    if (!decision) return { skipped: 'nobody_to_tell' };
+    const url = `${context.config.APP_ORIGIN}/w/${job.workspaceId}/reviews/${decision.deliverable_id}`;
+    return deliver(job, context, decision.email, decidedLetter(url, decision.workspace, decision.title, decision.ordinal, decision.outcome));
+  },
+
   // Queued by the database whenever a file is removed, whatever removed it.
   'files.purge': async (_job, { pool, files }) => {
     await purgeDiscarded(pool, files);
@@ -62,6 +118,11 @@ export const HANDLERS: Record<string, Handler> = {
       await db.exec(sql`DELETE FROM outbox_jobs WHERE state IN ('done', 'cancelled') AND finished_at < now() - interval '7 days'`);
       await db.exec(sql`DELETE FROM outbox_jobs WHERE state = 'failed' AND finished_at < now() - interval '30 days'`);
     });
+    // Requests that ran out are already treated as closed everywhere. This writes it down, a few at a time.
+    for (let round = 0; round < 20; round++) {
+      const { closed } = await withoutTenant(pool, (db) => db.one<{ closed: string }>(sql`SELECT authz.expire_reviews()::text AS closed`));
+      if (closed === '0') break;
+    }
     // Also what an earlier attempt could not remove.
     await purgeDiscarded(pool, files);
     return { done: true };

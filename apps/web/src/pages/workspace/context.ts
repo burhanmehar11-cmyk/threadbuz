@@ -1,4 +1,4 @@
-import type { Me } from '@threadbuz/contracts';
+import type { Me, Message } from '@threadbuz/contracts';
 import { createContext, useContext } from 'react';
 import type { WorkspaceStore } from '../../data/workspace.ts';
 import type { Shot } from '../../room/Lightbox.tsx';
@@ -11,6 +11,8 @@ export type DialogState =
   | { kind: 'details'; roomId: string; tab: DetailsTab }
   | { kind: 'profile'; userId: string }
   | { kind: 'pictures'; shots: readonly Shot[]; start: number; onShow?: (index: number) => void }
+  | { kind: 'request-review'; message: Message }
+  | { kind: 'review'; id: string }
   | { kind: 'invite' }
   | { kind: 'preferences' }
   | { kind: 'switcher' }
@@ -38,10 +40,12 @@ export const isManager = (role: string) => role === 'owner' || role === 'admin';
 export type Place =
   | { kind: 'home' }
   | { kind: 'room'; roomId: string; rootId: string | null }
-  | { kind: 'section'; id: 'dms' | 'activity' | 'files' | 'later' | 'threads' | 'drafts' | 'reviews' }
+  | { kind: 'section'; id: (typeof SECTIONS)[number] }
+  | { kind: 'reviews'; tab: 'requests' | 'clients' }
+  | { kind: 'review'; id: string }
   | { kind: 'settings'; tab: string }
   | { kind: 'missing' };
-const SECTIONS = ['dms', 'activity', 'files', 'later', 'threads', 'drafts', 'reviews'] as const;
+const SECTIONS = ['dms', 'activity', 'files', 'later', 'threads', 'drafts'] as const;
 
 export function parsePlace(pathname: string, workspaceId: string): Place {
   const [first, second, third, fourth, ...rest] = pathname.slice(`/w/${workspaceId}`.length).split('/').filter(Boolean);
@@ -50,6 +54,7 @@ export function parsePlace(pathname: string, workspaceId: string): Place {
   if (first === 'c' && second && !third) return { kind: 'room', roomId: second, rootId: null };
   if (first === 'c' && second && third === 't' && fourth) return { kind: 'room', roomId: second, rootId: fourth };
   if (first === 'settings' && !third) return { kind: 'settings', tab: second ?? 'general' };
+  if (first === 'reviews' && !third) return !second ? { kind: 'reviews', tab: 'requests' } : second === 'clients' ? { kind: 'reviews', tab: 'clients' } : { kind: 'review', id: second };
   const section = SECTIONS.find((id) => id === first);
   return section && !second ? { kind: 'section', id: section } : { kind: 'missing' };
 }

@@ -8,6 +8,7 @@ import { requireManager, type Actor } from '../http/route.ts';
 import { audit } from '../lib/audit.ts';
 import { digest } from '../lib/crypto.ts';
 import { AppError } from '../lib/errors.ts';
+import { reviewStatus } from './reviews.ts';
 import { listRooms } from './rooms.ts';
 
 export const listWorkspaces = (db: Db, userId: string): Promise<WorkspaceSummary[]> =>
@@ -56,16 +57,19 @@ const MEMBER = sql`
   CASE WHEN m.status_until IS NULL OR m.status_until > now() THEN m.status_emoji END AS "statusEmoji",
   CASE WHEN m.status_until IS NULL OR m.status_until > now() THEN m.status_text END AS "statusText"`;
 
+/** Owners and admins always may, whatever their own switch says. */
+const MAY_SHARE = sql`(m.can_share OR m.role IN ('owner', 'admin'))`;
+
 /** Everything the shell needs, read at one point in time. */
 export async function bootstrap(db: Db, actor: Actor, config: Config): Promise<Bootstrap> {
   const workspace = await db.one<Bootstrap['workspace']>(sql`
     SELECT id, name, slug, status, timezone, sharing_enabled AS "sharingEnabled", ${actor.role} AS role FROM workspaces WHERE id = ${actor.workspaceId}`);
   // People who left stay in the list, so their earlier messages keep a name.
   const members = await db.rows<Member & { canShare: boolean }>(sql`
-    SELECT ${MEMBER}, m.can_share AS "canShare" FROM memberships m WHERE m.workspace_id = ${actor.workspaceId} ORDER BY lower(m.display_name), m.user_id`);
+    SELECT ${MEMBER}, ${MAY_SHARE} AS "canShare" FROM memberships m WHERE m.workspace_id = ${actor.workspaceId} ORDER BY lower(m.display_name), m.user_id`);
   const me = members.find((member) => member.userId === actor.userId);
   if (!me) throw new AppError('not_found');
-  return { workspace, me, members, rooms: await listRooms(db, actor), limits: { uploadBytes: config.MAX_UPLOAD_BYTES } };
+  return { workspace, me, members, rooms: await listRooms(db, actor), limits: { uploadBytes: config.MAX_UPLOAD_BYTES }, reviews: await reviewStatus(db, actor, config) };
 }
 
 export async function updateWorkspace(db: Db, actor: Actor, input: { name?: string | undefined; timezone?: string | undefined; sharingEnabled?: boolean | undefined }): Promise<void> {
@@ -81,7 +85,7 @@ export async function updateWorkspace(db: Db, actor: Actor, input: { name?: stri
 export const managedMembers = async (db: Db, actor: Actor): Promise<ManagedMember[]> => {
   requireManager(actor);
   return db.rows(sql`
-    SELECT ${MEMBER}, m.can_share AS "canShare", u.email, coalesce(u."twoFactorEnabled", false) AS "mfaEnabled"
+    SELECT ${MEMBER}, ${MAY_SHARE} AS "canShare", u.email, coalesce(u."twoFactorEnabled", false) AS "mfaEnabled"
     FROM memberships m JOIN auth."user" u ON u.id = m.user_id
     WHERE m.workspace_id = ${actor.workspaceId} AND m.status <> 'removed'
     ORDER BY array_position(ARRAY['owner', 'admin', 'member'], m.role), lower(m.display_name)`);

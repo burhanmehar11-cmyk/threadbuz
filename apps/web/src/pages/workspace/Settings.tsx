@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { apiAs, messageOf } from '../../data/api.ts';
 import { queryClient, replaceSession } from '../../data/session.ts';
 import { useForm } from '../../lib/form.ts';
+import { useStore } from '../../lib/store.ts';
 import { fullDate, when } from '../../lib/time.ts';
 import { useWorkspaceView } from '../../lib/view.ts';
 import { Avatar } from '../../ui/Avatar.tsx';
@@ -29,13 +30,13 @@ export function Settings({ tab }: { tab: string }) {
   const { go } = useShell();
   const tabs = TABS.filter((item) => !item.managers || isManager(view.me.role));
   const current = tabs.find((item) => item.id === tab) ?? tabs[0]!;
-  const page: Record<(typeof TABS)[number]['id'], () => ReactNode> = { general: () => <General />, members: () => <Members />, profile: () => <Profile />, security: () => <Security /> };
+  const page: Record<(typeof TABS)[number]['id'], () => ReactNode> = { general: () => <><General /><Sharing /></>, members: () => <Members />, profile: () => <Profile />, security: () => <Security /> };
   return (
     <>
       <header className="page-head"><h1>Settings</h1></header>
       <nav className="tabs" aria-label="Settings">
         {tabs.map((item) => (
-          <button key={item.id} type="button" className="tab" aria-selected={item.id === current.id} aria-current={item.id === current.id ? 'page' : undefined} onClick={() => go(`settings/${item.id}`)}>{item.label}</button>
+          <button key={item.id} type="button" className="tab" aria-current={item.id === current.id ? 'page' : undefined} onClick={() => go(`settings/${item.id}`)}>{item.label}</button>
         ))}
       </nav>
       <div className="page-body">{page[current.id]()}</div>
@@ -64,11 +65,52 @@ function General() {
           <select id="timezone" name="timezone" className="select" defaultValue={workspace.timezone}>
             {zones().map((zone) => <option key={zone}>{zone}</option>)}
           </select>
-          <p className="hint">Used for dates in emails and reports. Everyone sees messages in their own time.</p>
+          <p className="hint">Used for dates in emails and to tell when an answer is overdue. Everyone sees messages in their own time.</p>
         </div>
         <FormError>{form.error}</FormError>
         <Button type="submit" variant="primary" busy={form.busy}>Save</Button>
       </form>
+    </section>
+  );
+}
+
+/** The switch for the moment something went where it shouldn't have. */
+function Sharing() {
+  const { store } = useShell();
+  const toast = useToast();
+  const on = useStore(store).boot!.workspace.sharingEnabled;
+  const [asking, setAsking] = useState(false);
+  const change = useMutation({
+    mutationFn: async (sharingEnabled: boolean) => {
+      await store.api.patch('', { sharingEnabled });
+      await store.refresh();
+    },
+    onSuccess: (_, enabled) => {
+      setAsking(false);
+      toast(enabled ? 'Work can go to clients again.' : 'Sharing is paused. Links to clients no longer open.');
+    },
+    onError: (error) => toast(messageOf(error), { tone: 'error' }),
+  });
+  return (
+    <section className="panel" aria-labelledby="sharing">
+      <div className="panel-head"><h2 id="sharing">Sharing with clients</h2><span className={`tag ${on ? 'ok' : 'warn'}`}>{on ? 'On' : 'Paused'}</span></div>
+      <p className="sub">
+        {on
+          ? 'Owners, admins and the members you allow can send work to clients for review. If something went where it shouldn’t have, pause it: nothing more goes out, and links that are out stop opening at once.'
+          : 'Nothing goes to clients, and links that are out don’t open. Decisions made before are still on record.'}
+      </p>
+      <div className="intro-actions">
+        {on ? <Button onClick={() => setAsking(true)}>Pause sharing</Button> : <Button variant="primary" busy={change.isPending} onClick={() => change.mutate(true)}>Turn it on again</Button>}
+      </div>
+      {asking ? (
+        <Dialog title="Pause sharing with clients?" onClose={() => setAsking(false)}>
+          <p>Clients who have a link right now can’t open it or answer until you turn sharing on again. The time a link works keeps running.</p>
+          <div className="modal-actions">
+            <Button onClick={() => setAsking(false)}>Cancel</Button>
+            <Button variant="danger" data-autofocus busy={change.isPending} onClick={() => change.mutate(false)}>Pause sharing</Button>
+          </div>
+        </Dialog>
+      ) : null}
     </section>
   );
 }

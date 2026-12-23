@@ -5,22 +5,13 @@ import { Avatar } from '../ui/Avatar.tsx';
 import { IconButton } from '../ui/Button.tsx';
 import { EmojiPicker } from '../ui/Emoji.tsx';
 import { Menu, type Anchor, type MenuItem } from '../ui/Menu.tsx';
-import { Bookmark, BookmarkCheck, ChevronDown, ChevronRight, ClipboardCheck, Copy, Ellipsis, Icon, Link2, MailOpen, MessageSquare, PenLine, Pin, PinOff, Smile, Trash2 } from '../ui/Icon.tsx';
+import { Bookmark, BookmarkCheck, Check, ChevronDown, ChevronRight, ClipboardCheck, Copy, Ellipsis, Icon, Link2, MailOpen, MessageSquare, PenLine, Pin, PinOff, Smile, Trash2 } from '../ui/Icon.tsx';
 import { useFileUrl } from '../lib/files.ts';
 import { isEmojiOnly, plainPreview } from '../lib/richtext.ts';
 import { clock, clockFace, fullDate, when } from '../lib/time.ts';
+import { decisionLine, REVIEW_LABEL, REVIEW_TONE, reviewsOf } from '../lib/reviews.ts';
 import type { MessageActions, TimelineMessage } from '../lib/view.ts';
 import { RichText } from './RichText.tsx';
-
-export const REVIEW_LABEL = {
-  draft: 'Draft',
-  pending: 'Waiting on client',
-  approved: 'Approved',
-  changes_requested: 'Changes requested',
-  withdrawn: 'Withdrawn',
-  superseded: 'Replaced',
-  expired: 'Expired',
-} as const;
 
 interface MessageItemProps {
   message: TimelineMessage;
@@ -48,14 +39,20 @@ export const MessageItem = memo(function MessageItem(props: MessageItemProps) {
   const deleted = message.deletedAt !== null;
   const settled = !message.local;
   const interactive = settled && !deleted && !editor;
+  const reviews = reviewsOf(message);
   const { react, toggleSaved, togglePinned, markUnread, requestReview, openReview, openImage } = actions;
   const domId = `${inThread ? 'reply' : 'message'}-${message.id}`;
 
   if (message.kind === 'system') {
+    const { notice } = message;
     return (
-      <article className="message" id={domId} data-message={message.id}>
-        <div className="gutter" />
-        <div className="body"><p className="sub">{message.body} · {clock(message.createdAt)}</p></div>
+      <article className="message event" id={domId} data-message={message.id} aria-label={when(message.createdAt)}>
+        <div className="gutter">{notice ? <span className={`event-mark ${REVIEW_TONE[notice.outcome]}`}><Icon as={notice.outcome === 'approved' ? Check : PenLine} size={16} /></span> : null}</div>
+        <div className="body">
+          <p><b>{notice ? decisionLine(notice) : message.body}</b> <time dateTime={message.createdAt} title={fullDate(message.createdAt)}>{clock(message.createdAt)}</time></p>
+          {notice?.feedback ? <blockquote dir="auto">{notice.feedback}</blockquote> : null}
+          {notice && openReview ? <button type="button" className="link" onClick={() => openReview(notice.deliverableId)}>Open the review</button> : null}
+        </div>
       </article>
     );
   }
@@ -118,7 +115,7 @@ export const MessageItem = memo(function MessageItem(props: MessageItemProps) {
           </div>
         ) : null)}
         {message.files.length ? <Pictures files={message.files} onOpen={(id) => openImage(message, id)} /> : null}
-        {message.reactions.length || message.review ? (
+        {message.reactions.length || reviews.length ? (
           <div className="pills">
             {message.reactions.map((reaction) => (
               <button
@@ -139,12 +136,12 @@ export const MessageItem = memo(function MessageItem(props: MessageItemProps) {
                 <Icon as={Smile} size={15} />
               </button>
             ) : null}
-            {message.review ? (
-              <button type="button" className="pill review-pill" onClick={() => openReview?.(message)}>
+            {reviews.map((review) => (
+              <button key={review.deliverableId} type="button" className={`pill review-pill ${REVIEW_TONE[review.state]}`} title={review.title} aria-label={`Client review “${review.title}”, version ${review.ordinal}: ${REVIEW_LABEL[review.state]}`} onClick={() => openReview?.(review.deliverableId)}>
                 <Icon as={ClipboardCheck} size={14} />
-                v{message.review.ordinal} · {REVIEW_LABEL[message.review.state]}
+                v{review.ordinal} · {REVIEW_LABEL[review.state]}
               </button>
-            ) : null}
+            ))}
           </div>
         ) : null}
         {message.replyCount && !inThread ? (

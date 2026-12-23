@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { compareSeq, type Member } from '@threadbuz/contracts';
 import { ArrowDown, Icon } from '../ui/Icon.tsx';
 import { lastFromOthers } from '../data/timeline.ts';
+import { decisionLine } from '../lib/reviews.ts';
 import { plainPreview } from '../lib/richtext.ts';
 import { dayKey, dayLabel } from '../lib/time.ts';
 import { personOf, useWorkspaceView, type MessageActions, type TimelineMessage } from '../lib/view.ts';
@@ -140,7 +141,7 @@ export function Timeline(props: TimelineProps) {
   useEffect(() => {
     if (state !== 'ready' || !newest) return;
     if (lastAnnounced.current && lastAnnounced.current !== newest.id && newest.senderId !== view.me.userId && !newest.deletedAt) {
-      setAnnouncement(`${personOf(view, newest.senderId).displayName}: ${plainPreview(newest.body) || 'sent a picture'}`);
+      setAnnouncement(newest.kind === 'system' ? (newest.notice ? decisionLine(newest.notice) : newest.body) : `${personOf(view, newest.senderId).displayName}: ${plainPreview(newest.body) || 'sent a picture'}`);
     }
     lastAnnounced.current = newest.id;
   }, [newest, state, view]);

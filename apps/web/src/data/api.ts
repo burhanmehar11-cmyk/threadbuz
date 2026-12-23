@@ -24,7 +24,12 @@ export class ApiError extends Error {
   }
 }
 export const isCode = (error: unknown, ...codes: FailureCode[]): boolean => error instanceof ApiError && codes.includes(error.code);
-export const messageOf = (error: unknown): string => (error instanceof ApiError ? error.message : 'Something went wrong. Try again.');
+/** Something the page can explain better than the server. Its words are for the person in front of the screen. */
+export class Explained extends Error {
+  override name = 'Explained';
+}
+/** What to tell people. The text of any other error is for developers. */
+export const messageOf = (error: unknown): string => (error instanceof ApiError || error instanceof Explained ? error.message : 'Something went wrong. Try again.');
 
 const signedOut = new Set<() => void>();
 export const onSignedOut = (listener: () => void): (() => void) => {
@@ -54,17 +59,19 @@ export function parseFailure(status: number, text: string): ApiError {
     : new ApiError(status >= 500 ? 'unavailable' : 'bad_request', 'The server didn’t answer properly. Try again shortly.', { status });
 }
 
-async function request<T>(pageUser: string | null, method: Method, path: string, body?: unknown, { signal, keepalive }: Options = {}): Promise<T> {
-  const headers: Record<string, string> = { accept: 'application/json' };
-  if (pageUser) headers[PAGE_USER] = pageUser;
-  if (body !== undefined) headers['content-type'] = 'application/json';
+interface Question extends Options {
+  headers?: Record<string, string>;
+  /** Reads an answer that says no. */
+  refused?: (status: number, text: string) => ApiError;
+}
+export async function ask<T>(method: Method, url: string, body?: unknown, { signal, keepalive, headers, refused = parseFailure }: Question = {}): Promise<T> {
   const limit = AbortSignal.timeout(TIMEOUT_MS);
   let response: Response;
   let text: string;
   try {
-    response = await fetch(`/api/v1${path}`, {
+    response = await fetch(url, {
       method,
-      headers,
+      headers: { accept: 'application/json', ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...headers },
       credentials: 'same-origin',
       cache: 'no-store',
       signal: signal ? AbortSignal.any([signal, limit]) : limit,
@@ -77,7 +84,7 @@ async function request<T>(pageUser: string | null, method: Method, path: string,
     throw new ApiError('offline', navigator.onLine ? 'The server can’t be reached. Try again.' : 'You’re offline. Check your connection.');
   }
   if (response.ok) return (text ? JSON.parse(text) : undefined) as T;
-  throw refusal(pageUser, response.status, text);
+  throw refused(response.status, text);
 }
 function refusal(pageUser: string | null, status: number, text: string): ApiError {
   const failure = parseFailure(status, text);
@@ -96,7 +103,7 @@ export interface UploadOptions {
 }
 const UPLOAD_TIMEOUT_MS = 300_000;
 /** Sends one file as it is. This older interface is the only one that tells how far it has come. */
-function send(pageUser: string | null, path: string, file: File, { id, signal, onProgress }: UploadOptions): Promise<FileRef> {
+function upload(pageUser: string | null, path: string, file: File, { id, signal, onProgress }: UploadOptions): Promise<FileRef> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) return reject(signal.reason as Error);
     const request = new XMLHttpRequest();
@@ -139,14 +146,15 @@ export function apiAs(userId: string | null, base = '', answered: (failure: Fail
       throw error;
     }
   };
-  const ask = <T>(method: Method, path: string, body?: unknown, options?: Options) => heard(request<T>(userId, method, base + path, body, options));
+  const asUser: Question = { ...(userId ? { headers: { [PAGE_USER]: userId } } : {}), refused: (status, text) => refusal(userId, status, text) };
+  const send = <T>(method: Method, path: string, body?: unknown, options?: Options) => heard(ask<T>(method, `/api/v1${base}${path}`, body, { ...asUser, ...options }));
   return {
-    get: (path, options) => ask('GET', path, undefined, options),
-    post: (path, body = {}, options) => ask('POST', path, body, options),
-    put: (path, body = {}, options) => ask('PUT', path, body, options),
-    patch: (path, body = {}, options) => ask('PATCH', path, body, options),
-    del: (path, options) => ask('DELETE', path, undefined, options),
-    upload: (path, file, options) => heard(send(userId, base + path, file, options)),
+    get: (path, options) => send('GET', path, undefined, options),
+    post: (path, body = {}, options) => send('POST', path, body, options),
+    put: (path, body = {}, options) => send('PUT', path, body, options),
+    patch: (path, body = {}, options) => send('PATCH', path, body, options),
+    del: (path, options) => send('DELETE', path, undefined, options),
+    upload: (path, file, options) => heard(upload(userId, base + path, file, options)),
   };
 }
 /** For pages that work without an account, and for finding out who is signed in. */

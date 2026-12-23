@@ -23,7 +23,7 @@ beforeAll(async () => {
   db = await createTestDatabase();
   root = mkdtempSync(path.join(tmpdir(), 'tb-pages-'));
   write('site.json', JSON.stringify(SITE));
-  for (const [name, file] of [['home', 'index.html'], ['demo', 'demo.html'], ['threads', 'features/threads.html'], ['application', 'app.html'], ['missing', '404.html']] as const) write(file, `<!doctype html><title>${name}</title>`);
+  for (const [name, file] of [['home', 'index.html'], ['demo', 'demo.html'], ['threads', 'features/threads.html'], ['application', 'app.html'], ['review', 'review.html'], ['missing', '404.html']] as const) write(file, `<!doctype html><title>${name}</title>`);
   write('assets/site-1a.js', 'export {}');
   write('social/home.png', 'png');
   write('robots.txt', 'User-agent: *');
@@ -55,7 +55,7 @@ describe('a public page', () => {
       const answer = await app.inject(url!);
       expect([answer.statusCode, answer.headers.location], url).toEqual([308, to]);
     }
-    for (const url of ['/demo.html', '/features/threads.html', '/404.html', '/app.html', '/site.json']) expect((await app.inject(url)).statusCode, url).toBe(404);
+    for (const url of ['/demo.html', '/features/threads.html', '/404.html', '/app.html', '/review.html', '/site.json']) expect((await app.inject(url)).statusCode, url).toBe(404);
   });
 });
 
@@ -67,8 +67,17 @@ describe('the application', () => {
   });
 });
 
+describe('the page a client opens', () => {
+  it.each([`/review/${'aB3_-'.repeat(8)}xyZ`, '/review/cut-off'])('answers at %s with a document of its own, whatever stands there', async (url) => {
+    const answer = await app.inject(url);
+    expect([answer.statusCode, titleOf(answer.body)]).toEqual([200, 'review']);
+    // The address opens the way to somebody's work, so it is neither kept nor told to anybody.
+    expect(answer.headers).toMatchObject({ 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex', 'cross-origin-opener-policy': 'same-origin' });
+  });
+});
+
 describe('an unknown address', () => {
-  it.each(['/missing', '/features', '/w', '/demo/more', '/%2e%2e/%2e%2e/etc/passwd', '//evil.example/', '//evil.example//demo/'])('%s is a real 404 and leads nowhere else', async (url) => {
+  it.each(['/missing', '/features', '/w', '/review', '/review/', '/review/one/two', '/demo/more', '/%2e%2e/%2e%2e/etc/passwd', '//evil.example/', '//evil.example//demo/'])('%s is a real 404 and leads nowhere else', async (url) => {
     const answer = await app.inject({ url: `http://localhost${url}` });
     expect([answer.statusCode, titleOf(answer.body), answer.headers.location, answer.headers['x-robots-tag']]).toEqual([404, 'missing', undefined, 'noindex']);
   });

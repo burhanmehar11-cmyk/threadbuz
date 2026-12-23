@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { configOn, databaseOn, derive, fromVercel, originOn, ownerStep, siteOn } from '../src/hosting/vercel-env.ts';
+import { configOn, databaseOn, derive, fromVercel, mailHint, originOn, ownerStep, siteOn } from '../src/hosting/vercel-env.ts';
 
 const neon = 'postgres://neondb_owner:npg_Ab1cd2@ep-cool-sun-123-pooler.us-east-1.aws.neon.tech/neondb?channel_binding=require&sslmode=require';
 const direct = neon.replace('-pooler', '');
@@ -19,6 +19,19 @@ describe('settings on Vercel', () => {
   it('keeps pictures in the database, within what the platform carries and the free database holds', () => {
     expect(configOn(ready).config).toMatchObject({ FILE_DRIVER: 'database', MAX_UPLOAD_BYTES: 4_194_304, STORAGE_LIMIT_BYTES: 300_000_000 });
     expect(configOn({ ...ready, STORAGE_LIMIT_BYTES: '9000000000', FILE_DRIVER: 'local' }).config).toMatchObject({ FILE_DRIVER: 'database', STORAGE_LIMIT_BYTES: 9_000_000_000 });
+  });
+
+  it('sends email once there is a service and a sender, and says what is missing', () => {
+    const key = { RESEND_API_KEY: 're_test_placeholder' };
+    const from = { MAIL_FROM: 'ThreadBuz <hello@example.com>' };
+    expect(configOn({ ...ready, ...key, ...from }).config).toMatchObject({ MAIL_DRIVER: 'resend', ...from });
+    expect(mailHint({ ...ready, ...key, ...from })).toBeNull();
+    expect(mailHint(ready)).toBeNull();
+    // The rest of the site doesn't suffer from a forgotten setting.
+    for (const [half, missing] of [[key, 'MAIL_FROM'], [from, 'RESEND_API_KEY'], [{ ...key, MAIL_FROM: 'ThreadBuz <no-reply@threadbuz.localhost>' }, 'MAIL_FROM']] as const) {
+      expect(configOn({ ...ready, ...half })).toMatchObject({ steps: {}, config: { MAIL_DRIVER: 'none' } });
+      expect(mailHint({ ...ready, ...half })).toMatch(`because ${missing} is missing`);
+    }
   });
 
   it('gives every part its own database login and every purpose its own secret', () => {

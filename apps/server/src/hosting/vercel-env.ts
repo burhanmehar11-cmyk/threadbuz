@@ -72,12 +72,21 @@ export function databaseOn(env: Env): ConnectedDatabase | null {
   return { adminUrl: admin.toString(), urls: Object.fromEntries(LOGIN_ROLES.map((role) => [role, loginAs(role)])) as ConnectedDatabase['urls'] };
 }
 
+/** Letters need a service and a sender it has confirmed. With one of the two alone every letter would be refused, and invitations would no longer offer a link to copy. */
+const mail = (env: Env) => ({ key: Boolean(real(env, 'RESEND_API_KEY')), from: /@(?!(.*\.)?localhost>?$)/i.test(real(env, 'MAIL_FROM') ?? '') });
+/** For the build's log, when email was meant to be on and isn't. */
+export function mailHint(env: Env): string | null {
+  const { key, from } = mail(env);
+  return key === from ? null : `Email stays off, because ${key ? 'MAIL_FROM' : 'RESEND_API_KEY'} is missing. Set both: the key of a Resend account, and a sender address that it has confirmed, such as ThreadBuz <hello@example.com>.`;
+}
+
 /**
  * Turns what Vercel and its database integrations provide into this server's settings.
  * Anything set on purpose wins. Development values are ignored rather than trusted.
  */
 export function fromVercel(env: Env): Env {
   const database = databaseOn(env);
+  const { key, from } = mail(env);
   const root = real(env, 'BETTER_AUTH_SECRET') ?? (database ? derive(decodeURIComponent(new URL(database.adminUrl).password), 'staff-auth') : undefined);
   return {
     ...env,
@@ -96,7 +105,8 @@ export function fromVercel(env: Env): Env {
     OWNER_EMAIL: real(env, 'OWNER_EMAIL'),
     GOOGLE_CLIENT_ID: real(env, 'GOOGLE_CLIENT_ID') ?? byForm(env, /^[\w-]+\.apps\.googleusercontent\.com$/),
     GOOGLE_CLIENT_SECRET: real(env, 'GOOGLE_CLIENT_SECRET') ?? byForm(env, /^GOCSPX-[\w-]+$/),
-    MAIL_DRIVER: real(env, 'RESEND_API_KEY') ? 'resend' : 'none',
+    MAIL_DRIVER: key && from ? 'resend' : 'none',
+    MAIL_FROM: real(env, 'MAIL_FROM'),
     // A function has no disk that lasts, takes requests of up to 4.5 MB, and a free database holds half a gigabyte.
     FILE_DRIVER: 'database',
     MAX_UPLOAD_BYTES: real(env, 'MAX_UPLOAD_BYTES') ?? '4194304',

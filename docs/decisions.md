@@ -165,6 +165,44 @@ says so. The server stays the one that decides.
 **Trouble with a picture is told where it is.** It stands in the message box beside the picture, not in a notice that fades. Notices let clicks through.
 They used to cover the message box for as long as they stayed.
 
+**A project is a client.** Everyone in the workspace sees the names of the clients. What a client was sent can be seen by those who can read the conversation
+it came from. A client is created by the first request for it and goes with the last one. Archiving gives its place in the plan back,
+stops new requests and leaves alone what the client already has.
+
+**The client's side is a system of its own.** It has its own page, addresses, cookie, secret, sign-in tables and database login. That login can call a
+handful of functions and read no table of a workspace. If the page had a mistake, there would be nothing behind it to find.
+
+**A link opens nothing.** It names one version for one mailbox. Whoever opens it asks for a code, and the code goes to the mailbox the team wrote
+down, never to an address somebody types. Until then every link gives the same answers, whether it exists or not. Opening a link changes nothing,
+so a mail scanner can't approve anything.
+
+**The link is a path, not a fragment.** Staff links carry their secret after a `#`. Some mail programs cut that off, and a client can't be asked to
+repair an address. ThreadBuz logs route patterns only, the page sends no referrer, and the code from the mailbox is still needed.
+
+**What was sent stays as it was sent.** A version is frozen when it goes out: title, caption, picture, mailbox and a checksum over them. The database
+refuses to change it, whoever asks. A change means a new version, and the one before it can no longer be decided on.
+
+**Reviews keep their pictures without copying them.** The picture of a message and that of a version stand for the same bytes. Those are never changed and go when
+nothing refers to them any more. Deleting the message doesn't take away what a client approved.
+
+**One decision wins.** Sending, withdrawing, expiring and deciding lock the request and its version in the same order. The decision, the line in the
+thread, the record and the letter to the team are written together or not at all. The same answer sent twice is one decision, and a
+different one is told that the request is closed.
+
+**Time runs out by itself.** Every question about a link looks at the clock. A job writes it down later, and nothing depends on that job.
+
+**An expired link is not extended.** "Send the link again" is for letters that got lost and keeps the date. After it, the team sends a new version, so
+the client always decides on something that is current.
+
+**Decisions appear in the thread.** They are lines of the system, so nobody can edit or delete them. They don't make the conversation unread
+for everybody. Whoever follows the request up sees it counted under "All reviews" and gets a letter.
+
+**The reviewer's page is small and shares almost nothing.** It loads 80 KiB of scripts and no code of the workspace. The build fails if it grows beyond 100 KiB or
+if the counting of the public pages gets into it.
+
+**No mail, no reviews.** Without a mail service nobody could prove a mailbox. The app then says what is missing, instead of
+offering a request that can't arrive. Mail counts as set up only with a key and a sender address.
+
 ## Hosting
 
 **Being ready has reasons.** The database can be away, refuse the login, be older than the code, or give the app too many rights. Only the first

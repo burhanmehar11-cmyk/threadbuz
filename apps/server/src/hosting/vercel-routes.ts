@@ -1,4 +1,4 @@
-import { APP_PAGES, APP_PATHS, type SiteManifest } from '@threadbuz/contracts';
+import { APP_PAGES, APP_PATHS, REVIEW_PATHS, type SiteManifest } from '@threadbuz/contracts';
 import { DOCUMENT, HASHED_FILES, SHARED_PICTURES } from '../http/site.ts';
 
 type Headers = Record<string, string>;
@@ -36,8 +36,7 @@ export function hostingConfig(site: SiteManifest, security: Headers): HostingCon
       add('^/(?!api(?:/|$)|socket\\.io(?:/|$)).*$', { ...security, 'cache-control': 'no-cache' }),
       add(oneOf(pages.map(([address]) => address)), DOCUMENT.public),
       ...(unlisted.length ? [add(oneOf(unlisted), DOCUMENT.unlisted)] : []),
-      add(APP_PATHS.source, DOCUMENT.app),
-      add('^/app\\.html$', DOCUMENT.app),
+      ...[APP_PATHS.source, REVIEW_PATHS.source, '^/(?:app|review)\\.html$'].map((address) => add(address, DOCUMENT.app)),
       add('^/assets/.*$', HASHED_FILES),
       add('^/social/.*$', SHARED_PICTURES),
       ...known.map((address): Route => ({ src: `^${literal(address)}/+$`, status: 308, headers: { Location: address } })),
@@ -47,6 +46,7 @@ export function hostingConfig(site: SiteManifest, security: Headers): HostingCon
       { src: '^/(?:healthz|readyz)$', dest: '/api', check: true },
       ...known.filter((address) => site.pages[address]).map((address): Route => ({ src: `^${literal(address)}$`, status: 308, headers: { Location: address } })),
       { src: APP_PATHS.source, dest: '/app.html', check: true },
+      { src: REVIEW_PATHS.source, dest: '/review.html', check: true },
       // A missing page stays a real 404.
       { src: '^/.*$', dest: '/404.html', status: 404 },
     ],

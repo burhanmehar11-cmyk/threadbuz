@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import helmet from '@fastify/helmet';
 import fastifyStatic from '@fastify/static';
-import { APP_PAGES, isAppPath, SiteManifest } from '@threadbuz/contracts';
+import { APP_PAGES, isAppPath, isReviewPath, SiteManifest } from '@threadbuz/contracts';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { ConfigError, type Config } from '../config.ts';
 
@@ -49,9 +49,9 @@ export const DOCUMENT = {
   /** The same for every visitor. A copy may be kept if it is checked for changes each time. */
   public: { 'cache-control': 'public, max-age=0, must-revalidate', 'referrer-policy': 'same-origin' },
   /**
-   * The application. Its addresses and what it shows are private, so no copy is kept, no search engine lists it, and a
-   * window that opened it loses its handle on it. Public pages do without the last one. They have nothing to protect, and
-   * it makes the browser start a new process for everybody who arrives from another site.
+   * The application, and the page a client opens. Their addresses and what they show are private, so no copy is kept, no
+   * search engine lists them, and a window that opened one loses its handle on it. Public pages do without the last one.
+   * They have nothing to protect, and it makes the browser start a new process for everybody who arrives from another site.
    */
   app: { 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'cross-origin-opener-policy': 'same-origin' },
   unlisted: { 'x-robots-tag': 'noindex' },
@@ -92,6 +92,7 @@ export async function site(app: FastifyInstance, config: Release): Promise<(requ
   };
   const pages = new Map(Object.entries(built.pages).map(([address, page]) => [address, load(page.file, { ...DOCUMENT.public, ...(page.index ? {} : DOCUMENT.unlisted) })]));
   const application = load('app.html', DOCUMENT.app);
+  const review = load('review.html', DOCUMENT.app);
   const missing = load('404.html', { ...DOCUMENT.public, ...DOCUMENT.unlisted }, 404);
   const known = new Set<string>([...pages.keys(), ...APP_PAGES]);
 
@@ -115,7 +116,7 @@ export async function site(app: FastifyInstance, config: Release): Promise<(requ
       if (status === 200 && request.headers['if-none-match'] === headers.etag) return reply.code(304).send();
       return reply.code(status).type('text/html; charset=utf-8').send(body);
     };
-    const page = isAppPath(pathname) ? application : pages.get(pathname);
+    const page = isAppPath(pathname) ? application : isReviewPath(pathname) ? review : pages.get(pathname);
     if (page) return send(page);
     // One redirect for a trailing slash, capital letters or the file name of the home page, and only to an address on the list.
     const tidy = pathname.toLowerCase().replace(/^\/index\.html$|\/+$/, '') || '/';

@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { createServer, type IncomingHttpHeaders } from 'node:http';
+import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { MessagePage } from '@threadbuz/contracts';
+import type { Deliverable, MessagePage, PublicReview, ReviewVersion } from '@threadbuz/contracts';
 import { prepareManaged } from '@threadbuz/db';
 import { asProvider, hasDocker, PROVIDER_LOGIN, startHost, startPostgres, type Host, type OwnPostgres } from '@threadbuz/testkit';
 import { databaseOn } from '../../apps/server/src/hosting/vercel-env.ts';
+import { asking } from './review-support.ts';
 import { Browser, Tab, until, type Carry } from './support.ts';
 
 /*
@@ -20,6 +21,15 @@ const ENTRY = new URL('../../apps/server/src/hosting/vercel.ts', import.meta.url
 const GOOGLE = new URL('../e2e/app/google.ts', import.meta.url);
 /** The pages are not beside the function. The platform serves them by itself. */
 const PLATFORM = { PATH: process.env.PATH!, VERCEL: '1', VERCEL_ENV: 'production', VERCEL_PROJECT_PRODUCTION_URL: 'threadbuz.test', WEB_ROOT: '/nowhere', LOG_LEVEL: 'warn' };
+
+const SENDER = 'ThreadBuz <hello@example.com>';
+interface Letter {
+  from: string;
+  to: string[];
+  subject: string;
+  text: string;
+  authorization: string | undefined;
+}
 
 let provider: OwnPostgres;
 const hosts: Host[] = [];
@@ -89,6 +99,21 @@ describe.skipIf(!hasDocker)('a finished deployment', () => {
   let studio: { url: string; id: string; roomId: string };
   const history = async (who: Browser) => (await who.get<MessagePage>(`${studio.url}/rooms/${studio.roomId}/messages`)).body.messages.filter((message) => !message.deletedAt).map((message) => message.body);
   const say = (who: Browser, body: string) => who.post(`${studio.url}/rooms/${studio.roomId}/messages`, { clientMessageId: randomUUID(), body });
+  /** An instance whose letters go to a stand-in for the mail service. */
+  const withMail = async () => {
+    const letters: Letter[] = [];
+    const service = createServer((request, response) => {
+      let body = '';
+      request.on('data', (chunk: Buffer) => (body += chunk.toString()));
+      request.on('end', () => {
+        letters.push({ ...(JSON.parse(body) as Letter), authorization: request.headers.authorization });
+        response.writeHead(200, { 'content-type': 'application/json' }).end('{"id":"accepted"}');
+      });
+    });
+    await new Promise<void>((resolve) => service.listen(0, '127.0.0.1', resolve));
+    const host = await run({ ...settings(), RESEND_API_KEY: 're_not_a_real_key', MAIL_FROM: SENDER, RESEND_API_URL: `http://127.0.0.1:${(service.address() as AddressInfo).port}` });
+    return { host, letters, stop: () => host.stop().finally(() => service.close()) };
+  };
   beforeAll(async () => {
     await prepareManaged({ ...databaseOn(settings())!, use: 'production' });
     [one, two] = await Promise.all([run(settings()), run(settings())]);
@@ -131,24 +156,48 @@ describe.skipIf(!hasDocker)('a finished deployment', () => {
   });
 
   it('sends its mail without a worker', async () => {
-    const received: { headers: IncomingHttpHeaders; body: string }[] = [];
-    const mail = createServer((request, response) => {
-      let body = '';
-      request.on('data', (chunk: Buffer) => (body += chunk.toString()));
-      request.on('end', () => {
-        received.push({ headers: request.headers, body });
-        response.writeHead(200, { 'content-type': 'application/json' }).end('{"id":"accepted"}');
-      });
-    });
-    await new Promise<void>((resolve) => mail.listen(0, '127.0.0.1', resolve));
-    const host = await run({ ...settings(), RESEND_API_KEY: 're_not_a_real_key', RESEND_API_URL: `http://127.0.0.1:${(mail.address() as AddressInfo).port}` });
+    const { host, letters, stop } = await withMail();
     const invited = await owner.at(over(host)).post(`${studio.url}/invites`, { emails: ['zoe@example.com'], role: 'member' });
     expect(invited.body).toMatchObject({ results: [{ outcome: 'sent' }] });
-    await until(() => received.length === 1, 'the invitation to be mailed', 4000);
-    expect(received[0]!.headers.authorization).toBe('Bearer re_not_a_real_key');
-    expect(JSON.parse(received[0]!.body)).toMatchObject({ to: ['zoe@example.com'], subject: expect.stringContaining('invited you') });
-    await host.stop();
-    mail.close();
+    await until(() => letters.length === 1, 'the invitation to be mailed', 4000);
+    expect(letters[0]).toMatchObject({ authorization: 'Bearer re_not_a_real_key', from: SENDER, to: ['zoe@example.com'], subject: expect.stringContaining('invited you') });
+    await stop();
+  });
+
+  it('takes work to a client and back, though every step may meet another instance', async () => {
+    const { host, letters, stop } = await withMail();
+    const letterTo = async (to: string, subject: RegExp): Promise<string> => {
+      const find = () => letters.findLast((letter) => letter.to[0] === to && subject.test(letter.subject));
+      await until(() => find() !== undefined, `a letter to ${to}`, 6000);
+      return find()!.text;
+    };
+    const boss = owner.at(over(host));
+    const picture = await sharp({ create: { width: 640, height: 400, channels: 3, background: '#f60' } }).png().toBuffer();
+    const file = (await boss.upload(`${studio.url}/rooms/${studio.roomId}/files`, picture, { type: 'image/png' })).body;
+    const { messageId } = (await boss.post<{ messageId: string }>(`${studio.url}/rooms/${studio.roomId}/messages`, { clientMessageId: randomUUID(), body: 'Only for us', fileIds: [file.id] })).body;
+    const draft = (await boss.post<Deliverable>(`${studio.url}/deliverables`, asking(messageId, 'nora@client.example', { image: { fileId: file.id } }))).body;
+    const [version] = draft.versions as [ReviewVersion];
+    // An instance that can't send mail doesn't pretend to.
+    expect(await owner.post(`${studio.url}/versions/${version.id}/send`, { key: randomUUID(), revision: 1, reviewerEmail: 'nora@client.example' })).toMatchObject({ status: 403, code: 'sharing_disabled' });
+    expect((await boss.post(`${studio.url}/versions/${version.id}/send`, { key: randomUUID(), revision: 1, reviewerEmail: 'nora@client.example' })).status).toBe(200);
+    // Nobody asks for anything in between: each letter leaves right after the request that caused it.
+    const link = /\/review\/([\w-]{43})/.exec(await letterTo('nora@client.example', /your decision/))![1]!;
+    const nora = visitor(host);
+    expect((await nora.post(`/api/review/${link}/code`)).status).toBe(200);
+    const code = /^\d{3} \d{3}$/m.exec(await letterTo('nora@client.example', /^Your code/))![0];
+    const opened = (await nora.post<PublicReview>(`/api/review/${link}/verify`, { code })).body;
+    expect(opened.review).toMatchObject({ title: 'Sola citrus launch', image: { width: 640, height: 400 } });
+    // Her session and the picture are in the database, so any other instance knows them.
+    expect((await sharp((await nora.at(over(two)).get(`/api/review/${link}/asset`)).bytes).metadata()).width).toBe(640);
+    const decided = await nora.post<PublicReview>(`/api/review/${link}/decision`, { key: randomUUID(), version: opened.review!.version, outcome: 'approved', feedback: '' });
+    expect(decided).toMatchObject({ status: 200, body: { state: 'approved' } });
+    expect(await letterTo('owner@example.com', /^Approved: /)).toContain(`${ORIGIN}/w/${studio.id}/reviews/${draft.id}`);
+    expect((await owner.get<Deliverable>(`${studio.url}/deliverables/${draft.id}`)).body.versions[0]).toMatchObject({ state: 'approved', decision: { email: 'nora@client.example' } });
+    // What this conversation was about never went out, and the record outlives the message it came from.
+    expect(JSON.stringify(letters)).not.toContain('Only for us');
+    expect((await boss.del(`${studio.url}/messages/${messageId}`)).status).toBe(200);
+    expect((await sharp((await nora.get(`/api/review/${link}/asset`)).bytes).metadata()).width).toBe(640);
+    await stop();
   });
 
   it('lets itself and its database sleep when nobody is there, and wakes up with the next request', async () => {

@@ -1,9 +1,6 @@
-/* Public pages. Brand colours come from brand/tokens.css. The workspace has its own styles and its own light or dark choice. */
-@font-face { font-family: Figtree; font-weight: 300 900; font-display: swap; src: url('@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2') format('woff2'); }
-/* A font of the device in the same size, so nothing moves when the typeface arrives. */
-@font-face { font-family: 'Figtree stand-in'; font-weight: 100 550; src: local('Arial'), local('ArialMT'), local('Liberation Sans'), local('Helvetica'), local('Roboto'); size-adjust: 100.4%; ascent-override: 94.6%; descent-override: 24.9%; line-gap-override: 0%; }
-@font-face { font-family: 'Figtree stand-in'; font-weight: 551 900; src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('Helvetica Bold'), local('Roboto Bold'); size-adjust: 95.8%; ascent-override: 99.2%; descent-override: 26.1%; line-gap-override: 0%; }
+@import '../../styles/type.css';
 
+/* Public pages. Brand colours come from brand/tokens.css. The workspace has its own styles and its own light or dark choice. */
 :root {
   --gutter: 20px;
   --ink: #2a1038;

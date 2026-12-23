@@ -7,6 +7,8 @@ import { z } from 'zod';
  * with missing settings refuses to run instead of running unsafely.
  */
 const EXAMPLE_VALUES = new Set(['generate_locally', 'generate_separately', 'generate_third_value', 'dev_only', 'changeme', 'secret']);
+/** The sender in .env.example. No provider sends for it. */
+const LOCAL_SENDER = /[@.]localhost>?$/i;
 const REPO_ROOT = fileURLToPath(new URL('../../..', import.meta.url));
 
 const flag = z.enum(['true', 'false']).transform((value) => value === 'true');
@@ -61,6 +63,11 @@ const Env = z.object({
   /** The most all workspaces together may store. Without it only each workspace's plan counts. */
   STORAGE_LIMIT_BYTES: z.coerce.number().int().positive().optional(),
 
+  /** How long a client can answer a request. */
+  REVIEW_DAYS: z.coerce.number().int().min(1).max(30).default(7),
+  /** When a client who hasn't answered is reminded, once. 0 turns reminders off. */
+  REVIEW_REMINDER_HOURS: z.coerce.number().int().min(0).max(720).default(48),
+
   BILLING_DRIVER: z.enum(['manual', 'fixture']).default('manual'),
   BILLING_WEBHOOK_SECRET: z.string().optional(),
   ALLOW_PUBLIC_SIGNUP: flag.default(false),
@@ -108,6 +115,7 @@ export function loadConfig(source: Record<string, string | undefined> = process.
     if (origin.protocol !== 'https:') problems.push('APP_ORIGIN must use https outside development');
     if (local) problems.push('APP_ORIGIN cannot be a localhost address outside development');
     if (env.MAIL_DRIVER === 'mailpit') problems.push('MAIL_DRIVER=mailpit is a development mail viewer');
+    if (env.MAIL_DRIVER === 'resend' && LOCAL_SENDER.test(env.MAIL_FROM)) problems.push('MAIL_FROM must be a sender address that the mail provider has confirmed');
     if (env.BILLING_DRIVER === 'fixture') problems.push('BILLING_DRIVER=fixture is for tests');
     for (const key of ['DATABASE_URL', 'WORKER_DATABASE_URL', 'REVIEW_DATABASE_URL', 'OPS_DATABASE_URL'] as const) {
       const { password } = new URL(env[key]);

@@ -12,7 +12,7 @@ import {
   OpenDmInput,
   ReadInput,
   ReadResult,
-  Room,
+  RoomList,
   RoomMembers,
   RoomPreferencesInput,
   RoomResult,
@@ -27,6 +27,7 @@ import type { Identity } from '../auth/session.ts';
 import type { Config } from '../config.ts';
 import type { Router } from '../http/route.ts';
 import type { Limiter } from '../lib/limits.ts';
+import { reviewStatus } from '../services/reviews.ts';
 import { deleteMessage, editMessage, readEvents, readPage, readThread, sendMessage } from '../services/messages.ts';
 import { addMember, createRoom, listRooms, markRead, openDm, removeMember, roomMemberIds, setPreferences, updateRoom } from '../services/rooms.ts';
 
@@ -37,7 +38,7 @@ export function roomRoutes(route: Router, { config, limiter }: { config: Config;
   const manage = (me: Identity) => limiter.take(`rooms:${me.userId}`, 60, 60_000);
   const write = (me: Identity) => limiter.take(`messages:${me.userId}`, config.MESSAGE_BURST, 10_000);
 
-  route.workspace('GET', '/rooms', { response: z.object({ rooms: z.array(Room) }), tx: 'snapshot' }, async ({ db, actor }) => ({ rooms: await listRooms(db, actor) }));
+  route.workspace('GET', '/rooms', { response: RoomList, tx: 'snapshot' }, async ({ db, actor }) => ({ rooms: await listRooms(db, actor), reviews: await reviewStatus(db, actor, config) }));
   route.workspace('POST', '/rooms', { body: CreateRoomInput, response: RoomResult, status: 201, before: manage }, async ({ db, actor, body }) => ({ roomId: await createRoom(db, actor, body) }));
   route.workspace('POST', '/dms', { body: OpenDmInput, response: RoomResult, before: manage }, async ({ db, actor, body }) => ({ roomId: await openDm(db, actor, body.userId) }));
   route.workspace('PATCH', '/rooms/:id', { params: byId, body: UpdateRoomInput, response: Ok, before: manage }, async ({ db, actor, params, body }) => {

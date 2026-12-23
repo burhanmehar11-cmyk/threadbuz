@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type pg from 'pg';
 import type { Sealer } from '../lib/crypto.ts';
 import { MailError } from '../mail/transport.ts';
-import { HANDLERS, type Handler, type Job, type JobContext, type Outcome } from './jobs.ts';
+import { HANDLERS, type Ending, type Handler, type Job, type JobContext } from './jobs.ts';
 
 export interface RunDeps extends JobContext {
   sealer: Sealer;
@@ -67,12 +67,12 @@ export async function runDue(deps: RunDeps, limit = 10): Promise<number> {
         createdAt: row.created_at,
         attempts: row.attempts,
       };
-      const outcome: Outcome = await handler(job, deps);
-      if ('skipped' in outcome) {
-        await finish('cancelled', outcome.skipped);
-        log.info({ ...base, reason: outcome.skipped }, 'job skipped');
+      const ending: Ending = await handler(job, deps);
+      if ('skipped' in ending) {
+        await finish('cancelled', ending.skipped);
+        log.info({ ...base, reason: ending.skipped }, 'job skipped');
       } else {
-        await finish('done', null, outcome.ref ?? null);
+        await finish('done', null, ending.ref ?? null);
         log.info(base, 'job done');
       }
     } catch (error) {

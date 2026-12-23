@@ -91,7 +91,7 @@ function Preview({ people }: { people: Member[] }) {
     markUnread: () => toast('Marked unread'),
     edit: () => toast('Editing arrives with live messages'),
     remove: (message) => patch(message, (item) => ({ ...item, body: '', files: [], reactions: [], deletedAt: new Date().toISOString() })),
-    requestReview: () => toast('Client reviews arrive in M3'),
+    requestReview: () => toast('Client reviews need a server'),
     openReview: () => undefined,
     openImage: ({ files, senderId, createdAt }) => setShots(files.map((file) => ({ file, senderId, at: createdAt }))),
     openProfile: (id) => toast(view.memberById.get(id)?.displayName ?? ''),
