@@ -56,6 +56,7 @@ export type Place =
   | { kind: 'section'; id: (typeof SECTIONS)[number] }
   | { kind: 'reviews'; tab: 'requests' | 'clients' }
   | { kind: 'review'; id: string }
+  | { kind: 'client'; id: string }
   | { kind: 'settings'; tab: string }
   | { kind: 'missing' };
 const SECTIONS = ['search', 'dms', 'activity', 'files', 'later', 'threads', 'drafts', 'unread', 'tasks'] as const;
@@ -68,6 +69,7 @@ export function parsePlace(pathname: string, workspaceId: string): Place {
   if (first === 'c' && second && third === 't' && fourth) return { kind: 'room', roomId: second, rootId: fourth };
   if (first === 'settings' && !third) return { kind: 'settings', tab: second ?? 'general' };
   if (first === 'reviews' && !third) return !second ? { kind: 'reviews', tab: 'requests' } : second === 'clients' ? { kind: 'reviews', tab: 'clients' } : { kind: 'review', id: second };
+  if (first === 'reviews' && second === 'clients' && third && !fourth) return { kind: 'client', id: third };
   const section = SECTIONS.find((id) => id === first);
   return section && !second ? { kind: 'section', id: section } : { kind: 'missing' };
 }

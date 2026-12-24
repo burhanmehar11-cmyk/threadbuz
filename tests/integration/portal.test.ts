@@ -476,7 +476,7 @@ describe('the two sides', () => {
     const { rows: functions } = await owner().query<{ name: string }>(`
       SELECT p.oid::regprocedure::text AS name FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
       WHERE n.nspname IN ('authz', 'public', 'auth', 'portal') AND has_schema_privilege('review_portal', n.oid, 'USAGE') AND has_function_privilege('review_portal', p.oid, 'EXECUTE') AND n.nspname <> 'public' ORDER BY 1`);
-    expect(functions.map(({ name }) => name.replace(/\(.*/, ''))).toEqual(['portal.admit', 'portal.decide', 'portal.find', 'portal.picture', 'portal.queue_letter', 'portal.take', 'portal.view']);
+    expect(functions.map(({ name }) => name.replace(/\(.*/, ''))).toEqual(['portal.admit', 'portal.client_page', 'portal.client_review', 'portal.client_write', 'portal.decide', 'portal.find', 'portal.picture', 'portal.queue_letter', 'portal.take', 'portal.view']);
     // And the staff login reaches none of the client's sessions, codes or links.
     const app = server.db.pool('app', 1);
     for (const statement of ['SELECT FROM review_auth."session"', 'SELECT FROM review_auth."verification"', 'SELECT portal.find(\'\\x00\')', 'SELECT locator_digest FROM review_grants']) await expect(app.query(statement), statement).rejects.toMatchObject({ code: '42501' });

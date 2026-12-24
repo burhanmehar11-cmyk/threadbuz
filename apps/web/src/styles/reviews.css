@@ -154,3 +154,11 @@
   .receipt { --sheet-tall: 110mm; color: #000; }
   .receipt .sheet-art img { max-height: 110mm; object-fit: contain; }
 }
+
+/* A client's page, as the team sees it. */
+.client-item { flex: 1 1 auto; min-width: 0; }
+.client-item b, .client-item a, .client-words { overflow-wrap: anywhere; }
+.panel > .client-words { margin: 12px 0; }
+.client-words { white-space: pre-wrap; line-height: 1.5; unicode-bidi: plaintext; }
+.answer-words { margin: 4px 0; padding-left: 12px; border-left: 3px solid var(--ok); }
+.tick { flex-shrink: 0; width: 19px; height: 19px; accent-color: var(--accent); }

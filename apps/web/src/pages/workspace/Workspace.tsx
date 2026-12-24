@@ -46,6 +46,7 @@ import { Unread } from './lists/Unread.tsx';
 import { FolderDialog, SharedMessage, ShareMessage, WhenDialog } from './planning.tsx';
 import { RequestReview } from './reviews/RequestReview.tsx';
 import { ReviewDetail } from './reviews/ReviewDetail.tsx';
+import { OneClient } from './reviews/ClientPage.tsx';
 import { OneReview, Reviews } from './reviews/Reviews.tsx';
 import { PlanBanner } from './Plan.tsx';
 import { RoomMenu } from './RoomMenu.tsx';
@@ -176,7 +177,7 @@ function Inside({ me, store, state, boot }: { me: Me; store: WorkspaceStore; sta
   const waiting = rooms.filter((item) => item.joined && !item.muted && !item.archivedAt && item.unread > 0);
   /** New replies don't make their conversation unread, so nothing is counted twice. */
   const news = waiting.length + activity.threads;
-  useTitle(`${news ? `(${news}) ` : ''}${room ? roomLabel(view, room) : place.kind === 'settings' ? 'Settings' : place.kind === 'section' ? TITLES[place.id] : place.kind === 'reviews' || place.kind === 'review' ? 'Client reviews' : 'Home'} · ${workspace.name}`);
+  useTitle(`${news ? `(${news}) ` : ''}${room ? roomLabel(view, room) : place.kind === 'settings' ? 'Settings' : place.kind === 'section' ? TITLES[place.id] : place.kind === 'reviews' || place.kind === 'review' || place.kind === 'client' ? 'Client reviews' : 'Home'} · ${workspace.name}`);
 
   useEffect(() => {
     if (!reviewsAt) return;
@@ -303,6 +304,7 @@ function Inside({ me, store, state, boot }: { me: Me; store: WorkspaceStore; sta
   } else if (place.kind === 'settings') main = <Settings tab={place.tab} />;
   else if (place.kind === 'section') main = <Section id={place.id} />;
   else if (place.kind === 'reviews') main = <Reviews tab={place.tab} />;
+  else if (place.kind === 'client') main = <OneClient key={place.id} id={place.id} />;
   else if (place.kind === 'review') main = <OneReview key={place.id} id={place.id} />;
   else main = <Empty title="Page not found" action={<Button onClick={() => go('')}>Go to your conversations</Button>} />;
 
@@ -345,7 +347,7 @@ function Inside({ me, store, state, boot }: { me: Me; store: WorkspaceStore; sta
           sidebar={
             <Sidebar
               selectedRoomId={roomId ?? null}
-              page={place.kind === 'section' && (place.id === 'threads' || place.id === 'drafts' || place.id === 'unread' || place.id === 'tasks') ? place.id : place.kind === 'reviews' || place.kind === 'review' ? 'reviews' : null}
+              page={place.kind === 'section' && (place.id === 'threads' || place.id === 'drafts' || place.id === 'unread' || place.id === 'tasks') ? place.id : place.kind === 'reviews' || place.kind === 'review' || place.kind === 'client' ? 'reviews' : null}
               threadCount={activity.threads}
               draftCount={drafts.length + unsent + planned}
               unreadCount={waiting.length}

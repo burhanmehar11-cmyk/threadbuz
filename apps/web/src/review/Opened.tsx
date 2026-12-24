@@ -14,7 +14,7 @@ type Work = NonNullable<PublicReview['review']>;
 const FEEDBACK_CHARS = 2000;
 
 interface OpenedProps {
-  client: Portal;
+  client: Pick<Portal, 'decide' | 'picture'>;
   data: PublicReview;
   notes: Notes;
   onNotes: (notes: Notes) => void;

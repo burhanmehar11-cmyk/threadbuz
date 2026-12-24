@@ -7,10 +7,10 @@ export const isAppPath = (pathname: string): boolean => APP_PATHS.test(pathname)
 /** Its fixed addresses, without the ones that name a workspace. */
 export const APP_PAGES = ['/open', '/signin', '/signup', '/forgot', '/reset', '/verify', '/join', '/start', '/operator'] as const;
 /**
- * What a client opens from their mailbox. It is a document of its own with nothing of the application in it. A link that
+ * What a client opens from their mailbox: one review, or the page the team keeps for them. It is a document of its own with nothing of the application in it. A link that
  * was copied badly opens it as well, so that somebody is told what is wrong with it.
  */
-export const REVIEW_PATHS = /^\/review\/[^/]+$/;
+export const REVIEW_PATHS = /^\/(?:review|client)\/[^/]+$/;
 export const isReviewPath = (pathname: string): boolean => REVIEW_PATHS.test(pathname);
 /** 32 random bytes, as they stand in such a link. */
 export const LOCATOR = /^[A-Za-z0-9_-]{43}$/;

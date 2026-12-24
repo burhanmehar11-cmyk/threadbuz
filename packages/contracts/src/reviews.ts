@@ -45,26 +45,28 @@ export type DecisionNotice = z.infer<typeof DecisionNotice>;
 
 /* What people type. Characters that show nothing are taken out before anyone approves the text. */
 const HIDDEN = /[\p{Cc}\p{Cs}]/gu;
-const line = (max: number, empty: string) =>
+export const cleanLine = (max: number, empty: string) =>
   z
     .string()
     .max(1000)
     .transform((text) => text.normalize('NFC').replace(/[\s\p{Zl}\p{Zp}]+/gu, ' ').replace(HIDDEN, '').trim())
     .pipe(z.string().min(1, empty).max(max, `Use up to ${max} characters.`));
-const text = (max: number) =>
+export const cleanText = (max: number) =>
   z
     .string()
     .transform((value) => value.replace(/\r\n?/g, '\n').replace(HIDDEN, (letter) => (letter === '\n' || letter === '\t' ? letter : '')).trim())
     .pipe(z.string().max(max, `Use up to ${max} characters.`));
 
-export const ClientName = line(REVIEW_LIMITS.clientChars, 'Name the client.');
-const Title = line(REVIEW_LIMITS.titleChars, 'Add a title.');
-const Caption = text(REVIEW_LIMITS.captionChars);
+export const ClientName = cleanLine(REVIEW_LIMITS.clientChars, 'Name the client.');
+const Title = cleanLine(REVIEW_LIMITS.titleChars, 'Add a title.');
+const Caption = cleanText(REVIEW_LIMITS.captionChars);
 /** A calendar day in the workspace's time zone. */
 export const Day = z.iso.date();
 
 /** One client of the workspace. Each active one counts as an active project of the plan. */
-export const Project = z.object({ id: Id, label: z.string(), archivedAt: Timestamp.nullable(), reviews: z.number().int() });
+export const Project = z.object({ id: Id, label: z.string(), archivedAt: Timestamp.nullable(), reviews: z.number().int(),
+  /** There is a page for them that this person can see. */
+  page: z.boolean().optional() });
 export type Project = z.infer<typeof Project>;
 export const ProjectList = z.object({ projects: z.array(Project), active: z.number().int(), limit: z.number().int() });
 export type ProjectList = z.infer<typeof ProjectList>;
@@ -263,7 +265,7 @@ export const DecisionInput = z
     key: Id,
     version: Id,
     outcome: Outcome,
-    feedback: text(REVIEW_LIMITS.feedbackChars).default(''),
+    feedback: cleanText(REVIEW_LIMITS.feedbackChars).default(''),
   })
   .refine((value) => value.outcome === 'approved' || value.feedback, { message: 'Add a comment explaining the change.', path: ['feedback'] });
 export type DecisionInput = z.input<typeof DecisionInput>;

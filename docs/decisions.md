@@ -293,6 +293,16 @@ offering a request that can't arrive. Mail counts as set up only with a key and 
 - **A short answer is made of sentences somebody wrote, each with its message.** A service may only point at what it was given. The server drops the rest, and checks once more who may read it.
 - **Neither question nor answer is kept.** Then nothing can outlive a deleted message.
 
+## Client pages
+
+- **A page and not an account.** A client gets a link and a code for their mailbox, as for a review. There is nothing to sign up for and nothing of the workspace behind it.
+- **The link alone opens nothing.** Links get forwarded and scanned. A link that signs somebody in by itself was left out on purpose.
+- **Everything on it was put there for the client.** No conversation, note or task is connected to it, so nothing internal can appear by accident. The one thing that comes by itself is a review that went to the same mailbox.
+- **What a client writes becomes a line in one channel.** Whoever reads that channel sees the page. A row needs a sender, so it carries the one who looks after the page, and nobody can change it in their name.
+- **The link is kept encrypted, and not only as a digest.** Every later letter leads to the same page. A review keeps only the digest, because it is sent once. Replacing `OUTBOX_SECRET` means adding the addresses again.
+- **Mail goes out when the team says so.** Not for every change, and at most once in ten minutes.
+- **Closing always works.** Also when the channel was archived or sharing was switched off.
+
 ## Hosting
 
 **Being ready has reasons.** The database can be away, refuse the login, be older than the code, or give the app too many rights. Only the first

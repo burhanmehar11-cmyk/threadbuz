@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { inflateRawSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { drain, MailError } from '@threadbuz/server';
@@ -184,12 +185,16 @@ describe('usage, export and deletion', () => {
     expect((await foreign.owner.post(`${studio.url}/exports`, { password: PASSWORD })).status).toBe(404);
     expect((await admin.post(`${studio.url}/exports`, { password: 'wrong password' })).status).toBe(422);
     expect((await admin.post(`${studio.url}/exports`, {})).status).toBe(422);
+    const page = (await admin.post<{ id: string }>(`${studio.url}/clients`, { client: 'Sola Drinks', roomId: studio.generalId })).body.id;
+    await admin.post(`${studio.url}/clients/${page}/people`, { email: 'nora@client.example' });
+    await admin.put(`${studio.url}/clients/${page}/items/${randomUUID()}`, { kind: 'news', title: 'The studio is booked' });
     const made = await admin.post<ExportResult>(`${studio.url}/exports`, { password: PASSWORD });
     expect(made.status).toBe(201);
     const answer = await admin.get(`${studio.url}/exports/${made.body.id}`);
     expect(answer.status).toBe(200);
     expect(answer.headers).toMatchObject({ 'content-type': 'application/zip', 'content-disposition': expect.stringMatching(/^attachment; filename="threadbuz-/) });
     const files = unzip(answer.bytes);
+    expect(JSON.parse(files.get('client-pages.json')!.toString())).toMatchObject([{ client: 'Sola Drinks', people: ['nora@client.example'], items: [{ kind: 'news', title: 'The studio is booked' }] }]);
     const all = Buffer.concat([...files.values()]).toString('utf8');
     expect(all).not.toMatch(/only for Leo|quiet|taken back/);
     expect(all).not.toContain('objectKey');

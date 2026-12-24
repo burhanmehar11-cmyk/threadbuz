@@ -95,7 +95,7 @@ describe('database roles', () => {
       `SELECT n.nspname || '.' || p.proname AS name FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
        WHERE n.nspname IN ('public', 'authz', 'portal') AND p.prosecdef AND has_schema_privilege(n.oid, 'USAGE') AND has_function_privilege(p.oid, 'EXECUTE') ORDER BY 1`,
     );
-    expect(allowed.map(({ name }) => name)).toEqual(['admit', 'decide', 'find', 'picture', 'queue_letter', 'take', 'view'].map((name) => `portal.${name}`));
+    expect(allowed.map(({ name }) => name)).toEqual(['admit', 'client_page', 'client_review', 'client_write', 'decide', 'find', 'picture', 'queue_letter', 'take', 'view'].map((name) => `portal.${name}`));
   });
 
   it('can find child rows by index when a parent row is deleted', async () => {

@@ -102,6 +102,7 @@ export const TODAY: readonly FeatureGroup[] = [
 /** Work that is planned and not finished. Shown as such, without a date. */
 export const NEXT = [
   { title: 'Reviews with real clients', demo: true },
+  { title: 'A page for each client: next steps, links and questions in one place' },
   { title: 'Phone apps from the app stores' },
 ] as const;
 

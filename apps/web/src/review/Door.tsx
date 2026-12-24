@@ -1,10 +1,8 @@
-import type { PublicReview } from '@threadbuz/contracts';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError, isCode, messageOf } from '../data/api.ts';
 import { Button } from '../ui/Button.tsx';
 import { Field, FormError } from '../ui/Field.tsx';
 import { Icon, Mail, Shield } from '../ui/Icon.tsx';
-import type { Portal } from './portal.ts';
 
 /** How often a new code may be asked for. The server decides, this only says so in time. */
 const AGAIN_S = 60;
@@ -34,11 +32,16 @@ const WHY = {
   left: ['You’re done here', 'This browser can’t open the review any more. To look at it again, ask for a new code.'],
 } as const;
 
+const WHY_PAGE = {
+  over: ['One more code, please', 'For your safety the page closes after 30 minutes. What you wrote is still here.'],
+  left: ['You’re done here', 'This browser can’t open the page any more. To come back, ask for a new code.'],
+} as const;
+
 /**
  * Asks for a code from the mailbox the link was sent to. Up to that moment nobody has proved anything, so this page says
  * nothing about the review, not even whether there is one.
  */
-export function Door({ client, why, onOpen }: { client: Portal; why: keyof typeof WHY | null; onOpen: (review: PublicReview) => void }) {
+export function Door<T>({ client, why, page = false, onOpen }: { client: { sendCode: () => Promise<unknown>; verify: (code: string) => Promise<T> }; why: keyof typeof WHY | null; /** The page of a client and not a single review. */ page?: boolean; onOpen: (opened: T) => void }) {
   const [asked, setAsked] = useState(false);
   const [left, wait] = useCountdown();
   const [busy, setBusy] = useState<'code' | 'verify' | null>(null);
@@ -94,7 +97,7 @@ export function Door({ client, why, onOpen }: { client: Portal; why: keyof typeo
   };
 
   if (!asked) {
-    const [title, text] = why ? WHY[why] : ['Open your review', 'This link leads to work that somebody would like you to decide on. To be sure it’s you, we send a code to the mailbox the link was sent to.'];
+    const [title, text] = why ? (page ? WHY_PAGE : WHY)[why] : page ? ['Open your page', 'This link leads to a page that a team keeps for you. To be sure it’s you, we send a code to the mailbox the link was sent to.'] : ['Open your review', 'This link leads to work that somebody would like you to decide on. To be sure it’s you, we send a code to the mailbox the link was sent to.'];
     return (
       <main className="card">
         <span className="card-icon"><Icon as={Mail} size={26} /></span>
@@ -114,13 +117,13 @@ export function Door({ client, why, onOpen }: { client: Portal; why: keyof typeo
       <form ref={form} onSubmit={(event) => void enter(event)} noValidate>
         <Field label="Code from the message" name="code" className="code" inputMode="numeric" autoComplete="one-time-code" maxLength={12} placeholder="123 456" error={wrong} />
         <FormError>{problem}</FormError>
-        <Button type="submit" variant="primary" wide busy={busy === 'verify'}>Open the review</Button>
+        <Button type="submit" variant="primary" wide busy={busy === 'verify'}>{page ? 'Open the page' : 'Open the review'}</Button>
       </form>
       <p className="help">
         Nothing there? Look in your spam folder too.{' '}
         {left > 0 ? `You can ask for a new code in ${left} s.` : <button type="button" className="link" disabled={busy !== null} onClick={() => void send()}>Send a new code</button>}
       </p>
-      <p className="help">Did somebody forward this link to you? The code still goes to the first mailbox. Ask the team to send the request to you.</p>
+      <p className="help">Did somebody forward this link to you? The code still goes to the first mailbox. {page ? 'Ask the team to add your address as well.' : 'Ask the team to send the request to you.'}</p>
     </main>
   );
 }

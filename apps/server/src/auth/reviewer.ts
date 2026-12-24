@@ -66,27 +66,27 @@ export function createReviewerAccess({ config, pool, sealer, log }: ReviewerDeps
   });
   const identity = (grant: string) => `${grant}@reviewer.invalid`;
   /** The browser returns the cookie for this one link only, so several requests can be open side by side. */
-  const bound = (locator: string, headers: Headers | null | undefined) => (headers?.getSetCookie() ?? []).map((cookie) => cookie.replace(/;\s*path=[^;]*/i, `; Path=/api/review/${locator}`));
+  const bound = (path: string, headers: Headers | null | undefined) => (headers?.getSetCookie() ?? []).map((cookie) => cookie.replace(/;\s*path=[^;]*/i, `; Path=${path}`));
   const cookies = (headers: IncomingHttpHeaders) => new Headers(headers.cookie ? { cookie: headers.cookie } : {});
 
   return {
     /** Sends a code, or a letter saying that the request is closed, to the mailbox behind a link. If there is none, nothing happens. */
     async sendCode(locator: string): Promise<void> {
-      const { rows } = await pool.query<{ grant_id: string; letter: 'review.code' | 'review.closed' }>('SELECT grant_id, letter FROM portal.admit($1)', [digest(locator)]);
+      const { rows } = await pool.query<{ grant_id: string; letter: 'review.code' | 'review.closed' | 'client.code' }>('SELECT grant_id, letter FROM portal.admit($1)', [digest(locator)]);
       const found = rows[0];
       if (!found) return;
       const job = uuidv7();
-      const code = found.letter === 'review.code' ? await auth.api.createVerificationOTP({ body: { email: identity(found.grant_id), type: 'sign-in' } }) : null;
+      const code = found.letter !== 'review.closed' ? await auth.api.createVerificationOTP({ body: { email: identity(found.grant_id), type: 'sign-in' } }) : null;
       await pool.query('SELECT portal.queue_letter($1, $2, $3, $4)', [found.grant_id, found.letter, job, code === null ? null : sealer.seal(code, job)]);
     },
 
     /** Returns the cookies of a new session. A link that doesn't exist is refused like a wrong code, after the same work. */
-    async verify(locator: string, code: string): Promise<{ grant: string; cookies: string[] }> {
+    async verify(locator: string, code: string, path = `/api/review/${locator}`): Promise<{ grant: string; cookies: string[] }> {
       const { rows } = await pool.query<{ grant: string | null }>('SELECT portal.find($1) AS grant', [digest(locator)]);
       const grant = rows[0]?.grant ?? randomUUID();
       try {
         const { headers } = await auth.api.signInEmailOTP({ body: { email: identity(grant), otp: code }, returnHeaders: true });
-        return { grant, cookies: bound(locator, headers) };
+        return { grant, cookies: bound(path, headers) };
       } catch (error) {
         if (isAPIError(error) && error.statusCode < 500) throw new AppError('code_invalid');
         throw error;
@@ -101,9 +101,9 @@ export function createReviewerAccess({ config, pool, sealer, log }: ReviewerDeps
       return grant.success ? grant.data : null;
     },
 
-    async leave(headers: IncomingHttpHeaders, locator: string): Promise<string[]> {
+    async leave(headers: IncomingHttpHeaders, path: string): Promise<string[]> {
       const { headers: answer } = await auth.api.signOut({ headers: cookies(headers), returnHeaders: true });
-      return bound(locator, answer);
+      return bound(path, answer);
     },
   };
 }

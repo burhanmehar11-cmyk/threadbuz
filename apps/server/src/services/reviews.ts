@@ -55,7 +55,7 @@ const needsAction = (actor: Actor) => sql`(d.owner_id = ${actor.userId} AND d.cl
 
 /** Clients prove their mailbox with a code, so without mail there is nothing to ask for. */
 export const reviewsReady = (config: Config): boolean => config.MAIL_DRIVER !== 'none';
-function requireMail(config: Config): void {
+export function requireMail(config: Config): void {
   if (!reviewsReady(config)) throw new AppError('sharing_disabled', { message: 'This server can’t send email yet, so nothing can go to a client.' });
 }
 
@@ -68,7 +68,8 @@ export const reviewStatus = async (db: Db, actor: Actor, config: Config): Promis
 
 export async function listProjects(db: Db, actor: Actor): Promise<ProjectList> {
   const projects = await db.rows<Project>(sql`
-    SELECT p.id, p.label, p.archived_at AS "archivedAt", (SELECT count(*)::int FROM deliverables d WHERE d.workspace_id = p.workspace_id AND d.project_id = p.id) AS reviews
+    SELECT p.id, p.label, p.archived_at AS "archivedAt", (SELECT count(*)::int FROM deliverables d WHERE d.workspace_id = p.workspace_id AND d.project_id = p.id) AS reviews,
+      EXISTS (SELECT 1 FROM client_pages c WHERE c.project_id = p.id) AS page
     FROM projects p WHERE p.workspace_id = ${actor.workspaceId} ORDER BY p.archived_at IS NOT NULL, lower(p.label), p.id`);
   const { limit } = await db.one<{ limit: number }>(sql`SELECT project_limit AS "limit" FROM entitlements WHERE workspace_id = ${actor.workspaceId}`);
   return { projects, active: projects.filter((project) => !project.archivedAt).length, limit };

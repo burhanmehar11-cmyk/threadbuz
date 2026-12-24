@@ -9,7 +9,7 @@ import { portal } from './portal.ts';
 
 /** What somebody has written so far. A wish for changes is no remark on an approval, so there is one for each answer. */
 export type Notes = Record<Outcome, string>;
-const NO_NOTES: Notes = { approved: '', changes_requested: '' };
+export const NO_NOTES: Notes = { approved: '', changes_requested: '' };
 
 type Stage =
   | { at: 'loading' }
@@ -79,6 +79,11 @@ export function Review({ locator }: { locator: string }) {
   else if (stage.at === 'door') body = <Door key={stage.why} client={client} why={stage.why} onOpen={show} />;
   else body = <Opened client={client} data={stage.review} notes={notes} onNotes={setNotes} onChange={show} onReload={load} onOver={() => setStage({ at: 'door', why: 'over' })} />;
 
+  return <Around email={email} onLeave={leave}>{body}</Around>;
+}
+
+/** What stands above and below everything a client sees. */
+export function Around({ email, onLeave, children }: { email: string | null; onLeave: () => void; children: ReactNode }) {
   return (
     <div className="review">
       <header className="top">
@@ -86,11 +91,11 @@ export function Review({ locator }: { locator: string }) {
         {email ? (
           <p className="who">
             <span className="truncate" title={email}>{email}</span>
-            <Button onClick={leave}>Leave</Button>
+            <Button onClick={onLeave}>Leave</Button>
           </p>
         ) : null}
       </header>
-      {body}
+      {children}
       <footer className="foot">You see only what the team chose to send you. Their conversation stays with them.</footer>
     </div>
   );
@@ -107,11 +112,11 @@ export function Message({ title, text, children }: { title: string; text: string
 }
 
 /** Appears only if the answer takes long enough to notice. */
-function Waiting() {
+export function Waiting({ label = 'Opening your review' }: { label?: string }) {
   const [shown, setShown] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setShown(true), 300);
     return () => clearTimeout(timer);
   }, []);
-  return <main className="card waiting" role="status" aria-label="Opening your review">{shown ? <span className="spinner" /> : null}</main>;
+  return <main className="card waiting" role="status" aria-label={label}>{shown ? <span className="spinner" /> : null}</main>;
 }

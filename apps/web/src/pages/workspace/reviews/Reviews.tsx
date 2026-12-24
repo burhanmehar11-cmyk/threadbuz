@@ -17,6 +17,7 @@ import { ArrowLeft, ClipboardCheck, Ellipsis, FileText, Icon } from '../../../ui
 import { Menu, type Anchor } from '../../../ui/Menu.tsx';
 import { useToast } from '../../../ui/Toast.tsx';
 import { isManager, useShell } from '../context.ts';
+import { OpenPage } from './ClientPage.tsx';
 import { ReviewDetail, StateTag } from './ReviewDetail.tsx';
 
 const VIEWS: readonly [ReviewView, label: string, empty: string][] = [
@@ -131,10 +132,12 @@ export function ReviewRow({ review, here = false }: { review: ReviewSummary; her
 
 /** Each active client is one of the active projects a plan allows. */
 function Clients() {
-  const { store } = useShell();
+  const { store, go } = useShell();
   const toast = useToast();
   const boot = useStore(store).boot!;
   const list = useQuery(clientsQuery(store));
+  /** Whose page is being set up. An empty name is a new client. */
+  const [opening, setOpening] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ anchor: Anchor; client: Project } | null>(null);
   const [renaming, setRenaming] = useState<Project | null>(null);
   const change = useMutation({
@@ -151,17 +154,19 @@ function Clients() {
   if (!list.data) return <Empty icon={ClipboardCheck} title="Couldn’t load the clients" action={<Button onClick={() => void list.refetch()}>Try again</Button>}>{messageOf(list.error)}</Empty>;
   const { projects, active, limit } = list.data;
   const allowed = mayShare(boot);
-  if (!projects.length) return <Empty icon={ClipboardCheck} title="No clients yet">A client is added with the first request that goes to them.</Empty>;
+  const setup = opening === null ? null : <OpenPage client={opening} onClose={() => setOpening(null)} />;
+  if (!projects.length) return <><Empty icon={ClipboardCheck} title="No clients yet" action={allowed ? <Button variant="primary" onClick={() => setOpening('')}>New client page</Button> : undefined}>A client is added with the first request that goes to them, or with a page of their own.</Empty>{setup}</>;
   return (
     <div className="page-body">
       <section className="panel wide" aria-labelledby="clients">
-        <div className="panel-head"><h2 id="clients">Clients</h2><span className="tag">{active} of {limit} active</span></div>
+        <div className="panel-head"><h2 id="clients">Clients</h2><span className="tag">{active} of {limit} active</span>{allowed ? <Button onClick={() => setOpening('')}>New client page</Button> : null}</div>
         <p className="sub">Each active client counts as one active project of your plan. Archive a client to make room. What they already have open stays open, and nothing is lost.</p>
         <ul className="rows">
           {projects.map((client) => (
             <li key={client.id} className="person">
               <span className="stack"><b className="truncate" dir="auto">{client.label}</b><small>{client.reviews} {client.reviews === 1 ? 'request' : 'requests'}{client.archivedAt ? ` · Archived ${when(client.archivedAt)}` : ''}</small></span>
               <span className="push" />
+              {client.page ? <Button onClick={() => go(`reviews/clients/${client.id}`)}><span className="sr-only">{client.label}: </span>Client page</Button> : null}
               {client.archivedAt ? <span className="tag">Archived</span> : null}
               {allowed ? <IconButton icon={Ellipsis} label={`Actions for ${client.label}`} aria-haspopup="menu" onClick={(event) => setMenu({ anchor: { element: event.currentTarget }, client })} /> : null}
             </li>
@@ -173,12 +178,14 @@ function Clients() {
           anchor={menu.anchor}
           label={`Actions for ${menu.client.label}`}
           items={[
+            ...(menu.client.page || menu.client.archivedAt ? [] : [{ label: 'Set up a client page', onSelect: () => setOpening(menu.client.label) }]),
             { label: 'Rename', onSelect: () => { change.reset(); setRenaming(menu.client); } },
             menu.client.archivedAt ? { label: 'Restore', onSelect: () => archive(menu.client, false) } : { label: 'Archive', onSelect: () => archive(menu.client, true) },
           ]}
           onClose={() => setMenu(null)}
         />
       ) : null}
+      {setup}
       {renaming ? (
         <Dialog title={`Rename ${renaming.label}`} onClose={() => setRenaming(null)}>
           <form
@@ -190,7 +197,7 @@ function Clients() {
             <div className="field">
               <label htmlFor="client-label">Name</label>
               <input id="client-label" name="label" className="input" required maxLength={80} defaultValue={renaming.label} data-autofocus />
-              <p className="hint">Clients never see this name. It appears in your team’s lists only.</p>
+              <p className="hint">{renaming.page ? 'The client sees this name on their page.' : 'Clients only see this name on a page of their own.'}</p>
             </div>
             <FormError>{change.error ? messageOf(change.error) : null}</FormError>
             <div className="modal-actions"><Button onClick={() => setRenaming(null)}>Cancel</Button><Button type="submit" variant="primary" busy={change.isPending}>Rename</Button></div>

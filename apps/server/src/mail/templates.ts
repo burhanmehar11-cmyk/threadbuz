@@ -99,6 +99,28 @@ export const closedLetter = (workspace: string, title: string, state: LinkState)
   footer: 'If this wasn’t you, there’s nothing to do.',
 });
 
+const openPage = (origin: string, locator: string) => ({ label: 'Open your page', url: `${origin}/client/${locator}` });
+const PRIVATE = 'The page opens only for this address. If you don’t know the sender, ignore this message.';
+export const clientInvite = (origin: string, locator: string, workspace: string): Letter => ({
+  subject: `${quoted(workspace)} opened a page for you`,
+  lines: [`${quoted(workspace)} keeps a page for you: what comes next, links, questions for you and work that waits for your decision. Keep this message, the link stays the same.`, HOW],
+  action: openPage(origin, locator),
+  footer: PRIVATE,
+});
+export const clientNews = (origin: string, locator: string, workspace: string): Letter => ({
+  subject: `There’s something new for you from ${quoted(workspace)}`,
+  lines: [`${quoted(workspace)} changed something on your page and would like you to take a look.`, HOW],
+  action: openPage(origin, locator),
+  footer: PRIVATE,
+});
+export const clientCode = (code: string, workspace: string): Letter => ({ ...codeLetter(code, workspace), subject: 'Your code to open your page', lines: [`Enter this code to open the page that ${quoted(workspace)} keeps for you:`] });
+export const clientWrote = (url: string, workspace: string, client: string): Letter => ({
+  subject: `${quoted(client)} wrote to you`,
+  lines: [`${quoted(client)} wrote something on their page.`],
+  action: { label: 'Read it in ThreadBuz', url },
+  footer: `You get this because you look after this page in ${quoted(workspace)}. There’s at most one such message an hour.`,
+});
+
 /** To whoever follows the request up. What the client wrote is read in the app, where it stays with the team. */
 export const decidedLetter = (url: string, workspace: string, title: string, ordinal: number, outcome: Outcome): Letter => ({
   subject: `${outcome === 'approved' ? 'Approved' : 'Changes requested'}: ${quoted(title)}`,

@@ -34,6 +34,7 @@ import { planningRoutes } from './routes/planning.ts';
 import { operatorRoutes } from './routes/operator.ts';
 import { portalRoutes } from './routes/portal.ts';
 import { reviewRoutes } from './routes/reviews.ts';
+import { clientRoutes } from './routes/clients.ts';
 import { roomRoutes } from './routes/rooms.ts';
 import { workspaceRoutes } from './routes/workspaces.ts';
 
@@ -162,6 +163,7 @@ export async function buildApp({ config, pool, logTo, suspends, assistant }: App
   activityRoutes(route, { config, limiter });
   fileListRoutes(route);
   reviewRoutes(route, { config, sealer, limiter, files });
+  clientRoutes(route, { config, sealer, limiter });
   portalRoutes(route, { config, pool: reviewPool, access: createReviewerAccess({ config, pool: reviewPool, sealer, log: app.log }), files, limiter, background });
   await app.register(async (scope) => {
     // Here a body stays on the line until the handler knows who sends it, and that there is room for it.

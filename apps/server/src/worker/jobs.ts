@@ -12,6 +12,10 @@ import {
   inviteLetter,
   render,
   resetLetter,
+  clientCode,
+  clientInvite,
+  clientNews,
+  clientWrote,
   reviewLetter,
   reviewReminder,
   verifyLetter,
@@ -76,6 +80,17 @@ interface ReviewMail {
 const reviewBehind = (job: Job, { pool }: JobContext) =>
   withWorkspaceJob(pool, job.workspaceId!, (db) => db.maybe<ReviewMail>(sql`SELECT * FROM authz.review_letter(${String(job.data.grantId)})`));
 
+const clientBehind = (job: Job, { pool }: JobContext) =>
+  withWorkspaceJob(pool, job.workspaceId!, (db) => db.maybe<{ email: string; workspace: string; client: string; sealed: Buffer; may_enter: boolean }>(sql`SELECT * FROM authz.client_letter(${String(job.data.personId)})`));
+/** The link of a client's page is kept encrypted, because every later letter leads to the same one. */
+const clientLetter =
+  (write: (origin: string, locator: string, workspace: string) => Letter): Handler =>
+  async (job, context) => {
+    const person = await clientBehind(job, context);
+    if (!person?.may_enter) return { skipped: 'page_closed' };
+    return deliver(job, context, person.email, write(context.config.APP_ORIGIN, context.sealer.open(person.sealed, String(job.data.personId)), person.workspace));
+  };
+
 export const HANDLERS: Record<string, Handler> = {
   // A link that would arrive after it stopped working only confuses people.
   'auth.verify': async (job, context) => (olderThan(job, 23 * 60) ? { skipped: 'link_expired' } : deliver(job, context, address(job), verifyLetter(context.config.APP_ORIGIN, job.secret!))),
@@ -131,6 +146,18 @@ export const HANDLERS: Record<string, Handler> = {
     if (!decision) return { skipped: 'nobody_to_tell' };
     const url = `${context.config.APP_ORIGIN}/w/${job.workspaceId}/reviews/${decision.deliverable_id}`;
     return deliver(job, context, decision.email, decidedLetter(url, decision.workspace, decision.title, decision.ordinal, decision.outcome));
+  },
+
+  'client.invite': clientLetter(clientInvite),
+  'client.news': clientLetter(clientNews),
+  'client.code': async (job, context) => {
+    if (olderThan(job, 9)) return { skipped: 'code_expired' };
+    const person = await clientBehind(job, context);
+    return person?.may_enter ? deliver(job, context, person.email, clientCode(job.secret!, person.workspace)) : { skipped: 'page_closed' };
+  },
+  'client.wrote': async (job, context) => {
+    const page = await withWorkspaceJob(context.pool, job.workspaceId!, (db) => db.maybe<{ email: string; workspace: string; client: string; room_id: string }>(sql`SELECT * FROM authz.client_wrote_letter(${String(job.data.projectId)})`));
+    return page ? deliver(job, context, page.email, clientWrote(`${context.config.APP_ORIGIN}/w/${job.workspaceId}/c/${page.room_id}`, page.workspace, page.client)) : { skipped: 'nobody_to_tell' };
   },
 
   // Queued by the database whenever a file is removed, whatever removed it.

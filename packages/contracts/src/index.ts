@@ -7,6 +7,7 @@ export * from './messages.ts';
 export * from './activity.ts';
 export * from './files.ts';
 export * from './reviews.ts';
+export * from './clients.ts';
 export * from './realtime.ts';
 export * from './plans.ts';
 export * from './marketing.ts';

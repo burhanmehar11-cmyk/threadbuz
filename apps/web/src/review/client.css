@@ -1,0 +1,34 @@
+/* The page a team keeps for one client. */
+.client { display: grid; grid-template-columns: minmax(0, 1fr) 340px; align-content: start; align-items: start; gap: 24px 28px; width: min(1120px, 100% - 40px); margin: 0 auto; padding: 20px 0 30px; }
+.client .intro { grid-column: 1 / -1; margin-bottom: 6px; }
+.client-main, .client-side { display: grid; gap: 22px; min-width: 0; }
+.part { display: grid; gap: 14px; min-width: 0; padding: 24px 26px 26px; border: 1px solid #e6ddf8; border-radius: 24px; background: #fff; box-shadow: 0 30px 60px -50px #3b1a8680; }
+.part h2 { display: flex; align-items: center; gap: 10px; font-size: 22px; letter-spacing: -.03em; }
+.part .count { display: grid; place-items: center; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 13px; background: var(--accent); color: #fff; font-size: 14px; letter-spacing: 0; }
+.part h3 { color: var(--ink); font-size: 18px; line-height: 1.3; overflow-wrap: anywhere; }
+.part .from, .part small, .quiet { color: var(--quiet); font-size: 14.5px; font-weight: 400; overflow-wrap: anywhere; }
+.quiet { display: flex; align-items: center; gap: 8px; }
+.words { white-space: pre-wrap; overflow-wrap: anywhere; unicode-bidi: plaintext; }
+.ask { display: grid; gap: 8px; padding: 18px; border-radius: 18px; background: #f6f1ff; }
+.ask > .btn { justify-self: start; margin-top: 6px; }
+.note { display: grid; gap: 4px; }
+.note + .note, .go + .note, .note + .go { padding-top: 14px; border-top: 1px solid var(--edge); }
+.write { display: grid; gap: 8px; margin-top: 4px; }
+.write label { font-size: 15px; font-weight: 600; }
+.write .btn { justify-self: end; }
+.talk { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.talk li { justify-self: start; max-width: 88%; padding: 11px 15px; border-radius: 18px 18px 18px 6px; background: #f2eff7; }
+.talk .mine { justify-self: end; border-radius: 18px 18px 6px; background: #e7dcff; }
+.steps-list { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.steps-list li { display: flex; gap: 12px; }
+.steps-list li > div { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.steps-list .mark { display: grid; flex-shrink: 0; place-items: center; width: 22px; height: 22px; margin-top: 2px; border: 2px solid #c9b8f2; border-radius: 50%; }
+.steps-list .done .mark { border-color: var(--ok); background: var(--ok); color: #fff; }
+.go { display: flex; align-items: center; justify-content: flex-start; gap: 12px; width: 100%; min-height: 48px; padding: 8px 10px; border: 0; border-radius: 14px; background: #f6f1ff; color: var(--ink); text-align: left; text-decoration: none; }
+.go:hover { background: #ece2ff; }
+.go > svg { flex-shrink: 0; color: var(--accent); }
+.go span { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.client-review { min-width: 0; }
+.back { width: min(1180px, 100% - 40px); margin: 0 auto 6px; }
+@media (max-width: 900px) { .client { grid-template-columns: minmax(0, 1fr); width: min(680px, 100% - 32px); } }
+@media (max-width: 600px) { .part { padding: 20px 18px 22px; border-radius: 22px; } }

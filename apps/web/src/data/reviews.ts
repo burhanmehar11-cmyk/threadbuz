@@ -1,4 +1,4 @@
-import type { Deliverable, ProjectList, Receipt, ReviewPage, ReviewVersion, ReviewView } from '@threadbuz/contracts';
+import type { ClientPage, Deliverable, ProjectList, Receipt, ReviewPage, ReviewVersion, ReviewView } from '@threadbuz/contracts';
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
 import { queryClient } from './session.ts';
 import type { WorkspaceStore } from './workspace.ts';
@@ -28,6 +28,7 @@ export const queueQuery = (store: WorkspaceStore, { view, roomId, q }: { view: R
     getNextPageParam: (page) => page.next,
   });
 export const clientsQuery = (store: WorkspaceStore) => queryOptions({ queryKey: [...reviewsKey(store), 'clients'], queryFn: ({ signal }) => store.api.get<ProjectList>('/projects', { signal }) });
+export const clientQuery = (store: WorkspaceStore, id: string) => queryOptions({ queryKey: [...reviewsKey(store), 'client', id], queryFn: ({ signal }) => store.api.get<ClientPage>(`/clients/${id}`, { signal }) });
 /** What was decided doesn't change any more. */
 export const receiptQuery = (store: WorkspaceStore, version: string) =>
   queryOptions({ queryKey: [...reviewsKey(store), 'receipt', version], queryFn: ({ signal }) => store.api.get<Receipt>(`/versions/${version}/receipt`, { signal }), staleTime: Infinity });

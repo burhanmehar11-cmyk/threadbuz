@@ -39,6 +39,34 @@ the two settings. It has no nightly backup either: a computer has to run `pnpm b
 Record date, stage, files changed, commands run, observed outcomes, failing tests, decisions and the exact next task. Never
 replace unresolved problems with an assumed pass.
 
+## 24 December 2026 · Client pages
+
+The owner asked for this. Each client can get one page: next steps, news, links, questions to answer, messages, and the reviews that went to their mailbox. The team sets it up under
+All reviews, Clients. A client opens it with a link and a code, without an account. What they write arrives as a line in the channel chosen for the page.
+
+| Check | Command | Result |
+|---|---|---|
+| Lint, types, unit | `pnpm check` | Pass, 515 unit tests |
+| Server | `pnpm test:integration` | 422 passed |
+| Browser, with wide letters | `pnpm test:e2e` | 116 passed |
+| Website | `pnpm test:e2e:marketing --project=chromium` | 99 passed |
+| The version before on the new database | `pnpm test:integration` at `461da4d` with 0019 | 410 passed, 1 skipped. 2 failed as expected: they compare the exact list of functions the client login may call, and there are three new ones |
+
+| Required evidence | Test in `tests/integration/clients.test.ts` |
+|---|---|
+| The link alone opens nothing | opens with the mailbox and never with the link alone |
+| Nothing internal appears | shows the reviews that went to this mailbox, and takes the decision there |
+| Closing works at once | closes at once: for one mailbox, for everybody, with the channel’s sharing and with the archive |
+| Who sees and changes it | is there for whoever reads its channel, and is changed by those who may ask clients |
+| Nothing arrives twice | shows what the team put there, and brings answers and messages to one channel |
+| The client's login reads no table | keeps the client’s login away from every table |
+
+Both sides together, on a wide screen and a phone: `tests/e2e/app/clients.spec.ts`. Pictures: `docs/evidence/client-pages/`.
+
+**Not checked.** A real client and real mail. The live site has no mail service yet, so nobody can be let in there: the team can prepare a page, and the app says what is missing.
+
+Rollback: the version before runs on this database. It doesn't show pages, and what clients wrote stays in the channel.
+
 ## 23 December 2026 · M14 and M15 · Devices, company sign-in and short answers
 
 **Notifications on a device.** Preferences → Notifications → "Notify this device while ThreadBuz is closed". It works in browsers and in the installed app; an
