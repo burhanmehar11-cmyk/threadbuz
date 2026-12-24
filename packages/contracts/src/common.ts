@@ -16,21 +16,6 @@ export type Role = z.infer<typeof Role>;
 export const MemberStatus = z.enum(['active', 'suspended', 'removed']);
 export type MemberStatus = z.infer<typeof MemberStatus>;
 
-export const LIMITS = {
-  messageChars: 4000,
-  topicChars: 250,
-  nameChars: 80,
-  pageDefault: 50,
-  pageMax: 100,
-  eventsPage: 200,
-  filesPerMessage: 10,
-  /** Width times height. */
-  picturePixels: 20_000_000,
-  /** Different ones on one message. */
-  reactionsPerMessage: 20,
-  pinsPerRoom: 100,
-  inviteDays: 7,
-} as const;
 
 /** Compares two decimal-string sequences without losing precision. */
 export function compareSeq(a: string, b: string): number {

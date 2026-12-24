@@ -1,19 +1,22 @@
-import { ClientAnswerInput, ClientMessageInput, CodeInput, DecisionInput, Id, Locator, OK, Ok, PublicClientPage, PublicReview, type LinkState } from '@threadbuz/contracts';
+import { ClientAnswerInput, ClientMessageInput, CodeInput, DecisionInput, Id, Locator, OK, Ok, PICTURE_TYPES, PublicClientPage, PublicReview, UPLOAD_NAME, type LinkState } from '@threadbuz/contracts';
 import { uuidv7 } from '@threadbuz/db';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
 import type { ReviewerAccess } from '../auth/reviewer.ts';
 import type { Config } from '../config.ts';
-import type { PictureMime } from '../files/pictures.ts';
-import type { FileStore } from '../files/store.ts';
+import { cleanPicture, type PictureMime } from '../files/pictures.ts';
+import { newKey, type FileStore } from '../files/store.ts';
+import { createTurnstile } from '../files/turnstile.ts';
 import { sendPicture } from '../http/picture.ts';
 import { Bytes, type Router } from '../http/route.ts';
 import { digest, fingerprint } from '../lib/crypto.ts';
 import { AppError } from '../lib/errors.ts';
 import { takeShared, type Limiter } from '../lib/limits.ts';
 import { reportOutcome } from '../lib/outcomes.ts';
+import { tidyName } from '../services/files.ts';
 import { pictureName, reviewsReady } from '../services/reviews.ts';
+import { named, receive } from './files.ts';
 
 export interface PortalDeps {
   config: Config;
@@ -53,7 +56,8 @@ const MINUTE = 60_000;
  * exists or not. Links and codes are never logged. Opening a link, or a mail scanner doing so, changes nothing: only the
  * requests below that aren't GET do, and those are refused from other sites.
  */
-export function portalRoutes(route: Router, { config, pool, access, files, limiter, background }: PortalDeps): void {
+/** `raw` hands over requests with their body unread. */
+export function portalRoutes(route: Router, raw: Router, { config, pool, access, files, limiter, background }: PortalDeps): void {
   const params = z.object({ locator: Locator });
   const url = (rest: string) => `/api/review/:locator${rest}`;
   /** Whole offices share an address, so these are high. What protects a mailbox and a code are the limits per link. */
@@ -144,7 +148,7 @@ export function portalRoutes(route: Router, { config, pool, access, files, limit
   const readPage = async (person: string, locator: string): Promise<PublicClientPage> => {
     const { rows } = await pool.query<PublicClientPage>('SELECT * FROM portal.client_page($1, $2)', [person, digest(locator)]);
     if (!rows[0]) throw new AppError('unauthenticated');
-    return PublicClientPage.parse(rows[0]);
+    return { ...PublicClientPage.parse(rows[0]), uploadBytes: config.MAX_UPLOAD_BYTES };
   };
   /** A review that went to this mailbox. It has just been proved, so it opens without another code. */
   const review = async (request: FastifyRequest, locator: string, version: string): Promise<[grant: string, link: Buffer]> => {
@@ -173,6 +177,58 @@ export function portalRoutes(route: Router, { config, pool, access, files, limit
   route.open('GET', own('/reviews/:id'), { params: inside, response: PublicReview }, async ({ request, params: { locator, id } }) => read(...(await review(request, locator, id))));
   route.open('GET', own('/reviews/:id/asset'), { params: inside, response: Bytes }, async ({ request, reply, params: { locator, id } }) => showPicture(request, reply, ...(await review(request, locator, id))));
   route.open('POST', own('/reviews/:id/decision'), { params: inside, body: DecisionInput, response: PublicReview }, async ({ request, params: { locator, id }, body }) => decide(request, ...(await review(request, locator, id)), body));
+  const pictureOf = async (request: FastifyRequest, reply: FastifyReply, locator: string, asset: string | null, preview: boolean) => {
+    const { rows } = await pool.query<{ name: string; mime: PictureMime; size: string; bytes: string; digest: Buffer; object_key: string; preview_key: string | null }>('SELECT * FROM portal.client_picture($1, $2, $3)', [await signedIn(request), digest(locator), asset]);
+    const found = rows[0];
+    if (!found) throw new AppError('not_found');
+    const picture = { name: found.name, mime: found.mime, size: Number(found.size), previewSize: Number(found.bytes) - Number(found.size), digest: found.digest, objectKey: found.object_key, previewKey: found.preview_key };
+    return sendPicture(request, reply, files, picture, { forget: true, preview });
+  };
+  const small = z.object({ size: z.enum(['full', 'preview']).default('full') });
+  route.open('GET', own('/logo'), { params, response: Bytes }, ({ request, reply, params: { locator } }) => pictureOf(request, reply, locator, null, true));
+  route.open('GET', own('/pictures/:id'), { params: inside, query: small, response: Bytes }, ({ request, reply, params: { locator, id }, query }) => pictureOf(request, reply, locator, id, query.size === 'preview'));
+
+  const most = config.MAX_UPLOAD_BYTES;
+  const serverLimit = config.STORAGE_LIMIT_BYTES ?? null;
+  // Fewer at once than for the team, so a client can't hold up its work.
+  const intoMemory = createTurnstile(Math.max(16_777_216, most), 1);
+  const atWork = createTurnstile(1, 1);
+  raw.open('POST', own('/pictures/:id'), { params: inside, response: PublicClientPage, status: 201 }, async ({ request, params: { locator, id } }) => {
+    const person = await signedIn(request);
+    limiter.take(`portal-upload:${person}`, 20, 10 * MINUTE);
+    const type = request.headers['content-type']?.split(';')[0]?.trim().toLowerCase();
+    if (!PICTURE_TYPES.some((known) => known === type)) throw new AppError('unsupported_media');
+    const bytes = Number(request.headers['content-length'] ?? most);
+    if (!(bytes > 0)) throw new AppError('bad_request');
+    if (bytes > most) throw new AppError('too_large', { message: `Pictures can be up to ${Math.floor(most / 1_048_576)} MB.` });
+    await perLink(locator, 'uploads-day', 60, 86_400);
+    const link = digest(locator);
+    const name = named(request.headers[UPLOAD_NAME]);
+    const [objectKey, previewKey] = [newKey(), newKey()];
+    const { rows } = await pool.query<{ fresh: boolean }>('SELECT portal.client_upload($1, $2, $3, $4, $5, $6, $7, $8) AS fresh', [person, link, id, tidyName(name), bytes, objectKey, previewKey, serverLimit]);
+    if (!rows[0]!.fresh) {
+      request.raw.resume();
+      return readPage(person, locator);
+    }
+    const written: string[] = [];
+    try {
+      await intoMemory(person, bytes, async () => {
+        const original = await receive(request, bytes);
+        const picture = await atWork(person, 1, () => cleanPicture(original));
+        for (const [key, body] of [[objectKey, picture.body], [previewKey, picture.preview]] as const) {
+          if (!body) continue;
+          written.push(key);
+          await files.put(key, body);
+        }
+        await pool.query('SELECT portal.client_uploaded($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)', [person, link, id, objectKey, tidyName(name, picture.mime), picture.mime, picture.body.length, picture.preview?.length ?? null, picture.width, picture.height, digest(picture.body), serverLimit, uuidv7()]);
+      });
+    } catch (error) {
+      await pool.query('SELECT portal.client_upload_failed($1, $2, $3)', [person, id, objectKey]).catch(() => undefined);
+      await Promise.allSettled(written.map((key) => files.remove(key)));
+      throw error;
+    }
+    return readPage(person, locator);
+  });
   route.open('POST', own('/leave'), { params, response: Ok }, async ({ request, reply, params: { locator } }) => {
     reply.header('set-cookie', await access.leave(request.headers, home(locator)));
     return OK;

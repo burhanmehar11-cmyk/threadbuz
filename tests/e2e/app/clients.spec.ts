@@ -1,6 +1,7 @@
 /** The page a team keeps for one client, from both sides. */
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Browser } from '@playwright/test';
+import sharp from 'sharp';
 import type { ClientPage, Deliverable, Message, RoomResult } from '@threadbuz/contracts';
 import { fits, Mailbox, ORIGIN, query, sit, studio } from './support.ts';
 
@@ -31,6 +32,7 @@ test('a team sets up a page, and the client answers, writes and decides on it', 
   await expect(dialog.getByText('Name the client.')).toBeVisible();
   await dialog.getByLabel('Client', { exact: true }).fill('Sola Drinks');
   await dialog.getByLabel('Channel').selectOption({ value: roomId });
+  await dialog.getByLabel('Start with').selectOption('An empty page');
   await dialog.getByRole('button', { name: 'Set up the page' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Sola Drinks' })).toBeVisible();
 
@@ -150,4 +152,89 @@ test('what somebody at the client wrote is still there after the half hour is ov
   await expect(guest.getByLabel('Your message')).toHaveValue('A long thought');
   await guest.goto(`${link.slice(0, 20)}`);
   await expect(guest.getByRole('heading', { level: 1 })).toHaveText('This link isn’t complete');
+});
+
+test('a page holds documents, pictures from both sides, answers to pick from and the look of the team', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const { maya, place, roomId } = await team(browser);
+  const { page } = maya;
+  const nora = new Mailbox('nora');
+  const dialog = page.getByRole('dialog');
+  const paint = async (background: string, width = 900, height = 600) => ({ name: 'shop window.png', mimeType: 'image/png', buffer: await sharp({ create: { width, height, channels: 3, background } }).png().toBuffer() });
+  await maya.must('POST', `/workspaces/${place.id}/rooms/${roomId}/notes`, { title: 'Offer', body: 'You get *three videos*.\n- One long\n- Two short' });
+
+  await page.goto(place.at('/reviews/clients'));
+  await page.getByRole('button', { name: 'New client page' }).click();
+  await dialog.getByLabel('Client', { exact: true }).fill('Sola Drinks');
+  await dialog.getByLabel('Channel').selectOption({ value: roomId });
+  await dialog.getByLabel('Start with').selectOption('A campaign');
+  await dialog.getByRole('button', { name: 'Set up the page' }).click();
+  await expect(page.getByRole('region', { name: 'Questions' })).toContainText('Do you have a brand guide?');
+  await page.goto(place.at('/reviews/clients'));
+  await page.getByRole('button', { name: 'Logo and colour' }).click();
+  await dialog.getByLabel('Logo').setInputFiles({ ...(await paint('#0a5c4a', 360, 90)), name: 'logo.png' });
+  await dialog.getByLabel('Use our own colour').check();
+  await dialog.getByLabel('Colour', { exact: true }).fill('#ffee00');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog.getByText('Choose a darker colour')).toBeVisible();
+  await dialog.getByLabel('Colour', { exact: true }).fill('#0a5c4a');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole('button', { name: 'Sola Drinks: Client page' }).click();
+  await page.getByRole('button', { name: 'Add a document' }).click();
+  await dialog.getByLabel('Take it from a note (optional)').selectOption('Offer');
+  await expect(dialog.getByLabel('Title')).toHaveValue('Offer');
+  await dialog.getByRole('button', { name: 'Put it on the page' }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole('button', { name: 'Add a picture' }).click();
+  await dialog.getByLabel('Title').fill('Moodboard');
+  await dialog.getByRole('button', { name: 'Put it on the page' }).click();
+  await expect(dialog.getByText('Choose a picture first.')).toBeVisible();
+  await dialog.getByLabel('Picture', { exact: true }).setInputFiles(await paint('#ff7a1a'));
+  await dialog.getByRole('button', { name: 'Put it on the page' }).click();
+  await expect(page.getByRole('img', { name: 'Moodboard' })).toBeVisible();
+  await page.getByRole('button', { name: 'Add an address' }).click();
+  await dialog.getByLabel('Their email').fill(nora.email);
+  await dialog.getByRole('button', { name: 'Send the link' }).click();
+
+  const link = /\/client\/[A-Za-z0-9_-]{43}/.exec(await nora.next(/opened a page for you/))![0];
+  const guest = await (await browser.newContext({ baseURL: ORIGIN, locale: 'en-US' })).newPage();
+  const problems: string[] = [];
+  guest.on('console', (line) => line.type() === 'error' && !line.text().includes('401') && problems.push(line.text()));
+  await guest.goto(link);
+  await guest.getByRole('button', { name: 'Send me a code' }).click();
+  await guest.getByLabel('Code from the message').fill(await nora.code());
+  await guest.getByRole('button', { name: 'Open the page' }).click();
+  await expect(guest.getByRole('img', { name: 'Northlight' })).toBeVisible();
+  await expect.poll(() => guest.getByRole('button', { name: 'Send pictures' }).evaluate((node) => getComputedStyle(node.closest('.review')!).getPropertyValue('--accent').trim())).toBe('#0a5c4a');
+  await guest.getByRole('button', { name: /^Offer/ }).click();
+  await expect(guest.getByRole('heading', { level: 1 })).toHaveText('Offer');
+  await expect(guest.locator('article b')).toHaveText('three videos');
+  await fits(guest, 'a document');
+  if (SHOTS) await guest.screenshot({ path: `${SHOTS}/client-document.png` });
+  await guest.getByRole('button', { name: 'Back to your page' }).click();
+
+  const waiting = guest.getByRole('region', { name: /Waiting for you/ });
+  await waiting.getByRole('radio', { name: 'Only a logo' }).check();
+  await waiting.getByRole('group', { name: 'Your answer' }).locator('..').getByRole('button', { name: 'Send the answer' }).click();
+  await expect(guest.getByRole('region', { name: 'What you decided' })).toContainText('Only a logo');
+  const pictures = guest.getByRole('region', { name: 'Pictures' });
+  await pictures.locator('input[type=file]').setInputFiles({ name: 'brief.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF') });
+  await expect(pictures.getByRole('alert')).toContainText('isn’t a picture');
+  await pictures.locator('input[type=file]').setInputFiles(await paint('#2244aa'));
+  await expect(pictures.getByRole('listitem')).toHaveCount(2);
+  await expect(pictures.getByRole('listitem').last()).toContainText('shop window.png');
+  await expect.poll(() => pictures.locator('img').evaluateAll((all) => all.every((one) => (one as HTMLImageElement).naturalWidth > 0))).toBe(true);
+  await fits(guest, 'the page with everything on it');
+  if (SHOTS) await guest.screenshot({ path: `${SHOTS}/client-brand.png`, fullPage: true });
+  await guest.setViewportSize({ width: 390, height: 844 });
+  await fits(guest, 'the page with everything on it, on a phone');
+  if (SHOTS) await guest.screenshot({ path: `${SHOTS}/client-brand-phone.png`, fullPage: true });
+
+  await expect(page.getByRole('region', { name: 'Pictures' })).toContainText('shop window.png');
+  await fits(page, 'the team’s side with everything on it');
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/client-brand-team.png`, fullPage: true });
+  await page.goto(place.at(`/c/${roomId}`));
+  await expect(maya.timeline).toContainText('Sola Drinks added a picture to their page: “shop window.png”');
+  expect(problems).toEqual([]);
 });

@@ -163,13 +163,14 @@ export async function buildApp({ config, pool, logTo, suspends, assistant }: App
   activityRoutes(route, { config, limiter });
   fileListRoutes(route);
   reviewRoutes(route, { config, sealer, limiter, files });
-  clientRoutes(route, { config, sealer, limiter });
-  portalRoutes(route, { config, pool: reviewPool, access: createReviewerAccess({ config, pool: reviewPool, sealer, log: app.log }), files, limiter, background });
+  clientRoutes(route, { config, sealer, limiter, files });
   await app.register(async (scope) => {
     // Here a body stays on the line until the handler knows who sends it, and that there is room for it.
     scope.removeAllContentTypeParsers();
     scope.addContentTypeParser('*', (_request, payload, done) => done(null, payload));
-    fileRoutes(createRouter(scope, { config, pool, sessions }), { config, limiter, files });
+    const raw = createRouter(scope, { config, pool, sessions });
+    fileRoutes(raw, { config, limiter, files });
+    portalRoutes(route, raw, { config, pool: reviewPool, access: createReviewerAccess({ config, pool: reviewPool, sealer, log: app.log }), files, limiter, background });
   });
 
   const gateway = createGateway({ server: app.server, config, pool, sessions, log: app.log, restMs: suspends?.restMs });

@@ -19,7 +19,7 @@ const MEMORY = 67_108_864;
 const QUIET_MS = 30_000;
 
 /** Reads the body of an upload, and never more than was announced. */
-async function receive(request: FastifyRequest, limit: number): Promise<Buffer> {
+export async function receive(request: FastifyRequest, limit: number): Promise<Buffer> {
   const body = request.raw;
   const chunks: Buffer[] = [];
   let size = 0;
@@ -46,7 +46,7 @@ async function receive(request: FastifyRequest, limit: number): Promise<Buffer> 
   return Buffer.concat(chunks, size);
 }
 
-const named = (header: string | string[] | undefined): string => {
+export const named = (header: string | string[] | undefined): string => {
   try {
     return decodeURIComponent(String(header ?? ''));
   } catch {

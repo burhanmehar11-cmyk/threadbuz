@@ -17,7 +17,7 @@ import { ArrowLeft, ClipboardCheck, Ellipsis, FileText, Icon } from '../../../ui
 import { Menu, type Anchor } from '../../../ui/Menu.tsx';
 import { useToast } from '../../../ui/Toast.tsx';
 import { isManager, useShell } from '../context.ts';
-import { OpenPage } from './ClientPage.tsx';
+import { Brand, OpenPage } from './ClientPage.tsx';
 import { ReviewDetail, StateTag } from './ReviewDetail.tsx';
 
 const VIEWS: readonly [ReviewView, label: string, empty: string][] = [
@@ -137,6 +137,7 @@ function Clients() {
   const boot = useStore(store).boot!;
   const list = useQuery(clientsQuery(store));
   /** Whose page is being set up. An empty name is a new client. */
+  const [branding, setBranding] = useState(false);
   const [opening, setOpening] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ anchor: Anchor; client: Project } | null>(null);
   const [renaming, setRenaming] = useState<Project | null>(null);
@@ -159,7 +160,7 @@ function Clients() {
   return (
     <div className="page-body">
       <section className="panel wide" aria-labelledby="clients">
-        <div className="panel-head"><h2 id="clients">Clients</h2><span className="tag">{active} of {limit} active</span>{allowed ? <Button onClick={() => setOpening('')}>New client page</Button> : null}</div>
+        <div className="panel-head"><h2 id="clients">Clients</h2><span className="tag">{active} of {limit} active</span>{isManager(boot.me.role) ? <Button onClick={() => setBranding(true)}>Logo and colour</Button> : null}{allowed ? <Button onClick={() => setOpening('')}>New client page</Button> : null}</div>
         <p className="sub">Each active client counts as one active project of your plan. Archive a client to make room. What they already have open stays open, and nothing is lost.</p>
         <ul className="rows">
           {projects.map((client) => (
@@ -186,6 +187,7 @@ function Clients() {
         />
       ) : null}
       {setup}
+      {branding ? <Brand onClose={() => setBranding(false)} /> : null}
       {renaming ? (
         <Dialog title={`Rename ${renaming.label}`} onClose={() => setRenaming(null)}>
           <form

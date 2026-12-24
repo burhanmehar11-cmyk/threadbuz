@@ -103,24 +103,27 @@ export interface UploadOptions {
 }
 const UPLOAD_TIMEOUT_MS = 300_000;
 /** Sends one file as it is. This older interface is the only one that tells how far it has come. */
-function upload(pageUser: string | null, path: string, file: File, { id, signal, onProgress }: UploadOptions): Promise<FileRef> {
+export function sendFile<T>(url: string, file: File, { id, signal, onProgress }: UploadOptions, headers: Record<string, string> = {}, refused: (status: number, text: string) => ApiError = parseFailure): Promise<T> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) return reject(signal.reason as Error);
     const request = new XMLHttpRequest();
-    request.open('POST', `/api/v1${path}`);
+    request.open('POST', url);
     request.timeout = UPLOAD_TIMEOUT_MS;
     request.setRequestHeader('content-type', file.type);
     request.setRequestHeader(UPLOAD_ID, id);
     request.setRequestHeader(UPLOAD_NAME, encodeURIComponent(file.name.toWellFormed()));
-    if (pageUser) request.setRequestHeader(PAGE_USER, pageUser);
+    for (const [name, value] of Object.entries(headers)) request.setRequestHeader(name, value);
     request.upload.onprogress = (event) => onProgress(event.loaded / Math.max(1, event.total));
-    request.onload = () => (request.status < 300 ? resolve(JSON.parse(request.responseText) as FileRef) : reject(refusal(pageUser, request.status, request.responseText)));
+    request.onload = () => (request.status < 300 ? resolve(JSON.parse(request.responseText) as T) : reject(refused(request.status, request.responseText)));
     request.onerror = request.ontimeout = () => reject(new ApiError('offline', navigator.onLine ? 'The upload was interrupted.' : 'You’re offline.'));
     request.onabort = () => reject(signal.reason as Error);
     signal.addEventListener('abort', () => request.abort(), { once: true });
     request.send(file);
   });
 }
+
+const upload = (pageUser: string | null, path: string, file: File, options: UploadOptions) =>
+  sendFile<FileRef>(`/api/v1${path}`, file, options, pageUser ? { [PAGE_USER]: pageUser } : {}, (status, text) => refusal(pageUser, status, text));
 
 export interface Api {
   get: <T>(path: string, options?: Options) => Promise<T>;

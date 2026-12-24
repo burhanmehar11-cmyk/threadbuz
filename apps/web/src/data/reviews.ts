@@ -1,4 +1,4 @@
-import type { ClientPage, Deliverable, ProjectList, Receipt, ReviewPage, ReviewVersion, ReviewView } from '@threadbuz/contracts';
+import type { ClientBrand, ClientPage, Deliverable, ProjectList, Receipt, ReviewPage, ReviewVersion, ReviewView } from '@threadbuz/contracts';
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
 import { queryClient } from './session.ts';
 import type { WorkspaceStore } from './workspace.ts';
@@ -29,6 +29,9 @@ export const queueQuery = (store: WorkspaceStore, { view, roomId, q }: { view: R
   });
 export const clientsQuery = (store: WorkspaceStore) => queryOptions({ queryKey: [...reviewsKey(store), 'clients'], queryFn: ({ signal }) => store.api.get<ProjectList>('/projects', { signal }) });
 export const clientQuery = (store: WorkspaceStore, id: string) => queryOptions({ queryKey: [...reviewsKey(store), 'client', id], queryFn: ({ signal }) => store.api.get<ClientPage>(`/clients/${id}`, { signal }) });
+export const brandQuery = (store: WorkspaceStore) => queryOptions({ queryKey: [...reviewsKey(store), 'brand'], queryFn: ({ signal }) => store.api.get<ClientBrand>('/client-brand', { signal }) });
+/** A picture on a client's page, or the logo above it. */
+export const clientPicture = (store: WorkspaceStore, id: string, size: 'full' | 'preview' = 'preview') => `/api/v1/workspaces/${store.id}/client-pictures/${id}?size=${size}`;
 /** What was decided doesn't change any more. */
 export const receiptQuery = (store: WorkspaceStore, version: string) =>
   queryOptions({ queryKey: [...reviewsKey(store), 'receipt', version], queryFn: ({ signal }) => store.api.get<Receipt>(`/versions/${version}/receipt`, { signal }), staleTime: Infinity });

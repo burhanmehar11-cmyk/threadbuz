@@ -1,5 +1,6 @@
 import { z } from './zod.ts';
-import { Id, LIMITS, Seq, Timestamp } from './common.ts';
+import { Id, Seq, Timestamp } from './common.ts';
+import { LIMITS } from './limits.ts';
 import { DecisionNotice, ReviewBadge } from './reviews.ts';
 
 export const Reaction = z.object({

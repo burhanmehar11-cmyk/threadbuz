@@ -1,5 +1,6 @@
 import { z } from './zod.ts';
-import { Email, Id, LIMITS, MemberStatus, OneEmoji, Role, Timestamp } from './common.ts';
+import { Email, Id, MemberStatus, OneEmoji, Role, Timestamp } from './common.ts';
+import { LIMITS } from './limits.ts';
 
 /** 32 random bytes. Only its digest is stored. */
 export const InviteToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/);

@@ -302,6 +302,11 @@ offering a request that can't arrive. Mail counts as set up only with a key and 
 - **The link is kept encrypted, and not only as a digest.** Every later letter leads to the same page. A review keeps only the digest, because it is sent once. Replacing `OUTBOX_SECRET` means adding the addresses again.
 - **Mail goes out when the team says so.** Not for every change, and at most once in ten minutes.
 - **Closing always works.** Also when the channel was archived or sharing was switched off.
+- **A document is a copy.** Taking it from a note fills a form, and what stands there when it is sent goes to the client. A later change to the note stays with the team.
+- **Pictures only, and no other files.** Every picture is read and written anew, so nothing hidden arrives with it. Other kinds would need a virus scanner first.
+- **What a client sends takes the team's space.** So the team can take it away again, which it can't with words and answers.
+- **A colour has to carry white letters.** A lighter one is refused, because buttons would become unreadable.
+- **The look is on the page and not in the address.** An own domain needs certificates and an address that somebody pays for. Letters still name ThreadBuz as the sender.
 
 ## Hosting
 

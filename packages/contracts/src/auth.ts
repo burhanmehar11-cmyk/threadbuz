@@ -1,5 +1,6 @@
 import { z } from './zod.ts';
-import { Email, Id, LIMITS, Timestamp } from './common.ts';
+import { Email, Id, Timestamp } from './common.ts';
+import { LIMITS } from './limits.ts';
 import { InviteToken } from './workspaces.ts';
 
 export const PASSWORD_MIN = 10;

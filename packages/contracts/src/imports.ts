@@ -1,4 +1,5 @@
-import { Id, LIMITS, Timestamp } from './common.ts';
+import { Id, Timestamp } from './common.ts';
+import { LIMITS } from './limits.ts';
 import { RoomName } from './rooms.ts';
 import { z } from './zod.ts';
 

@@ -39,6 +39,32 @@ the two settings. It has no nightly backup either: a computer has to run `pnpm b
 Record date, stage, files changed, commands run, observed outcomes, failing tests, decisions and the exact next task. Never
 replace unresolved problems with an assumed pass.
 
+## 24 December 2026 · Client pages, second part
+
+A page can now begin with a ready-made start (a new project, a campaign, a new website) or with the team's questions, steps, links and documents from another client. It can hold documents, which can be taken from a note, and pictures from both sides.
+A question can have answers to pick from. Owners and admins choose the logo and the colour of all pages under All reviews, Clients, Logo and colour.
+
+| Check | Command | Result |
+|---|---|---|
+| Lint, types, unit | `pnpm check` | Pass, 515 unit tests |
+| Public pages and sizes | `pnpm check:marketing` | Pass, 24 pages. A client's page loads 86.2 KiB of compressed scripts |
+| Server | `pnpm test:integration` | 431 passed |
+| Browser, with wide letters | `pnpm test:e2e` | 117 passed |
+| Website | `pnpm test:e2e:marketing --project=chromium` | 99 passed |
+| The version before on the new database | `pnpm test:integration` at `cafa863` with 0020 | 419 passed, 1 skipped. 2 failed as expected: they compare the exact list of functions the client login may call |
+
+| Required evidence | Test in `tests/integration/client-material.test.ts` |
+|---|---|
+| Nothing a client wrote reaches another client | begins with a ready-made start or with what another client has, without a word of theirs |
+| A note stays inside | shows a document as it was given, whatever happens to the note later |
+| A picture is for one client, and its bytes go with it | shows the team’s pictures to this client alone, and keeps no byte of one that was taken away |
+| What clients send is checked and counted | takes pictures from the client: cleaned, counted, told in the channel and gone when the team says so; stops at the space of the team |
+| Letters on the team's colour can be read | carries the logo and the colour of the team, chosen by owners and admins |
+
+Both sides together: the last test in `tests/e2e/app/clients.spec.ts`. The same limits as in the first part: no real client and no real mail yet.
+
+Rollback: the version before runs on this database, but it can't open a page that holds a document or a picture. Nothing is lost, and the page opens again with this version.
+
 ## 24 December 2026 · Client pages
 
 The owner asked for this. Each client can get one page: next steps, news, links, questions to answer, messages, and the reviews that went to their mailbox. The team sets it up under

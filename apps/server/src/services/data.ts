@@ -183,7 +183,7 @@ export async function* contents(within: Within, files: FileStore, pictures: bool
     name: 'client-pages.json',
     content: text(await read((db, { workspaceId }) => db.rows(sql`
       SELECT p.id, p.label AS client, c.room_id AS "roomId", c.welcome, c.is_open AS open, ARRAY(SELECT x.email FROM client_people x WHERE x.project_id = c.project_id AND x.revoked_at IS NULL ORDER BY x.email) AS people,
-        (SELECT coalesce(json_agg(json_build_object('kind', i.kind, 'title', i.title, 'text', i.body, 'url', i.url, 'dueOn', i.due_on, 'doneAt', i.done_at, 'authorId', i.author_id, 'answer', i.answer, 'answeredAt', i.answered_at,
+        (SELECT coalesce(json_agg(json_build_object('kind', i.kind, 'title', i.title, 'text', i.body, 'choices', i.choices, 'pictureId', i.asset_id, 'url', i.url, 'dueOn', i.due_on, 'doneAt', i.done_at, 'authorId', i.author_id, 'answer', i.answer, 'answeredAt', i.answered_at,
           'by', (SELECT x.email FROM client_people x WHERE x.id = coalesce(i.person_id, i.answered_by)), 'createdAt', i.created_at) ORDER BY i.created_at, i.id), '[]') FROM client_items i WHERE i.project_id = c.project_id) AS items
       FROM client_pages c JOIN projects p ON p.id = c.project_id WHERE c.workspace_id = ${workspaceId} ORDER BY p.id`))),
   };

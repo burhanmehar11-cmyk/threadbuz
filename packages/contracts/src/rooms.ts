@@ -1,5 +1,6 @@
 import { ActivityCount } from './activity.ts';
-import { Id, LIMITS, Seq, Timestamp } from './common.ts';
+import { Id, Seq, Timestamp } from './common.ts';
+import { LIMITS } from './limits.ts';
 import { PlanState } from './data.ts';
 import { ReviewStatus } from './reviews.ts';
 import { Member, WorkspaceSummary } from './workspaces.ts';

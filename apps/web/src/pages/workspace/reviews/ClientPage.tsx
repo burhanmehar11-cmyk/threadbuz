@@ -1,9 +1,10 @@
-import { ClientItemInput, ClientPersonInput, OpenClientPageInput, UpdateClientPageInput, type ClientItem, type ClientItemKind, type ClientPage, type ClientPerson } from '@threadbuz/contracts';
+import { CLIENT_LIMITS, ClientBrandInput, ClientItemInput, ClientPersonInput, OpenClientPageInput, UpdateClientPageInput, type ClientItem, type ClientItemKind, type ClientPage, type ClientPerson, type ClientStart, type FileRef, type Note, type NoteList, PICTURE_TYPES } from '@threadbuz/contracts';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { messageOf } from '../../../data/api.ts';
-import { clientQuery } from '../../../data/reviews.ts';
+import { brandQuery, clientPicture, clientQuery, clientsQuery } from '../../../data/reviews.ts';
 import { queryClient } from '../../../data/session.ts';
+import { fit } from '../../../lib/fit.ts';
 import { useForm } from '../../../lib/form.ts';
 import { mayShare, reviewStatus } from '../../../lib/reviews.ts';
 import { useStore } from '../../../lib/store.ts';
@@ -48,8 +49,94 @@ export function OpenPage({ client, onClose }: { client: string; onClose: () => v
         <p className="sub">One place for the client: next steps, links, questions, messages and the work you sent them. They see only what you put there.</p>
         <Field label="Client" name="client" defaultValue={client} readOnly={client !== ''} maxLength={80} error={form.fields.client} hint="The client sees this name." data-autofocus />
         <RoomChoice />
+        <StartChoice />
         <FormError>{known || form.error}</FormError>
         <div className="modal-actions"><Button onClick={onClose}>Cancel</Button><Button type="submit" variant="primary" busy={form.busy}>Set up the page</Button></div>
+      </form>
+    </Dialog>
+  );
+}
+
+const START: Record<ClientStart, string> = { empty: 'An empty page', project: 'A new project', campaign: 'A campaign', website: 'A new website' };
+function StartChoice() {
+  const { store } = useShell();
+  const id = useId();
+  const clients = useQuery(clientsQuery(store)).data?.projects.filter((client) => client.page) ?? [];
+  return (
+    <div className="field">
+      <label htmlFor={id}>Start with</label>
+      <select id={id} name="start" className="select" defaultValue="project">
+        {Object.entries(START).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        {clients.length ? <optgroup label="The same as for">{clients.map((client) => <option key={client.id} value={client.id}>{client.label}</option>)}</optgroup> : null}
+      </select>
+      <p className="hint">You get questions and steps that you can change before anybody is let in. From another client come only the team’s questions, steps, links and documents.</p>
+    </div>
+  );
+}
+
+/** Puts a picture where the server can take it from. It is in no message, so nobody else sees it there. */
+function useUpload() {
+  const { store } = useShell();
+  const boot = useStore(store).boot!;
+  return async (file: File, roomId?: string): Promise<string> => {
+    const room = roomId ?? boot.rooms.find((one) => one.joined && !one.archivedAt)?.id;
+    const ref: FileRef = await store.api.upload(`/rooms/${room}/files`, await fit(file, boot.limits.uploadBytes), { id: crypto.randomUUID(), signal: new AbortController().signal, onProgress: () => undefined });
+    return ref.id;
+  };
+}
+const chosen = (form: HTMLFormElement): File | null => {
+  const file = new FormData(form).get('file');
+  return file instanceof File && file.size ? file : null;
+};
+
+/** The logo and the colour on the pages of all clients. */
+export function Brand({ onClose }: { onClose: () => void }) {
+  const { store } = useShell();
+  const toast = useToast();
+  const upload = useUpload();
+  const brand = useQuery(brandQuery(store));
+  const [plain, setPlain] = useState<boolean | null>(null);
+  const [off, setOff] = useState(false);
+  const save = useForm(ClientBrandInput, async (value) => {
+    queryClient.setQueryData(brandQuery(store).queryKey, await store.api.put('/client-brand', value));
+    toast('Your clients see the new look the next time they open their page.');
+    onClose();
+  });
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const colour = useId();
+  if (!brand.data) return null;
+  const { tint, logo } = brand.data;
+  const usual = plain ?? tint === null;
+  return (
+    <Dialog title="How client pages look" onClose={onClose}>
+      <form
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          const form = event.currentTarget;
+          const file = chosen(form);
+          const tone = usual ? null : String(new FormData(form).get('tint'));
+          const wrong = ClientBrandInput.safeParse({ tint: tone });
+          setProblem(null);
+          if (!wrong.success || !file) return save.run({ tint: tone, logo: off ? 'none' : 'keep' }, form);
+          setBusy(true);
+          upload(file).then((id) => save.run({ tint: tone, logo: id }, form), (error: unknown) => setProblem(messageOf(error))).finally(() => setBusy(false));
+        }}
+      >
+        <p className="sub">Your logo and colour are on the pages of all your clients.</p>
+        {logo && !off ? <p className="logo-now"><img src={clientPicture(store, logo)} alt="Your logo" /><Button variant="quiet" onClick={() => setOff(true)}>Take it away</Button></p> : null}
+        <Field label={logo && !off ? 'Another logo' : 'Logo'} name="file" type="file" accept={PICTURE_TYPES.join(',')} hint="PNG, JPEG or WebP. A wide one on a clear background looks best." />
+        <label className="check"><input type="checkbox" checked={!usual} onChange={(event) => setPlain(!event.target.checked)} /><span>Use our own colour</span></label>
+        {usual ? null : (
+          <div className="field">
+            <label htmlFor={colour}>Colour</label>
+            <input id={colour} name="tint" type="color" className="colour" defaultValue={tint ?? '#5b35c4'} aria-invalid={save.fields.tint ? true : undefined} />
+            {save.fields.tint ? <p className="error" role="alert">{save.fields.tint}</p> : null}
+          </div>
+        )}
+        <FormError>{problem ?? save.error}</FormError>
+        <div className="modal-actions"><Button onClick={onClose}>Cancel</Button><Button type="submit" variant="primary" busy={busy || save.busy}>Save</Button></div>
       </form>
     </Dialog>
   );
@@ -60,9 +147,11 @@ const PARTS: Record<ClientItemKind, { title: string; add: string; empty: string 
   step: { title: 'Next steps', add: 'Add a step', empty: 'What happens next, and by when.' },
   news: { title: 'News', add: 'Write news', empty: 'How things are going.' },
   link: { title: 'Links', add: 'Add a link', empty: 'Folders, documents and boards they need.' },
+  doc: { title: 'Documents', add: 'Add a document', empty: 'Something longer to read, such as a brief or an offer. You can take it from a note.' },
+  picture: { title: 'Pictures', add: 'Add a picture', empty: 'The client can send pictures as well.' },
   message: { title: 'Messages', add: 'Write a message', empty: 'Nobody has written yet.' },
 };
-const ORDER: readonly ClientItemKind[] = ['question', 'step', 'news', 'link', 'message'];
+const ORDER: readonly ClientItemKind[] = ['question', 'step', 'news', 'doc', 'link', 'picture', 'message'];
 
 export function OneClient({ id }: { id: string }) {
   const { store, go } = useShell();
@@ -138,15 +227,18 @@ export function OneClient({ id }: { id: string }) {
                         <span className="stack client-item">
                           {kind === 'message' ? <small>{item.fromTeam ? 'Your team' : item.by} · {when(item.createdAt)}</small> : null}
                           <b dir="auto">{name}</b>
-                          {item.title && item.body ? <span className="client-words" dir="auto">{item.body}</span> : null}
+                          {item.image ? <a className="client-shot" href={clientPicture(store, item.image.id, 'full')} target="_blank" rel="noopener noreferrer"><img src={clientPicture(store, item.image.id)} alt={item.title} width={item.image.width} height={item.image.height} loading="lazy" /></a> : null}
+                          {item.title && item.body ? <span className={`client-words ${kind === 'doc' ? 'client-doc' : ''}`} dir="auto">{item.body}</span> : null}
+                          {item.choices?.length && item.answer === null ? <small>{item.choices.join(' · ')}</small> : null}
+                          {kind === 'picture' && !item.fromTeam ? <small>{item.by} · {when(item.createdAt)}</small> : null}
                           {item.url ? <a href={item.url} target="_blank" rel="noopener noreferrer">{item.url}</a> : null}
                           {item.dueOn ? <small>By {calendarDay(item.dueOn)}</small> : null}
                           {kind === 'question' ? item.answer === null ? <small>Waiting for an answer</small> : <><span className="client-words answer-words" dir="auto">{item.answer}</span><small>{item.by}{item.answeredAt ? ` · ${when(item.answeredAt)}` : ''}</small></> : null}
                         </span>
                         <span className="push" />
-                        {allowed && item.fromTeam && item.answer === null ? (
+                        {allowed && (item.fromTeam || kind === 'picture') && item.answer === null ? (
                           <>
-                            {kind === 'message' ? null : <IconButton icon={PenLine} label={`Change: ${name}`} onClick={() => setWriting({ kind, item })} />}
+                            {kind === 'message' || !item.fromTeam ? null : <IconButton icon={PenLine} label={`Change: ${name}`} onClick={() => setWriting({ kind, item })} />}
                             <IconButton icon={Trash2} label={`Take away: ${name}`} disabled={act.isPending} onClick={() => act.mutate({ work: () => store.api.del(`${at}/items/${item.id}`), done: 'It’s off the page.' })} />
                           </>
                         ) : null}
@@ -159,7 +251,7 @@ export function OneClient({ id }: { id: string }) {
           );
         })}
       </div>
-      {writing ? <Item at={at} kind={writing.kind} item={writing.item} onDone={(next) => { keep(next); setWriting(null); }} onClose={() => setWriting(null)} /> : null}
+      {writing ? <Item at={at} roomId={page.roomId} kind={writing.kind} item={writing.item} onDone={(next) => { keep(next); setWriting(null); }} onClose={() => setWriting(null)} /> : null}
       {dialog === 'settings' ? <PageSettings page={page} at={at} onDone={(next) => { keep(next); setDialog(null); }} onClose={() => setDialog(null)} /> : null}
       {dialog === 'person' ? <AddPerson at={at} onDone={(next, email) => { keep(next); setDialog(null); toast(`${email} gets the link by email.`); }} onClose={() => setDialog(null)} /> : null}
       {dialog && typeof dialog === 'object' ? (
@@ -175,12 +267,20 @@ export function OneClient({ id }: { id: string }) {
   );
 }
 
-function Item({ at, kind, item, onDone, onClose }: { at: string; kind: ClientItemKind; item: ClientItem | null; onDone: (page: ClientPage) => void; onClose: () => void }) {
+function Item({ at, roomId, kind, item, onDone, onClose }: { at: string; roomId: string; kind: ClientItemKind; item: ClientItem | null; onDone: (page: ClientPage) => void; onClose: () => void }) {
   const { store } = useShell();
   /** Chosen once, so sending again after a lost answer adds nothing twice. */
   const [id] = useState(() => item?.id ?? crypto.randomUUID());
   const form = useForm(ClientItemInput, async (value) => onDone(await store.api.put<ClientPage>(`${at}/items/${id}`, value)));
   const words = useId();
+  const answers = useId();
+  const upload = useUpload();
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  /** A note fills the form. What goes to the client is what stands there when it is sent. */
+  const [note, setNote] = useState<Note | null>(null);
+  const long = kind === 'doc';
+  const most = long ? CLIENT_LIMITS.docChars : kind === 'message' ? CLIENT_LIMITS.wordsChars : CLIENT_LIMITS.bodyChars;
   const dated = kind === 'step' || kind === 'question';
   return (
     <Dialog title={item ? 'Change it' : PARTS[kind].add} onClose={onClose}>
@@ -189,23 +289,55 @@ function Item({ at, kind, item, onDone, onClose }: { at: string; kind: ClientIte
         onSubmit={(event) => {
           event.preventDefault();
           const data = Object.fromEntries(new FormData(event.currentTarget));
-          form.run({ ...data, kind, ...(dated ? { dueOn: data.dueOn || null } : {}) }, event.currentTarget);
+          const target = event.currentTarget;
+          const value = { ...data, kind, ...(dated ? { dueOn: data.dueOn || null } : {}), ...(kind === 'question' ? { choices: String(data.choices).split('\n').filter((line) => line.trim()) } : {}) };
+          setProblem(null);
+          if (kind !== 'picture') return form.run(value, target);
+          const file = chosen(target);
+          if (!file && !item) return setProblem('Choose a picture first.');
+          if (!file || !String(data.title).trim()) return form.run(value, target);
+          setBusy(true);
+          upload(file, roomId).then((fileId) => form.run({ ...value, fileId }, target), (error: unknown) => setProblem(messageOf(error))).finally(() => setBusy(false));
         }}
       >
-        {kind === 'message' ? null : <Field label={kind === 'question' ? 'Question' : 'Title'} name="title" maxLength={200} defaultValue={item?.title} error={form.fields.title} data-autofocus />}
+        {long && !item ? <FromNote roomId={roomId} onPick={setNote} /> : null}
+        {kind === 'picture' ? <Field label={item ? 'Another picture (optional)' : 'Picture'} name="file" type="file" accept={PICTURE_TYPES.join(',')} /> : null}
+        {kind === 'message' ? null : <Field key={`title-${note?.id}`} label={kind === 'question' ? 'Question' : 'Title'} name="title" maxLength={200} defaultValue={note?.title ?? item?.title} error={form.fields.title} data-autofocus />}
         {kind === 'link' ? <Field label="Address" name="url" type="url" inputMode="url" placeholder="https://" defaultValue={item?.url ?? ''} error={form.fields.url} /> : (
           <div className="field">
-            <label htmlFor={words}>{kind === 'message' ? 'Message' : 'More about it (optional)'}</label>
-            <textarea id={words} name="body" className="textarea" maxLength={kind === 'message' ? 2000 : 4000} defaultValue={item?.body} aria-invalid={form.fields.body ? true : undefined} {...(kind === 'message' ? { 'data-autofocus': true } : {})} />
+            <label htmlFor={words}>{long ? 'Text' : kind === 'message' ? 'Message' : 'More about it (optional)'}</label>
+            <textarea key={note?.id} id={words} name="body" className={long ? 'textarea client-long' : 'textarea'} maxLength={most} defaultValue={note?.body.slice(0, most) ?? item?.body} aria-invalid={form.fields.body ? true : undefined} {...(kind === 'message' ? { 'data-autofocus': true } : {})} />
+            {note && note.body.length > most ? <p className="hint">The note is longer than a document can be, so its end is missing.</p> : null}
             {form.fields.body ? <p className="error">{form.fields.body}</p> : null}
           </div>
         )}
         {dated ? <Field label="By when (optional)" name="dueOn" type="date" defaultValue={item?.dueOn ?? ''} error={form.fields.dueOn} /> : null}
+        {kind === 'question' ? <div className="field"><label htmlFor={answers}>Answers to pick from (optional)</label><textarea id={answers} name="choices" className="textarea" rows={3} defaultValue={item?.choices?.join('\n')} aria-invalid={form.fields.choices ? true : undefined} />{form.fields.choices ? <p className="error">{form.fields.choices}</p> : <p className="hint">One on each line. Without any, the client writes their answer.</p>}</div> : null}
         <p className="hint">The client sees this as soon as you save it.</p>
-        <FormError>{form.error}</FormError>
-        <div className="modal-actions"><Button onClick={onClose}>Cancel</Button><Button type="submit" variant="primary" busy={form.busy}>Put it on the page</Button></div>
+        <FormError>{problem ?? form.error}</FormError>
+        <div className="modal-actions"><Button onClick={onClose}>Cancel</Button><Button type="submit" variant="primary" busy={busy || form.busy}>Put it on the page</Button></div>
       </form>
     </Dialog>
+  );
+}
+
+/** The notes of the page's channel. Picking one copies it, so later changes to the note stay with the team. */
+function FromNote({ roomId, onPick }: { roomId: string; onPick: (note: Note) => void }) {
+  const { store } = useShell();
+  const id = useId();
+  const list = useQuery({ queryKey: ['notes-to-share', store.id, roomId], queryFn: ({ signal }) => store.api.get<NoteList>(`/rooms/${roomId}/notes`, { signal }), staleTime: 0 });
+  const read = useMutation({ mutationFn: (note: string) => store.api.get<Note>(`/notes/${note}`), onSuccess: onPick });
+  if (!list.data?.notes.length) return null;
+  return (
+    <div className="field">
+      <label htmlFor={id}>Take it from a note (optional)</label>
+      <select id={id} className="select" defaultValue="" onChange={(event) => event.target.value && read.mutate(event.target.value)}>
+        <option value="">No note</option>
+        {list.data.notes.map((note) => <option key={note.id} value={note.id}>{note.title}</option>)}
+      </select>
+      <p className="hint">You get a copy to look over. The note itself stays with your team.</p>
+      <FormError>{read.isError ? messageOf(read.error) : null}</FormError>
+    </div>
   );
 }
 

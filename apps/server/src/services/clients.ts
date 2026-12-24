@@ -1,12 +1,14 @@
-import type { ClientItemInput, ClientPage, OpenClientPageInput, UpdateClientPageInput } from '@threadbuz/contracts';
+import type { ClientBrand, ClientBrandInput, ClientItemInput, ClientPage, OpenClientPageInput, UpdateClientPageInput } from '@threadbuz/contracts';
 import { sql, uuidv7, type Db } from '@threadbuz/db';
 import type { z } from 'zod';
+import type { StoredPicture } from '../http/picture.ts';
 import type { Actor } from '../http/route.ts';
 import { audit } from '../lib/audit.ts';
 import { digest, fingerprint, newToken } from '../lib/crypto.ts';
 import { AppError } from '../lib/errors.ts';
 import { takeWithin } from '../lib/limits.ts';
 import { enqueue } from '../lib/outbox.ts';
+import { STARTS } from './client-starts.ts';
 import { requireMail, type SendDeps } from './reviews.ts';
 
 export async function readPage(db: Db, actor: Actor, id: string): Promise<ClientPage> {
@@ -14,16 +16,31 @@ export async function readPage(db: Db, actor: Actor, id: string): Promise<Client
     SELECT p.id, p.label, p.archived_at IS NOT NULL AS archived, c.room_id AS "roomId", c.welcome, c.is_open AS open,
       (SELECT coalesce(json_agg(json_build_object('id', x.id, 'email', x.email, 'seenAt', x.seen_at, 'createdAt', x.created_at) ORDER BY x.created_at, x.id), '[]')
         FROM client_people x WHERE x.workspace_id = c.workspace_id AND x.project_id = c.project_id AND x.revoked_at IS NULL) AS people,
-      (SELECT coalesce(json_agg(json_build_object('id', i.id, 'kind', i.kind, 'title', i.title, 'body', i.body, 'url', i.url, 'dueOn', i.due_on, 'done', i.done_at IS NOT NULL, 'answer', i.answer, 'answeredAt', i.answered_at,
-          'by', (SELECT x.email FROM client_people x WHERE x.id = coalesce(i.person_id, i.answered_by)), 'fromTeam', i.author_id IS NOT NULL, 'createdAt', i.created_at) ORDER BY i.created_at, i.id), '[]')
-        FROM client_items i WHERE i.workspace_id = c.workspace_id AND i.project_id = c.project_id) AS items
+      (SELECT coalesce(json_agg(json_build_object('id', i.id, 'kind', i.kind, 'title', i.title, 'body', i.body, 'url', i.url, 'dueOn', i.due_on, 'done', i.done_at IS NOT NULL, 'choices', i.choices, 'answer', i.answer, 'answeredAt', i.answered_at,
+          'by', (SELECT x.email FROM client_people x WHERE x.id = coalesce(i.person_id, i.answered_by)), 'fromTeam', i.author_id IS NOT NULL, 'image', CASE WHEN a.id IS NOT NULL THEN json_build_object('id', a.id, 'width', a.width, 'height', a.height) END, 'createdAt', i.created_at) ORDER BY i.created_at, i.id), '[]')
+        FROM client_items i LEFT JOIN client_assets a ON a.id = i.asset_id WHERE i.workspace_id = c.workspace_id AND i.project_id = c.project_id) AS items
     FROM client_pages c JOIN projects p ON p.id = c.project_id WHERE c.workspace_id = ${actor.workspaceId} AND c.project_id = ${id}`);
   if (!page) throw new AppError('not_found');
   return page;
 }
 
-export async function openPage(db: Db, actor: Actor, { client, roomId }: z.output<typeof OpenClientPageInput>): Promise<ClientPage> {
+async function put(db: Db, id: string, item: string, input: ClientItemInput): Promise<void> {
+  const { title, body, url, dueOn, choices, fileId } = { title: '', body: '', url: null, dueOn: null, choices: [] as string[], fileId: null, ...input };
+  await db.exec(sql`SELECT authz.put_client_item(${id}, ${item}, ${input.kind}, ${title}, ${body}, ${url}, ${dueOn}::date, ${choices}::text[], ${fileId})`);
+}
+/** What another client can use as well. Dates, news and everything a client wrote stay where they are. */
+function copyOf({ kind, title, body, url, choices }: ClientPage['items'][number]): ClientItemInput[] {
+  if (kind === 'step') return [{ kind, title, body, dueOn: null }];
+  if (kind === 'question') return [{ kind, title, body, dueOn: null, choices }];
+  if (kind === 'doc') return [{ kind, title, body }];
+  return kind === 'link' && url ? [{ kind, title, url }] : [];
+}
+
+export async function openPage(db: Db, actor: Actor, { client, roomId, start }: z.output<typeof OpenClientPageInput>): Promise<ClientPage> {
   const { id } = await db.one<{ id: string }>(sql`SELECT authz.open_client_page(${uuidv7()}, ${client}, ${roomId}) AS id`);
+  // Nobody at the client can see the page yet, so there is time to change what doesn't fit.
+  const first = start in STARTS ? STARTS[start as keyof typeof STARTS] : (await readPage(db, actor, start)).items.flatMap((item): ClientItemInput[] => (item.fromTeam ? copyOf(item) : []));
+  for (const item of first) await put(db, id, uuidv7(), item);
   await audit(db, actor, 'client.opened', 'client', id);
   return readPage(db, actor, id);
 }
@@ -35,8 +52,7 @@ export async function updatePage(db: Db, actor: Actor, id: string, { welcome, op
 }
 
 export async function saveItem(db: Db, actor: Actor, id: string, item: string, input: ClientItemInput): Promise<ClientPage> {
-  const { title, body, url, dueOn } = { title: '', body: '', url: null, dueOn: null, ...input };
-  await db.exec(sql`SELECT authz.save_client_item(${id}, ${item}, ${input.kind}, ${title}, ${body}, ${url}, ${dueOn}::date)`);
+  await put(db, id, item, input);
   return readPage(db, actor, id);
 }
 export async function tickItem(db: Db, actor: Actor, id: string, item: string, done: boolean): Promise<ClientPage> {
@@ -46,6 +62,23 @@ export async function tickItem(db: Db, actor: Actor, id: string, item: string, d
 export async function dropItem(db: Db, actor: Actor, id: string, item: string): Promise<ClientPage> {
   await db.exec(sql`SELECT authz.drop_client_item(${id}, ${item})`);
   return readPage(db, actor, id);
+}
+
+/** On a page this person can see, or the logo. */
+export async function findClientPicture(db: Db, actor: Actor, id: string): Promise<StoredPicture> {
+  const picture = await db.maybe<StoredPicture>(sql`
+    SELECT name, mime, size::float8 AS size, (bytes - size)::float8 AS "previewSize", digest, object_key AS "objectKey", preview_key AS "previewKey" FROM client_assets WHERE workspace_id = ${actor.workspaceId} AND id = ${id}`);
+  if (!picture) throw new AppError('not_found');
+  return picture;
+}
+
+export const readBrand = async (db: Db, actor: Actor): Promise<ClientBrand> =>
+  (await db.maybe<ClientBrand>(sql`SELECT tint, logo_id AS logo FROM client_brands WHERE workspace_id = ${actor.workspaceId}`)) ?? { tint: null, logo: null };
+export async function saveBrand(db: Db, actor: Actor, { tint, logo }: z.output<typeof ClientBrandInput>): Promise<ClientBrand> {
+  const kept = logo === 'keep' || logo === 'none';
+  await db.exec(sql`SELECT authz.set_client_brand(${tint}, ${kept ? logo : 'file'}, ${kept ? null : logo})`);
+  await audit(db, actor, 'client.branded', 'workspace', actor.workspaceId);
+  return readBrand(db, actor);
 }
 
 /* Who opens it */

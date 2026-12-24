@@ -59,7 +59,7 @@ const ACTION: Record<string, string> = {
   'invite.created': 'invited somebody', 'invite.revoked': 'took back an invitation',
   'room.updated': 'changed a channel', 'room.archived': 'archived a channel', 'room.restored': 'brought back a channel',
   'project.renamed': 'renamed a client', 'project.archived': 'archived a client', 'project.restored': 'brought back a client',
-  'client.opened': 'opened a page for a client', 'client.changed': 'changed the page of a client', 'client.closed': 'closed the page of a client', 'client.invited': 'gave a client’s mailbox access to a page', 'client.removed': 'took a mailbox off a client’s page', 'client.told': 'told a client about news on their page', 'client.answered': 'answered a question on their page', 'client.wrote': 'wrote on their page',
+  'client.opened': 'opened a page for a client', 'client.changed': 'changed the page of a client', 'client.closed': 'closed the page of a client', 'client.invited': 'gave a client’s mailbox access to a page', 'client.removed': 'took a mailbox off a client’s page', 'client.told': 'told a client about news on their page', 'client.answered': 'answered a question on their page', 'client.wrote': 'wrote on their page', 'client.uploaded': 'added a picture to their page', 'client.branded': 'changed how client pages look',
   'review.sent': 'sent work to a client', 'review.resent': 'sent a client’s link again', 'review.withdrawn': 'withdrew work from a client', 'review.code': 'asked for a code', 'review.decided': 'answered', 'review.expired': 'closed a review after its time ran out', 'review.closed': 'closed a review',
 };
 const WHO = { reviewer: 'A client', operator: 'ThreadBuz’s operator', system: 'ThreadBuz' } as const;

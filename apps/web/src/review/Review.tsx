@@ -1,5 +1,5 @@
 import { LOCATOR, type Outcome, type PublicReview } from '@threadbuz/contracts';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { isCode, messageOf } from '../data/api.ts';
 import { useTitle } from '../lib/title.ts';
 import { Button } from '../ui/Button.tsx';
@@ -83,11 +83,11 @@ export function Review({ locator }: { locator: string }) {
 }
 
 /** What stands above and below everything a client sees. */
-export function Around({ email, onLeave, children }: { email: string | null; onLeave: () => void; children: ReactNode }) {
+export function Around({ email, logo, tint, onLeave, children }: { email: string | null; /** The team's own, instead of ours. */ logo?: { src: string; alt: string } | undefined; tint?: string | null | undefined; onLeave: () => void; children: ReactNode }) {
   return (
-    <div className="review">
+    <div className={tint ? 'review tinted' : 'review'} style={tint ? ({ '--tint': tint } as CSSProperties) : undefined}>
       <header className="top">
-        <p className="brand"><img src="/ThreadBuz.svg" alt="" width={30} height={30} /><span className="name">ThreadBuz</span></p>
+        {logo ? <p className="brand"><img className="team-logo" src={logo.src} alt={logo.alt} /></p> : <p className="brand"><img src="/ThreadBuz.svg" alt="" width={30} height={30} /><span className="name">ThreadBuz</span></p>}
         {email ? (
           <p className="who">
             <span className="truncate" title={email}>{email}</span>
